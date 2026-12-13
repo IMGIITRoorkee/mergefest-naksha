@@ -54,7 +54,7 @@ Branch from an up-to-date `main`: run `git fetch upstream` and `git switch -c <b
 - If it isn't finished yet, open it as a draft. You still get a preview link.
 - Add or update tests in `test/` if you change how the data is checked or how something is computed.
 - Add a screenshot of your change on the map (before and after, if you changed something that was already there). Add a screen recording if it involves clicking, dragging or animation.
-- Fill in every section of the pull request template.
+- Fill in every section of the pull request template: a **Summary** that shows the change as a diff, tree or diagram, **Evidence** as a before and after, and the **Merge Danger** (can a revert undo it, and what could break).
 
 A bot comments a preview link on your pull request a few minutes after you open it.
 It's the map built from your branch, so check that your change shows up there, ideally on your phone too.
