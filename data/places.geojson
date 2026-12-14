@@ -14,5 +14,5 @@
   {"type":"Feature","properties":{"id":"institute-hospital","name":"Institute Hospital","category":"health","osm":"way/1110093487"},"geometry":{"type":"Point","coordinates":[77.893005,29.861833]}},
   {"type":"Feature","properties":{"id":"post-office","name":"Post Office","category":"services","osm":"node/2932748672"},"geometry":{"type":"Point","coordinates":[77.894051,29.863784]}},
   {"type":"Feature","properties":{"id":"sbi","name":"State Bank of India","category":"services","osm":"node/2932822246"},"geometry":{"type":"Point","coordinates":[77.89595,29.864516]}},
-  {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.8950153, 29.8698115]}}
+  {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}}
 ]}
