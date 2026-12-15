@@ -41,6 +41,7 @@ const map = new MapLibreMap({
 
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+renderLegend();
 
 // Colour each dot by its category: ["match", category, "academic", "#1b435e", ..., fallback]
 const categoryColor = [
@@ -116,3 +117,39 @@ function popupContent(feature: MapGeoJSONFeature): HTMLElement {
   root.append(title, tag);
   return root;
 }
+function renderLegend(): void {
+  const aside = document.createElement('aside');
+  aside.className = 'legend-card';
+  aside.setAttribute('aria-label', 'Map legend');
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'legend-toggle';
+  toggle.textContent = 'Legend';
+
+  const isNarrow = window.matchMedia('(max-width: 640px)').matches;
+  let open = !isNarrow;
+  toggle.setAttribute('aria-expanded', String(open));
+  aside.dataset.open = String(open);
+
+  toggle.addEventListener('click', () => {
+    open = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    aside.dataset.open = String(open);
+  });
+
+  const list = document.createElement('ul');
+  list.className = 'legend-list';
+
+  for (const { label, color } of Object.values(CATEGORIES)) {
+    const item = document.createElement('li');
+    item.className = 'legend-item';
+    item.style.setProperty('--dot', color);
+    item.textContent = label;
+    list.append(item);
+  }
+
+  aside.append(toggle, list);
+  document.body.append(aside);
+}
+
