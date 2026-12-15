@@ -11,6 +11,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import placesText from '../data/places.geojson?raw';
+import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES, isCategory } from './categories.ts';
 import type { PlaceCollection } from './places.ts';
@@ -103,10 +104,11 @@ darkQuery.addEventListener('change', (event) => {
 map.on('click', 'places', (event) => {
   const feature = event.features?.[0];
   if (!feature || feature.geometry.type !== 'Point') return;
-  new Popup({ offset: 12, maxWidth: '260px' })
+  const popup = new Popup({ offset: 12, maxWidth: '260px' })
     .setLngLat(feature.geometry.coordinates as [number, number])
     .setDOMContent(popupContent(feature))
     .addTo(map);
+  popup.on('close', highlightBuilding(map, feature.geometry.coordinates as [number, number]));
 });
 
 map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
