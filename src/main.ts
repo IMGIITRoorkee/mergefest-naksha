@@ -14,6 +14,7 @@ import placesText from '../data/places.geojson?raw';
 import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES, isCategory } from './categories.ts';
+import { osmUrl } from './osm.ts';
 import type { PlaceCollection } from './places.ts';
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
@@ -115,7 +116,7 @@ map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'))
 map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
 function popupContent(feature: MapGeoJSONFeature): HTMLElement {
-  const { name, category } = feature.properties as { name: string; category: string };
+    const { name, category, osm } = feature.properties as { name: string; category: string; osm?: string };
   const info = isCategory(category)
     ? CATEGORIES[category]
     : { label: category, color: '#555555', darkColor: '#a0aab4' };
@@ -132,6 +133,18 @@ function popupContent(feature: MapGeoJSONFeature): HTMLElement {
   tag.style.setProperty('--dot-dark', info.darkColor);
   tag.textContent = info.label;
 
-  root.append(title, tag);
+    root.append(title, tag);
+
+  const url = osmUrl(osm);
+  if (url !== undefined) {
+    const link = document.createElement('a');
+    link.className = 'place-osm';
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'View on OpenStreetMap';
+    root.append(link);
+  }
+
   return root;
 }
