@@ -10,6 +10,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import placesText from '../data/places.geojson?raw';
+import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
@@ -17,7 +18,11 @@ import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
-const BASEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+let isDark = darkQuery.matches;
 
 const places = JSON.parse(placesText) as PlaceCollection;
 
@@ -30,7 +35,7 @@ const b = CAMPUS_BOUNDS;
 
 const map = new MapLibreMap({
   container: 'map',
-  style: BASEMAP_STYLE,
+  style: isDark ? DARK_STYLE : LIGHT_STYLE,
   center: CAMPUS_CENTER,
   zoom: 15.5,
   minZoom: 14,
@@ -44,14 +49,17 @@ map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
 
 // Colour each dot by its category: ["match", category, "academic", "#1b435e", ..., fallback]
-const categoryColor = [
-  'match',
-  ['get', 'category'],
-  ...Object.entries(CATEGORIES).flatMap(([key, { color }]) => [key, color]),
-  '#555555',
-] as unknown as ExpressionSpecification;
+function categoryColor(dark: boolean): ExpressionSpecification {
+  return [
+    'match',
+    ['get', 'category'],
+    ...Object.entries(CATEGORIES).flatMap(([key, entry]) => [key, dark ? entry.darkColor : entry.color]),
+    dark ? '#a0aab4' : '#555555',
+  ] as unknown as ExpressionSpecification;
+}
 
-map.on('load', () => {
+function addPlaces(): void {
+  if (map.getSource('places')) return;
   map.addSource('places', { type: 'geojson', data: places });
 
   map.addLayer({
@@ -60,9 +68,9 @@ map.on('load', () => {
     source: 'places',
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 5, 18, 10],
-      'circle-color': categoryColor,
+      'circle-color': categoryColor(isDark),
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#ffffff',
+      'circle-stroke-color': isDark ? '#14181d' : '#ffffff',
     },
   });
 
@@ -80,11 +88,18 @@ map.on('load', () => {
       'text-max-width': 9,
     },
     paint: {
-      'text-color': '#1f2a33',
-      'text-halo-color': '#ffffff',
+      'text-color': isDark ? '#e6edf3' : '#1f2a33',
+      'text-halo-color': isDark ? '#0c0c0c' : '#ffffff',
       'text-halo-width': 1.5,
     },
   });
+}
+
+map.on('style.load', addPlaces);
+
+darkQuery.addEventListener('change', (event) => {
+  isDark = event.matches;
+  map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
 });
 
 map.on('click', 'places', (event) => {
@@ -133,6 +148,8 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
     if (document.activeElement === document.body) returnFocusTo.focus();
   });
+  // Outlines the building now, and clears that outline when this popup closes.
+  popup.on('close', highlightBuilding(map, place.geometry.coordinates));
 
   // The popup can start off screen, and scrolling to it would push the map out of place.
   content.focus({ preventScroll: true });
@@ -140,7 +157,7 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
 
 function popupContent(place: Place): HTMLElement {
   const { name, category } = place.properties;
-  const { label, color } = CATEGORIES[category];
+  const { label, color, darkColor } = CATEGORIES[category];
 
   const root = document.createElement('div');
   root.className = 'place';
@@ -154,7 +171,8 @@ function popupContent(place: Place): HTMLElement {
 
   const tag = document.createElement('p');
   tag.className = 'place-category';
-  tag.style.setProperty('--dot', color);
+  tag.style.setProperty('--dot-light', color);
+  tag.style.setProperty('--dot-dark', darkColor);
   tag.textContent = label;
 
   root.append(title, tag);

@@ -29,10 +29,11 @@ export function setUpPlaceList(
   const body = document.createElement('div');
   body.className = 'place-list-body';
   for (const group of groupPlaces(places)) {
-    const { label, color } = CATEGORIES[group.category];
+    const { label, color, darkColor } = CATEGORIES[group.category];
 
     const heading = document.createElement('h3');
-    heading.style.setProperty('--dot', color);
+    heading.style.setProperty('--dot-light', color);
+    heading.style.setProperty('--dot-dark', darkColor);
     heading.textContent = label;
 
     const list = document.createElement('ul');
