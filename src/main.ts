@@ -126,7 +126,8 @@ function popupContent(feature: MapGeoJSONFeature): HTMLElement {
 
   const tag = document.createElement('p');
   tag.className = 'place-category';
-  tag.style.setProperty('--dot', isDark ? info.darkColor : info.color);
+  tag.style.setProperty('--dot-light', info.color);
+  tag.style.setProperty('--dot-dark', info.darkColor);
   tag.textContent = info.label;
 
   root.append(title, tag);

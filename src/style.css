@@ -102,5 +102,11 @@ body {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--dot);
+  background: var(--dot-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-category::before {
+    background: var(--dot-dark);
+  }
 }
