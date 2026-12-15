@@ -1,9 +1,52 @@
 :root {
+  --surface: #ffffff;
   --navy: #1b435e;
   --ink: #1f2a33;
   --muted: #4a5a67;
+  --shadow: 0 1px 4px rgb(0 0 0 / 0.2);
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #1b222a;
+    --navy: #e6edf3;
+    --ink: #e6edf3;
+    --muted: #9fb0c0;
+    --shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+  }
+
+  .maplibregl-popup-content {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+
+  .maplibregl-popup-close-button {
+    color: var(--muted);
+  }
+
+  .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+  .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+  .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+    border-bottom-color: var(--surface);
+  }
+
+  .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+  .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+  .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+    border-top-color: var(--surface);
+  }
+
+  .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+    border-right-color: var(--surface);
+  }
+
+  .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+    border-left-color: var(--surface);
+  }
 }
 
 html,
@@ -26,8 +69,8 @@ body {
   box-sizing: border-box;
   padding: 10px 14px;
   border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .title-card h1 {
@@ -63,5 +106,11 @@ body {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--dot);
+  background: var(--dot-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-category::before {
+    background: var(--dot-dark);
+  }
 }
