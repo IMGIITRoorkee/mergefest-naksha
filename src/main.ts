@@ -19,6 +19,7 @@ import type { PlaceCollection } from './places.ts';
 const BASEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 
 const places = JSON.parse(placesText) as PlaceCollection;
+const titleCard = document.querySelector<HTMLElement>('.title-card')!;
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
@@ -89,7 +90,12 @@ map.on('load', () => {
 map.on('click', 'places', (event) => {
   const feature = event.features?.[0];
   if (!feature || feature.geometry.type !== 'Point') return;
-  new Popup({ offset: 12, maxWidth: '260px' })
+    const card = titleCard.getBoundingClientRect();
+  new Popup({
+    offset: 12,
+    maxWidth: '260px',
+    padding: { top: Math.ceil(card.bottom) + 8, bottom: 0, left: 0, right: 0 },
+  })
     .setLngLat(feature.geometry.coordinates as [number, number])
     .setDOMContent(popupContent(feature))
     .addTo(map);
