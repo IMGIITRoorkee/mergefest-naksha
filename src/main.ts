@@ -11,6 +11,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import placesText from '../data/places.geojson?raw';
+import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES, isCategory } from './categories.ts';
 import type { PlaceCollection } from './places.ts';
@@ -90,8 +91,8 @@ map.on('load', () => {
 map.on('click', 'places', (event) => {
   const feature = event.features?.[0];
   if (!feature || feature.geometry.type !== 'Point') return;
-    const card = titleCard.getBoundingClientRect();
-  new Popup({
+  const card = titleCard.getBoundingClientRect();
+  const popup = new Popup({
     offset: 12,
     maxWidth: '260px',
     padding: { top: Math.ceil(card.bottom) + 8, bottom: 0, left: 0, right: 0 },
@@ -99,6 +100,7 @@ map.on('click', 'places', (event) => {
     .setLngLat(feature.geometry.coordinates as [number, number])
     .setDOMContent(popupContent(feature))
     .addTo(map);
+  popup.on('close', highlightBuilding(map, feature.geometry.coordinates as [number, number]));
 });
 
 map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
