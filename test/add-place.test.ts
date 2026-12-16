@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   nameToId,
   osmApiUrl,
+  parseOsmApiResponse,
   parseOsmRef,
   placeFromOsmResponse,
   polygonCenter,
@@ -36,6 +37,17 @@ test('parseOsmRef accepts node, way, and relation ids and rejects invalid input'
   assert.throws(() => parseOsmRef('way/0'), /Invalid OpenStreetMap reference/);
   assert.throws(() => parseOsmRef('building/123'), /Invalid OpenStreetMap reference/);
   assert.throws(() => parseOsmRef('https://openstreetmap.org/way/123'), /Invalid OpenStreetMap reference/);
+  assert.throws(() => parseOsmRef('way/99999999999999999999'), /exceeds Number\.MAX_SAFE_INTEGER/);
+  assert.throws(() => parseOsmRef('way/9007199254740992'), /exceeds Number\.MAX_SAFE_INTEGER/);
+  assert.equal(parseOsmRef('way/9007199254740991').id, 9007199254740991);
+});
+
+test('parseOsmApiResponse rejects invalid JSON and malformed payloads', () => {
+  const ref = parseOsmRef('way/408149338');
+  assert.throws(() => parseOsmApiResponse('<html>Bad Gateway</html>', ref), /invalid JSON/);
+  assert.throws(() => parseOsmApiResponse('null', ref), /did not contain an "elements" list/);
+  assert.throws(() => parseOsmApiResponse('{"version":0.6}', ref), /did not contain an "elements" list/);
+  assert.deepEqual(parseOsmApiResponse('{"elements":[]}', ref), { elements: [] });
 });
 
 test('osmApiUrl builds the expected OSM v0.6 API URLs', () => {

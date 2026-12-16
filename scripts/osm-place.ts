@@ -60,7 +60,28 @@ export function parseOsmRef(raw: string): OsmRef {
   }
   const type = match[1] as OsmType;
   const id = Number(match[2]);
+  if (!Number.isSafeInteger(id)) {
+    throw new Error(
+      `OpenStreetMap id "${match[2]}" in "${raw}" is too large (exceeds Number.MAX_SAFE_INTEGER).`,
+    );
+  }
   return { type, id, canonical: `${type}/${id}` };
+}
+
+/** Parses and validates the raw JSON text returned by the OpenStreetMap v0.6 API. */
+export function parseOsmApiResponse(text: string, ref: OsmRef): OsmApiResponse {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new Error(
+      `OpenStreetMap API returned invalid JSON for ${ref.canonical}: ${(error as Error).message}`,
+    );
+  }
+  if (typeof parsed !== 'object' || parsed === null || !Array.isArray((parsed as OsmApiResponse).elements)) {
+    throw new Error(`OpenStreetMap API response for ${ref.canonical} did not contain an "elements" list.`);
+  }
+  return parsed as OsmApiResponse;
 }
 
 /** Returns the OpenStreetMap v0.6 API JSON URL for fetching a feature and its geometry. */

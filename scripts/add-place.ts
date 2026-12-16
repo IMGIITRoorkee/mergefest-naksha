@@ -4,7 +4,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CATEGORIES, isCategory } from '../src/categories.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
-import { osmApiUrl, parseOsmRef, placeFromOsmResponse, type OsmApiResponse } from './osm-place.ts';
+import {
+  osmApiUrl,
+  parseOsmApiResponse,
+  parseOsmRef,
+  placeFromOsmResponse,
+  type OsmApiResponse,
+} from './osm-place.ts';
 
 const USER_AGENT = 'naksha-add-place/0.1.0 (https://github.com/IMGIITRoorkee/mergefest-naksha)';
 const PLACES_FILE = new URL('../data/places.geojson', import.meta.url);
@@ -93,7 +99,13 @@ async function main(): Promise<void> {
     fail(`OpenStreetMap API returned HTTP ${response.status} ${response.statusText} for ${ref.canonical}.`);
   }
 
-  const apiData = (await response.json()) as OsmApiResponse;
+  let apiData: OsmApiResponse;
+  try {
+    const text = await response.text();
+    apiData = parseOsmApiResponse(text, ref);
+  } catch (error) {
+    fail((error as Error).message);
+  }
   let place;
   try {
     place = placeFromOsmResponse(ref, category, apiData);
