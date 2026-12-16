@@ -5,7 +5,6 @@ import {
   ScaleControl,
   setWorkerUrl,
   type ExpressionSpecification,
-  type MapGeoJSONFeature,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -13,8 +12,10 @@ import './style.css';
 import placesText from '../data/places.geojson?raw';
 import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
-import { CATEGORIES, isCategory } from './categories.ts';
-import type { PlaceCollection } from './places.ts';
+import { CATEGORIES } from './categories.ts';
+import { moveMap } from './move-map.ts';
+import { setUpPlaceList } from './place-list.ts';
+import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
@@ -104,35 +105,77 @@ darkQuery.addEventListener('change', (event) => {
 });
 
 map.on('click', 'places', (event) => {
-  const feature = event.features?.[0];
-  if (!feature || feature.geometry.type !== 'Point') return;
-  const popup = new Popup({ offset: 12, maxWidth: '260px' })
-    .setLngLat(feature.geometry.coordinates as [number, number])
-    .setDOMContent(popupContent(feature))
-    .addTo(map);
-  popup.on('close', highlightBuilding(map, feature.geometry.coordinates as [number, number]));
+  const id = event.features?.[0]?.properties.id;
+  const place = places.features.find((p) => p.properties.id === id);
+  if (place) openPopup(place, map.getCanvas());
 });
 
 map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
 map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
-function popupContent(feature: MapGeoJSONFeature): HTMLElement {
-  const { name, category } = feature.properties as { name: string; category: string };
-  const info = isCategory(category)
-    ? CATEGORIES[category]
-    : { label: category, color: '#555555', darkColor: '#a0aab4' };
+const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
+const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+setUpPlaceList(listButton, listDialog, places.features, (place) => {
+  cancelMove?.();
+  openedPopup?.remove();
+  // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
+  // opening the popup and focusing it.
+  cancelMove = moveMap(
+    map,
+    { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    () => openPopup(place, listButton),
+  );
+});
+
+let openedPopup: Popup | undefined;
+let cancelMove: (() => void) | undefined;
+
+/** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
+function openPopup(place: Place, returnFocusTo: HTMLElement): void {
+  openedPopup?.remove();
+
+  const content = popupContent(place);
+  // MapLibre would focus the close button, and a screen reader would then skip the place itself.
+  const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
+    .setLngLat(place.geometry.coordinates)
+    .setDOMContent(content)
+    .addTo(map);
+  openedPopup = popup;
+
+  popup.getElement().addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') popup.remove();
+  });
+  popup.on('close', () => {
+    // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
+    if (document.activeElement === document.body) returnFocusTo.focus();
+  });
+  // Outlines the building now, and clears that outline when this popup closes.
+  popup.on('close', highlightBuilding(map, place.geometry.coordinates));
+
+  // The popup can start off screen, and scrolling to it would push the map out of place.
+  content.focus({ preventScroll: true });
+}
+
+function popupContent(place: Place): HTMLElement {
+  const { name, category } = place.properties;
+  const { label, color, darkColor } = CATEGORIES[category];
 
   const root = document.createElement('div');
   root.className = 'place';
+  // Focusing a labelled group makes screen readers announce the label.
+  root.tabIndex = -1;
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', `${name}, ${label}`);
 
   const title = document.createElement('h2');
   title.textContent = name;
 
   const tag = document.createElement('p');
   tag.className = 'place-category';
-  tag.style.setProperty('--dot-light', info.color);
-  tag.style.setProperty('--dot-dark', info.darkColor);
-  tag.textContent = info.label;
+  tag.style.setProperty('--dot-light', color);
+  tag.style.setProperty('--dot-dark', darkColor);
+  tag.textContent = label;
 
   root.append(title, tag);
   return root;
