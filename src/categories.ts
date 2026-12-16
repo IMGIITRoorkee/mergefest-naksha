@@ -1,5 +1,9 @@
 // Every place in data/places.geojson has one of these categories.
 // To add a category, add it here with a label, light/dark colours, and a 24x24 SVG icon that reads well on the map.
+//
+// `services` (tool) and `landmark` (star) are from Feather (https://github.com/feathericons/feather):
+// MIT License - Copyright (c) 2013-present Cole Bemis
+// All other icons are custom 24x24 inline SVGs written for this repository (MIT License).
 export interface CategoryInfo {
   label: string;
   color: string;
