@@ -10,47 +10,82 @@
   color: var(--ink);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --surface: #1b222a;
-    --navy: #e6edf3;
-    --ink: #e6edf3;
-    --muted: #9fb0c0;
-    --hover: #2a343f;
-    --line: #34404c;
-    --shadow: 0 2px 8px rgb(0 0 0 / 0.5);
-  }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #1b222a;
+  --navy: #e6edf3;
+  --ink: #e6edf3;
+  --muted: #9fb0c0;
+  --hover: #2a343f;
+  --line: #34404c;
+  --shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
 
-  .maplibregl-popup-content {
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: var(--shadow);
-  }
+:root[data-theme='dark'] .maplibregl-popup-content {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
 
-  .maplibregl-popup-close-button {
-    color: var(--muted);
-  }
+:root[data-theme='dark'] .maplibregl-popup-close-button {
+  color: var(--muted);
+}
 
-  .maplibregl-popup-anchor-top .maplibregl-popup-tip,
-  .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
-  .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
-    border-bottom-color: var(--surface);
-  }
+:root[data-theme='dark'] .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+:root[data-theme='dark'] .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+:root[data-theme='dark'] .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--surface);
+}
 
-  .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
-  .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
-  .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
-    border-top-color: var(--surface);
-  }
+:root[data-theme='dark'] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+:root[data-theme='dark'] .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+:root[data-theme='dark'] .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--surface);
+}
 
-  .maplibregl-popup-anchor-left .maplibregl-popup-tip {
-    border-right-color: var(--surface);
-  }
+:root[data-theme='dark'] .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--surface);
+}
 
-  .maplibregl-popup-anchor-right .maplibregl-popup-tip {
-    border-left-color: var(--surface);
-  }
+:root[data-theme='dark'] .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--surface);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-group {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-group button:hover {
+  background: var(--hover);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-icon {
+  filter: invert(0.9);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-scale {
+  background: rgb(27 34 42 / 0.85);
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-attrib {
+  background: rgb(27 34 42 / 0.85);
+  color: var(--muted);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-attrib a {
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-attrib-button {
+  background-color: var(--surface);
+  filter: invert(0.9);
 }
 
 html,
@@ -69,7 +104,7 @@ body {
   top: 12px;
   left: 12px;
   z-index: 1;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 120px);
   box-sizing: border-box;
   padding: 10px 14px;
   border-radius: 10px;
@@ -88,6 +123,33 @@ body {
   margin: 2px 0 0;
   font-size: 13px;
   color: var(--muted);
+}
+
+.theme-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  background: var(--hover);
+}
+
+.theme-toggle:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
 }
 
 .title-card button,
@@ -237,12 +299,10 @@ body {
   flex-shrink: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .place-list h3::before,
-  .place-icon {
-    background: var(--dot-dark);
-    color: #0c0c0c;
-  }
+:root[data-theme='dark'] .place-list h3::before,
+:root[data-theme='dark'] .place-icon {
+  background: var(--dot-dark);
+  color: #0c0c0c;
 }
 
 .place-osm {

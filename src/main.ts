@@ -134,8 +134,25 @@ function addPlaces(): void {
 
 map.on('style.load', addPlaces);
 
+const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+
+function setTheme(dark: boolean): void {
+  isDark = dark;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.textContent = dark ? '☀️ Light' : '🌙 Dark';
+}
+
+setTheme(isDark);
+
+themeToggle.addEventListener('click', () => {
+  setTheme(!isDark);
+  map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
+});
+
 darkQuery.addEventListener('change', (event) => {
-  isDark = event.matches;
+  setTheme(event.matches);
   map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
 });
 
