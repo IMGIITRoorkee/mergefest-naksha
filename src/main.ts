@@ -26,8 +26,10 @@ import {
   type CampusEvent,
 } from './events.ts';
 import { moveMap } from './move-map.ts';
+import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
+import { ResetNorthControl } from './reset-north-control.ts';
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
 const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -65,6 +67,7 @@ const map = new MapLibreMap({
 
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+map.addControl(new ResetNorthControl(), 'bottom-right');
 
 // Colour each dot by its category: ["match", category, "academic", "#1b435e", ..., fallback]
 function categoryColor(dark: boolean): ExpressionSpecification {
@@ -76,8 +79,29 @@ function categoryColor(dark: boolean): ExpressionSpecification {
   ] as unknown as ExpressionSpecification;
 }
 
+function categoryIconSvg(iconMarkup: string, stroke: string, size = 48): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${iconMarkup}</svg>`;
+}
+
+function loadCategoryIcons(): void {
+  const stroke = isDark ? '#0c0c0c' : '#ffffff';
+  for (const [key, { icon }] of Object.entries(CATEGORIES)) {
+    const id = `icon-${key}`;
+    const img = new Image(48, 48);
+    img.onload = () => {
+      if (map.hasImage(id)) map.removeImage(id);
+      map.addImage(id, img, { pixelRatio: 3 });
+    };
+    img.onerror = () => {
+      // Places still render as plain dots if an icon fails to load.
+    };
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(categoryIconSvg(icon, stroke, 48))}`;
+  }
+}
+
 function addPlaces(): void {
   if (map.getSource('places')) return;
+  loadCategoryIcons();
   map.addSource('places', { type: 'geojson', data: places });
 
   map.addLayer({
@@ -89,6 +113,19 @@ function addPlaces(): void {
       'circle-color': categoryColor(isDark),
       'circle-stroke-width': 2,
       'circle-stroke-color': isDark ? '#14181d' : '#ffffff',
+    },
+  });
+
+  map.addLayer({
+    id: 'place-icons',
+    type: 'symbol',
+    source: 'places',
+    minzoom: 15.5,
+    layout: {
+      'icon-image': ['concat', 'icon-', ['get', 'category']],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.65, 18, 0.95],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
     },
   });
 
@@ -227,8 +264,8 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
 }
 
 function popupContent(place: Place): HTMLElement {
-  const { name, category } = place.properties;
-  const { label, color, darkColor } = CATEGORIES[category];
+  const { name, category, osm } = place.properties;
+  const { label, color, darkColor, icon } = CATEGORIES[category];
 
   const root = document.createElement('div');
   root.className = 'place';
@@ -244,7 +281,13 @@ function popupContent(place: Place): HTMLElement {
   tag.className = 'place-category';
   tag.style.setProperty('--dot-light', color);
   tag.style.setProperty('--dot-dark', darkColor);
-  tag.textContent = label;
+
+  const badge = document.createElement('span');
+  badge.className = 'place-icon';
+  badge.setAttribute('aria-hidden', 'true');
+  badge.innerHTML = categoryIconSvg(icon, 'currentColor', 12);
+
+  tag.append(badge, label);
 
   root.append(title, tag);
 
@@ -254,5 +297,17 @@ function popupContent(place: Place): HTMLElement {
     const heading = previewDay ? formatDay(previewDay) : 'Today';
     root.append(eventList(here, heading, previewDay ? null : Date.now()));
   }
+
+  const url = osmUrl(osm);
+  if (url !== undefined) {
+    const link = document.createElement('a');
+    link.className = 'place-osm';
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'View on OpenStreetMap';
+    root.append(link);
+  }
+
   return root;
 }
