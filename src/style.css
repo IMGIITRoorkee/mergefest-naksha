@@ -217,7 +217,6 @@ body {
   color: var(--muted);
 }
 
-.place-category::before,
 .place-list h3::before {
   content: '';
   width: 10px;
@@ -226,9 +225,22 @@ body {
   background: var(--dot-light);
 }
 
+.place-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--dot-light);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
 @media (prefers-color-scheme: dark) {
-  .place-category::before,
-  .place-list h3::before {
+  .place-list h3::before,
+  .place-icon {
     background: var(--dot-dark);
+    color: #0c0c0c;
   }
 }
