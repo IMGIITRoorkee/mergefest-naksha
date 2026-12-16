@@ -11,17 +11,14 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import placesText from '../data/places.geojson?raw';
 import { highlightBuilding } from './building-highlight.ts';
-import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
+import { basemap } from './basemap.ts';
+import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
-
-// OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
-const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkQuery.matches;
@@ -31,20 +28,16 @@ const places = JSON.parse(placesText) as PlaceCollection;
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
-// Let people pan a little past the campus edge, but not off to another city.
-const MARGIN = 0.01;
-const b = CAMPUS_BOUNDS;
+const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
+const placeRefs = places.features.map((p) => p.properties.osm).filter((ref) => ref !== undefined);
 
 const map = new MapLibreMap({
   container: 'map',
-  style: isDark ? DARK_STYLE : LIGHT_STYLE,
+  style: basemap(mapRoot, isDark, placeRefs),
   center: CAMPUS_CENTER,
   zoom: 15.5,
   minZoom: 14,
-  maxBounds: [
-    [b.west - MARGIN, b.south - MARGIN],
-    [b.east + MARGIN, b.north + MARGIN],
-  ],
+  maxBounds: MAP_BOUNDS,
 });
 
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
@@ -118,7 +111,7 @@ function addPlaces(): void {
     minzoom: 15,
     layout: {
       'text-field': ['get', 'name'],
-      'text-font': ['Noto Sans Bold'],
+      'text-font': ['Noto Sans Medium'],
       'text-size': 12,
       'text-offset': [0, 1.1],
       'text-anchor': 'top',
@@ -136,7 +129,7 @@ map.on('style.load', addPlaces);
 
 darkQuery.addEventListener('change', (event) => {
   isDark = event.matches;
-  map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
+  map.setStyle(basemap(mapRoot, isDark, placeRefs), { diff: false });
 });
 
 map.on('click', 'places', (event) => {

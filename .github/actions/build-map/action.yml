@@ -1,0 +1,14 @@
+name: Build campus tiles
+description: Generate and check a fresh basemap from Geofabrik
+runs:
+  using: composite
+  steps:
+    - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+      with:
+        environment-name: basemap
+        create-args: >-
+          -c conda-forge
+          osmium-tool=1.19.1
+          tippecanoe=2.79.0
+    - shell: bash -el {0}
+      run: npm run build:map
