@@ -19,6 +19,25 @@ export interface PlaceCollection {
   features: Place[];
 }
 
+export interface PlaceGroup {
+  category: Category;
+  places: Place[];
+}
+
+/** Groups places by category, in the order of CATEGORIES, with each group sorted by name. */
+export function groupPlaces(places: Place[]): PlaceGroup[] {
+  return (Object.keys(CATEGORIES) as Category[])
+    .map((category) => ({
+      category,
+      places: places
+        .filter((place) => place.properties.category === category)
+        .sort((a, b) =>
+          a.properties.name.localeCompare(b.properties.name, 'en', { numeric: true, sensitivity: 'base' }),
+        ),
+    }))
+    .filter((group) => group.places.length > 0);
+}
+
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm']);
