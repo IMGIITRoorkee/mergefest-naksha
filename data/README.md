@@ -2,7 +2,9 @@
 
 `places.geojson` lists the places shown on the map, one per line:
 
-    {"type":"Feature","properties":{"id":"central-library","name":"Mahatma Gandhi Central Library","category":"academic","osm":"way/289730185"},"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}
+```json
+{"type":"Feature","properties":{"id":"central-library","name":"Mahatma Gandhi Central Library","category":"academic","osm":"way/289730185"},"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}
+```
 
 | Field | Required | What it is |
 | --- | --- | --- |
@@ -10,20 +12,10 @@
 | `name` | yes | The full name, as written on the building or the institute website. |
 | `category` | yes | One of the keys in [`src/categories.ts`](../src/categories.ts). |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
-| `importance` | no | Label priority from `1` (highest) to `3` (lowest). Controls which labels stay visible when zooming out. |
+| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00` or `24/7`. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
 `npm run check-data` tells you if anything is wrong, and `npm run fix-data` puts the file in its standard layout.
-
-### Label importance rule
-
-Every place has an importance tier (`1`, `2`, or `3`) that decides which label wins when space is tight and how long it stays visible when zooming out:
-
-1. **Tier 1 (major landmarks & primary hubs):** `academic`, `landmark`, and `health` places (visible from zoom `14`).
-2. **Tier 2 (residential & campus activity):** `bhawan`, `student-life`, and `sports` places (visible from zoom `14.5`).
-3. **Tier 3 (local services):** `services` places such as banks and post offices (visible from zoom `15`, including the initial campus view).
-
-Set `"importance": 1`, `2`, or `3` on an individual place to override its category default; ties within the same tier break alphabetically by name.
 
 ## Where the data may come from
 
