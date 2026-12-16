@@ -224,7 +224,6 @@ body {
   border-radius: 50%;
   background: var(--dot-light);
 }
-
 .place-icon {
   display: inline-flex;
   align-items: center;
@@ -237,17 +236,102 @@ body {
   flex-shrink: 0;
 }
 
+.place-osm {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.legend-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.legend-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.legend-toggle:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.legend-toggle::after {
+  content: '▾';
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.legend-card[data-open='true'] .legend-toggle::after {
+  content: '▴';
+}
+
+.legend-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.legend-card[data-open='false'] .legend-list {
+  display: none;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.legend-item::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot-light);
+  box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(0 0 0 / 0.12);
+}
+
 @media (prefers-color-scheme: dark) {
   .place-list h3::before,
   .place-icon {
     background: var(--dot-dark);
     color: #0c0c0c;
   }
+
+  .legend-item::before {
+    background: var(--dot-dark);
+    box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(255 255 255 / 0.16);
+  }
 }
 
-.place-osm {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--navy);
+@media (max-width: 640px) {
+  .legend-card {
+    padding: 8px 12px;
+  }
 }
