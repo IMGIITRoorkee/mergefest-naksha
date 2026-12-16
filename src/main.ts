@@ -17,6 +17,7 @@ import { moveMap } from './move-map.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
+import { setUpPrint } from './print.ts'; 
 import { ResetNorthControl } from './reset-north-control.ts';
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
@@ -162,6 +163,8 @@ setUpPlaceList(listButton, listDialog, places.features, (place) => {
     () => openPopup(place, listButton),
   );
 });
+
+setUpPrint(document.querySelector<HTMLButtonElement>('#print-button')!, places.features, LIGHT_STYLE);
 
 let openedPopup: Popup | undefined;
 let cancelMove: (() => void) | undefined;
