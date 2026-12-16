@@ -167,19 +167,59 @@ let openedPopup: Popup | undefined;
 let cancelMove: (() => void) | undefined;
 
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
-const POPUP_WIDTH = 260;
-const CARD_GAP = 8;
+const GAP = 8;
 
-/** Keeps the popup clear of the title card, moving the map if the dot is under it. */
-function keepClearOfCard(popup: Popup): void {
-  const card = titleCard.getBoundingClientRect();
-  const top = Math.ceil(card.bottom) + CARD_GAP;
+/** How far the popup must move to be on screen and not covered by the card or a map button. */
+function popupShift(popup: Popup): [number, number] {
+  const box = popup.getElement().getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+
+  // Find the shortest move that keeps it on screen and clear of everything drawn over it.
+  const covers = [titleCard, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+    .map((element) => element.getBoundingClientRect())
+    .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+  const xs = [0, GAP - box.left, width - GAP - box.right, ...covers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
+  const ys = [0, GAP - box.top, height - GAP - box.bottom, ...covers.flatMap((c) => [c.bottom + GAP - box.top, c.top - GAP - box.bottom])];
+
+  let best: [number, number] | undefined;
+  for (const x of xs) {
+    for (const y of ys) {
+      const left = box.left + x;
+      const right = box.right + x;
+      const top = box.top + y;
+      const bottom = box.bottom + y;
+      // One pixel of slack, because MapLibre rounds the popup's position.
+      if (left < GAP - 1 || right > width - GAP + 1 || top < GAP - 1 || bottom > height - GAP + 1) continue;
+      if (covers.some((c) => right > c.left && left < c.right && bottom > c.top && top < c.bottom)) continue;
+      if (!best || Math.abs(x) + Math.abs(y) < Math.abs(best[0]) + Math.abs(best[1])) best = [x, y];
+    }
+  }
+  return best ?? [0, 0];
+}
+
+/** Moves the map just enough to show the whole popup. */
+function keepPopupClear(popup: Popup): void {
+  const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
   popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
 
+  // The popup can flip to another side of its dot as the map moves, so measure again after each step.
+  const from = map.getCenter();
+
+  // Bring the dot out from under the card too.
+  const card = titleCard.getBoundingClientRect();
   const dot = map.project(popup.getLngLat());
-  if (dot.y < top && dot.x < card.right + POPUP_WIDTH / 2) {
-    map.panBy([0, dot.y - top]);
+  if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
+  for (let step = 0; step < 6; step++) {
+    const [x, y] = popupShift(popup);
+    if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
+    map.panBy([-x, -y], { duration: 0 });
   }
+
+  // Go back and glide there, so the move is easy to follow.
+  const to = map.getCenter();
+  if (from.lng === to.lng && from.lat === to.lat) return;
+  map.jumpTo({ center: from });
+  map.easeTo({ center: to, duration: 300 });
 }
 
 /** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
@@ -188,15 +228,15 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
 
   const content = popupContent(place);
   // MapLibre would focus the close button, and a screen reader would then skip the place itself.
-  const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
+  const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
     .setLngLat(place.geometry.coordinates)
     .setDOMContent(content)
     .addTo(map);
   openedPopup = popup;
 
-  keepClearOfCard(popup);
+  keepPopupClear(popup);
   // Turning the phone changes the card's size, so check again.
-  const onResize = () => keepClearOfCard(popup);
+  const onResize = () => keepPopupClear(popup);
   map.on('resize', onResize);
   popup.on('close', () => map.off('resize', onResize));
 
