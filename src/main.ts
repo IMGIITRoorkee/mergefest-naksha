@@ -5,14 +5,26 @@ import {
   ScaleControl,
   setWorkerUrl,
   type ExpressionSpecification,
+  type GeoJSONSource,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
+import eventsText from '../data/events.json?raw';
 import placesText from '../data/places.geojson?raw';
 import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
+import { eventList } from './event-list.ts';
+import {
+  eventsOnDay,
+  eventsToShow,
+  formatDay,
+  groupByPlace,
+  nextChange,
+  previewDayFrom,
+  type CampusEvent,
+} from './events.ts';
 import { moveMap } from './move-map.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
@@ -25,6 +37,12 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkQuery.matches;
 
 const places = JSON.parse(placesText) as PlaceCollection;
+const events = JSON.parse(eventsText) as CampusEvent[];
+// ?date=2026-12-20 previews that day's events instead of today's.
+const previewDay = previewDayFrom(location.search);
+// What's on, by place id. refreshEvents() keeps it up to date.
+let eventsByPlace = new Map<string, CampusEvent[]>();
+let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
@@ -93,9 +111,50 @@ function addPlaces(): void {
       'text-halo-width': 1.5,
     },
   });
+
+  // A ring around each place with something on, drawn under its dot.
+  map.addSource('event-places', { type: 'geojson', data: eventPlaces() });
+  map.addLayer(
+    {
+      id: 'event-rings',
+      type: 'circle',
+      source: 'event-places',
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 9, 18, 14],
+        'circle-opacity': 0,
+        'circle-stroke-width': 3,
+        'circle-stroke-color': isDark ? '#ffa94d' : '#c2410c',
+      },
+    },
+    'places',
+  );
 }
 
 map.on('style.load', addPlaces);
+
+/** The places that have something on. */
+function eventPlaces(): PlaceCollection {
+  return { ...places, features: places.features.filter((place) => eventsByPlace.has(place.properties.id)) };
+}
+
+/** Works out what's on, redraws the rings and waits for the next time that changes. */
+function refreshEvents(): void {
+  const now = Date.now();
+  const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
+  eventsByPlace = groupByPlace(shown);
+  map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
+
+  clearTimeout(eventTimer);
+  // A preview shows a whole day, so it never changes.
+  if (!previewDay) eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
+}
+
+refreshEvents();
+
+// Timers are paused while a laptop sleeps, so check again when the page comes back.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshEvents();
+});
 
 darkQuery.addEventListener('change', (event) => {
   isDark = event.matches;
@@ -125,6 +184,18 @@ setUpPlaceList(listButton, listDialog, places.features, (place) => {
     () => openPopup(place, listButton),
   );
 });
+
+// Says which day is being previewed, with a way back to today.
+if (previewDay) {
+  const note = document.createElement('p');
+  note.className = 'preview-note';
+  note.append(`Previewing events for ${formatDay(previewDay)}. `);
+  const back = document.createElement('a');
+  back.href = location.pathname;
+  back.textContent = 'Back to today';
+  note.append(back);
+  listButton.after(note);
+}
 
 let openedPopup: Popup | undefined;
 let cancelMove: (() => void) | undefined;
@@ -176,5 +247,12 @@ function popupContent(place: Place): HTMLElement {
   tag.textContent = label;
 
   root.append(title, tag);
+
+  // What's on here today, or on the previewed day.
+  const here = eventsByPlace.get(place.properties.id);
+  if (here) {
+    const heading = previewDay ? formatDay(previewDay) : 'Today';
+    root.append(eventList(here, heading, previewDay ? null : Date.now()));
+  }
   return root;
 }
