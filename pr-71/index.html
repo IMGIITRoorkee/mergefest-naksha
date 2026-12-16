@@ -5,17 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Naksha · IIT Roorkee campus map</title>
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
-    <script type="module" crossorigin src="/mergefest-naksha/pr-71/assets/index-Dzw85Bb3.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-71/assets/index-B3zrDlne.css">
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="/mergefest-naksha/pr-71/assets/index-zAeZGXi0.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-71/assets/index-DW3K-JJY.css">
   </head>
   <body>
+    <div id="map"></div>
     <header class="title-card">
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
-      <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+      <div class="title-card-actions">
+        <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+        <button type="button" id="theme-toggle" class="theme-toggle"></button>
+      </div>
     </header>
-    <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false"></button>
-    <div id="map"></div>
+    <div id="map-status" class="map-status" role="status" hidden>
+      Background map unavailable. Campus places are still shown. <button id="try-again" type="button">Try again</button>
+    </div>
+    <section id="no-webgl" class="no-webgl" hidden>
+      <h1>Naksha · IIT Roorkee campus map</h1>
+      <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
+      <ul id="places-list"></ul>
+      <div id="no-webgl-place-details" aria-live="polite" hidden></div>
+    </section>
     <dialog id="place-list" class="place-list"></dialog>
   </body>
 </html>
