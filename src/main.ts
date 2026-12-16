@@ -8,7 +8,6 @@ import {
   type ExpressionSpecification,
   type GeoJSONSourceSpecification,
   type LayerSpecification,
-  type MapGeoJSONFeature,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -16,8 +15,9 @@ import './style.css';
 import placesText from '../data/places.geojson?raw';
 import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
-import { CATEGORIES, isCategory } from './categories.ts';
+import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
+import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
@@ -45,20 +45,42 @@ setWorkerUrl(workerUrl);
 const MARGIN = 0.01;
 const bounds = CAMPUS_BOUNDS;
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
+const titleCard = document.querySelector<HTMLElement>('.title-card')!;
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
+const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
+const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 
+function positionBelowTitleCard(): void {
+  const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
+  status.style.top = top;
+  noWebgl.style.top = top;
+  noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
+}
+
+const titleObserver = new ResizeObserver(positionBelowTitleCard);
+titleObserver.observe(titleCard);
+window.addEventListener('resize', positionBelowTitleCard);
+positionBelowTitleCard();
+
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
-  document.querySelector<HTMLElement>('#no-webgl')!.hidden = false;
-  fallbackPlaceNames(places).forEach((name) => {
+  listButton.hidden = true;
+  noWebgl.hidden = false;
+  positionBelowTitleCard();
+
+  fallbackPlaceNames(places).forEach((name, index) => {
+    const place = places.features[index]!;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.addEventListener('click', () => showPlaceDetails(place));
     const item = document.createElement('li');
-    item.textContent = name;
+    item.append(button);
     placesList.append(item);
   });
-  setUpPlaceList(listButton, listDialog, places.features, () => {});
 } else {
   const map = new MapLibreMap({
     container: 'map',
@@ -85,8 +107,30 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     ] as unknown as ExpressionSpecification;
   }
 
+  function categoryIconSvg(iconMarkup: string, stroke: string, size = 48): string {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${iconMarkup}</svg>`;
+  }
+
   let usingRemoteStyle = false;
+  function loadCategoryIcons(): void {
+    const stroke = isDark ? '#0c0c0c' : '#ffffff';
+    for (const [key, { icon }] of Object.entries(CATEGORIES)) {
+      const id = `icon-${key}`;
+      const image = new Image(48, 48);
+      image.onload = () => {
+        if (map.hasImage(id)) map.removeImage(id);
+        map.addImage(id, image, { pixelRatio: 3 });
+      };
+      image.onerror = () => {
+        // Places still render as plain dots if an icon fails to load.
+      };
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(categoryIconSvg(icon, stroke))}`;
+    }
+  }
+
   function addPlaces(): void {
+    if (map.getSource('places')) return;
+    loadCategoryIcons();
     const layers: LayerSpecification[] = [
       {
         id: 'places',
@@ -99,8 +143,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
           'circle-stroke-color': isDark ? '#14181d' : '#ffffff',
         },
       },
+      {
+        id: 'place-icons',
+        type: 'symbol',
+        source: 'places',
+        minzoom: 15.5,
+        layout: {
+          'icon-image': ['concat', 'icon-', ['get', 'category']],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.65, 18, 0.95],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      },
     ];
-    if (usingRemoteStyle) layers.push({
+    if (usingRemoteStyle) {
+      layers.push({
         id: 'place-labels',
         type: 'symbol',
         source: 'places',
@@ -118,7 +175,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
           'text-halo-color': isDark ? '#0c0c0c' : '#ffffff',
           'text-halo-width': 1.5,
         },
-    });
+      });
+    }
 
     ensurePlaceLayers(
       () => Boolean(map.getSource('places')),
@@ -193,6 +251,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       }
     },
     setError(visible) {
+      positionBelowTitleCard();
       status.hidden = !visible;
     },
     setBusy(busy) {
@@ -260,8 +319,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function popupContent(place: Place): HTMLElement {
-    const { name, category } = place.properties;
-    const { label, color, darkColor } = CATEGORIES[category];
+    const { name, category, osm } = place.properties;
+    const { label, color, darkColor, icon } = CATEGORIES[category];
     const root = document.createElement('div');
     root.className = 'place';
     root.tabIndex = -1;
@@ -274,8 +333,46 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     tag.className = 'place-category';
     tag.style.setProperty('--dot-light', color);
     tag.style.setProperty('--dot-dark', darkColor);
-    tag.textContent = label;
+
+    const badge = document.createElement('span');
+    badge.className = 'place-icon';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.innerHTML = categoryIconSvg(icon, 'currentColor', 12);
+    tag.append(badge, label);
     root.append(title, tag);
+
+    const url = osmUrl(osm);
+    if (url !== undefined) {
+      const link = document.createElement('a');
+      link.className = 'place-osm';
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'View on OpenStreetMap';
+      root.append(link);
+    }
     return root;
   }
+}
+
+function showPlaceDetails(place: Place): void {
+  const { label } = CATEGORIES[place.properties.category];
+  placeDetails.replaceChildren();
+  const title = document.createElement('h2');
+  title.textContent = place.properties.name;
+  const category = document.createElement('p');
+  category.textContent = label;
+  placeDetails.append(title, category);
+
+  const url = osmUrl(place.properties.osm);
+  if (url !== undefined) {
+    const link = document.createElement('a');
+    link.className = 'place-osm';
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'View on OpenStreetMap';
+    placeDetails.append(link);
+  }
+  placeDetails.hidden = false;
 }

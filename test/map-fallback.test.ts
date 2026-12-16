@@ -26,11 +26,12 @@ function harness(overrides: Partial<ConstructorParameters<typeof BasemapLoader<s
   return { loader, state };
 }
 
-test('fallback style is local and all 17 place names are available without WebGL2', () => {
+test('fallback style is local and every place name is available without WebGL2', () => {
   assert.deepEqual(Object.keys(FALLBACK_STYLE.sources), []);
   assert.equal(FALLBACK_STYLE.layers[0]?.type, 'background');
-  assert.equal(fallbackPlaceNames(data).length, 17);
-  assert.equal(new Set(fallbackPlaceNames(data)).size, 17);
+  const names = fallbackPlaceNames(data);
+  assert.equal(names.length, data.features.length);
+  assert.equal(new Set(names).size, data.features.length);
   assert.equal(supportsWebGL2(() => ({ getContext: (type) => type === 'webgl2' ? {} : null })), true);
   assert.equal(supportsWebGL2(() => ({ getContext: () => null })), false);
   assert.equal(BASEMAP_TIMEOUT, 10_000);
@@ -107,7 +108,7 @@ test('fallback labels use local system fonts and missing tile events are not glo
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(main, /className = 'fallback-label'/);
-  assert.match(main, /if \(usingRemoteStyle\) layers\.push/);
+  assert.match(main, /if \(usingRemoteStyle\)\s*\{\s*layers\.push/);
   assert.doesNotMatch(css, /\.fallback-label[^}]*font-family:\s*['"]Noto Sans/i);
   assert.doesNotMatch(main, /map\.on\(['"]error['"]/);
   assert.match(main, /ensurePlaceLayers\(/);
