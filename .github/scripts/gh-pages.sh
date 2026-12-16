@@ -11,16 +11,24 @@ trap 'rm -rf "$WORKDIR"' EXIT
 
 git config --global user.name "github-actions[bot]"
 git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+gh auth setup-git
+
+REMOTE_URL="https://github.com/${GITHUB_REPOSITORY}.git"
 
 for attempt in $(seq 1 15); do
   rm -rf "${WORKDIR:?}/repo"
   mkdir -p "$WORKDIR/repo"
   cd "$WORKDIR/repo"
   git init -q
+  git remote add origin "$REMOTE_URL"
 
   if git fetch -q --depth=1 origin gh-pages 2>/dev/null; then
     git checkout -q -b gh-pages FETCH_HEAD
   else
+    if [ "$MODE" = "cleanup" ]; then
+      echo "No gh-pages branch exists yet; nothing to clean up."
+      exit 0
+    fi
     git checkout -q --orphan gh-pages
   fi
 
