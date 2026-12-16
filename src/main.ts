@@ -167,6 +167,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       usingRemoteStyle = true;
       return new Promise<void>((resolve, reject) => {
         const onLoad = () => {
+          if (!usingRemoteStyle || !map.isStyleLoaded()) return;
+          map.off('style.load', onLoad);
           clearTimeout(timer);
           resolve();
         };
@@ -174,7 +176,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
           map.off('style.load', onLoad);
           reject(new Error('Background style application timed out'));
         }, BASEMAP_TIMEOUT);
-        map.once('style.load', onLoad);
+        map.on('style.load', onLoad);
         try {
           map.setStyle(style);
         } catch (error) {
