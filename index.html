@@ -7,33 +7,39 @@
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
   </head>
   <body>
-    <div id="map"></div>
     <header class="title-card">
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+      <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
     </header>
+
+    <div id="map"></div>
+
     <!-- Reset map button -->
-<button
-  id="reset-view"
-  class="reset-view"
-  type="button"
-  aria-label="Reset map view"
-  title="Reset map view"
->
-  <svg
-    width="22"
-    height="22"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  >
-    <path d="M20 7v5h-5" />
-    <path d="M20 12a8 8 0 1 0 2 5" />
-  </svg>
-</button>
+    <button
+      id="reset-view"
+      class="reset-view"
+      type="button"
+      aria-label="Reset map view"
+      title="Reset map view"
+    >
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M20 7v5h-5" />
+        <path d="M20 12a8 8 0 1 0 2 5" />
+      </svg>
+    </button>
+
+    <dialog id="place-list" class="place-list"></dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
