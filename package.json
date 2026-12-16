@@ -1,28 +1,29 @@
 {
-  "name": "iitr-campus-map",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Naksha: an open, interactive map of IIT Roorkee, built on OpenStreetMap.",
-  "type": "module",
-  "license": "MIT",
-  "engines": {
-    "node": ">=22.18"
-  },
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/*.test.ts\"",
-    "check-data": "node scripts/check-data.ts",
-    "fix-data": "node scripts/check-data.ts --fix"
-  },
-  "dependencies": {
-    "maplibre-gl": "^6.21.0"
-  },
-  "devDependencies": {
-    "@types/node": "^24.19.4",
-    "typescript": "^7.0.2",
-    "vite": "~8.4.1"
-  }
+    "name":  "iitr-campus-map",
+    "version":  "0.1.0",
+    "private":  true,
+    "description":  "Naksha: an open, interactive map of IIT Roorkee, built on OpenStreetMap.",
+    "type":  "module",
+    "license":  "MIT",
+    "engines":  {
+                    "node":  "\u003e=22.18"
+                },
+    "scripts":  {
+                    "dev":  "vite",
+                    "build":  "vite build",
+                    "preview":  "vite preview",
+                    "typecheck":  "tsc --noEmit",
+                    "test":  "node --test \"test/*.test.ts\"",
+                    "check-data":  "node scripts/check-data.ts",
+                    "fix-data":  "node scripts/check-data.ts --fix",
+                    "stress-data":  "node scripts/generate-stress-places.ts"
+                },
+    "dependencies":  {
+                         "maplibre-gl":  "^6.21.0"
+                     },
+    "devDependencies":  {
+                            "@types/node":  "^24.19.4",
+                            "typescript":  "^7.0.2",
+                            "vite":  "~8.4.1"
+                        }
 }

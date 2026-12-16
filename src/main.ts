@@ -15,21 +15,29 @@ import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { setUpPlaceList } from './place-list.ts';
-import type { Place, PlaceCollection } from './places.ts';
+import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 
-// OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
 const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkQuery.matches;
 
-const places = JSON.parse(placesText) as PlaceCollection;
+const stressModules = import.meta.glob('../data/stress-places.geojson', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
 
-// MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
+const useStress = new URLSearchParams(window.location.search).has('stress');
+const stressText = stressModules['../data/stress-places.geojson'];
+const rawPlacesText = useStress && stressText ? stressText : placesText;
+
+const places = JSON.parse(rawPlacesText) as PlaceCollection;
+const rankedPlaces = rankPlaces(places);
+
 setWorkerUrl(workerUrl);
 
-// Let people pan a little past the campus edge, but not off to another city.
 const MARGIN = 0.01;
 const b = CAMPUS_BOUNDS;
 
@@ -44,11 +52,9 @@ const map = new MapLibreMap({
     [b.east + MARGIN, b.north + MARGIN],
   ],
 });
-
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
 
-// Colour each dot by its category: ["match", category, "academic", "#1b435e", ..., fallback]
 function categoryColor(dark: boolean): ExpressionSpecification {
   return [
     'match',
@@ -60,7 +66,7 @@ function categoryColor(dark: boolean): ExpressionSpecification {
 
 function addPlaces(): void {
   if (map.getSource('places')) return;
-  map.addSource('places', { type: 'geojson', data: places });
+  map.addSource('places', { type: 'geojson', data: rankedPlaces });
 
   map.addLayer({
     id: 'places',
@@ -78,14 +84,19 @@ function addPlaces(): void {
     id: 'place-labels',
     type: 'symbol',
     source: 'places',
-    minzoom: 15,
+    minzoom: 14,
+    filter: ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 14.5, 2, 15, 3]],
     layout: {
       'text-field': ['get', 'name'],
       'text-font': ['Noto Sans Bold'],
-      'text-size': 12,
-      'text-offset': [0, 1.1],
-      'text-anchor': 'top',
-      'text-max-width': 9,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 16, 12],
+      'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+      'text-radial-offset': 0.7,
+      'text-justify': 'auto',
+      'text-max-width': 10,
+      'text-padding': 0,
+      'text-optional': true,
+      'symbol-sort-key': ['get', '_sortKey'],
     },
     paint: {
       'text-color': isDark ? '#e6edf3' : '#1f2a33',
@@ -116,8 +127,6 @@ const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 setUpPlaceList(listButton, listDialog, places.features, (place) => {
   cancelMove?.();
   openedPopup?.remove();
-  // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
-  // opening the popup and focusing it.
   cancelMove = moveMap(
     map,
     { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
@@ -129,12 +138,10 @@ setUpPlaceList(listButton, listDialog, places.features, (place) => {
 let openedPopup: Popup | undefined;
 let cancelMove: (() => void) | undefined;
 
-/** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
 function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   openedPopup?.remove();
 
   const content = popupContent(place);
-  // MapLibre would focus the close button, and a screen reader would then skip the place itself.
   const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
     .setLngLat(place.geometry.coordinates)
     .setDOMContent(content)
@@ -145,13 +152,10 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     if (event.key === 'Escape') popup.remove();
   });
   popup.on('close', () => {
-    // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
     if (document.activeElement === document.body) returnFocusTo.focus();
   });
-  // Outlines the building now, and clears that outline when this popup closes.
   popup.on('close', highlightBuilding(map, place.geometry.coordinates));
 
-  // The popup can start off screen, and scrolling to it would push the map out of place.
   content.focus({ preventScroll: true });
 }
 
@@ -161,7 +165,6 @@ function popupContent(place: Place): HTMLElement {
 
   const root = document.createElement('div');
   root.className = 'place';
-  // Focusing a labelled group makes screen readers announce the label.
   root.tabIndex = -1;
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', `${name}, ${label}`);
