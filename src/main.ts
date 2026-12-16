@@ -15,6 +15,7 @@ import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { osmUrl } from './osm.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
@@ -28,6 +29,13 @@ let isDark = darkQuery.matches;
 
 const places = JSON.parse(placesText) as PlaceCollection;
 
+function findPlace(id: string | undefined): Place | undefined {
+  return id ? places.features.find((p) => p.properties.id === id) : undefined;
+}
+
+const initialId = parsePlaceId(window.location.hash);
+const initialPlace = findPlace(initialId);
+
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
@@ -38,8 +46,8 @@ const b = CAMPUS_BOUNDS;
 const map = new MapLibreMap({
   container: 'map',
   style: isDark ? DARK_STYLE : LIGHT_STYLE,
-  center: CAMPUS_CENTER,
-  zoom: 15.5,
+  center: initialPlace ? initialPlace.geometry.coordinates : CAMPUS_CENTER,
+  zoom: initialPlace ? 17 : 15.5,
   minZoom: 14,
   maxBounds: [
     [b.west - MARGIN, b.south - MARGIN],
@@ -150,25 +158,71 @@ map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
+
+function showPlaceNotFound(id: string): void {
+  placeNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = `Place not found: "${id}"`;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss notice');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', hidePlaceNotFound);
+  placeNotice.append(text, dismiss);
+  placeNotice.hidden = false;
+}
+
+function hidePlaceNotFound(): void {
+  placeNotice.hidden = true;
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 setUpPlaceList(listButton, listDialog, places.features, (place) => {
   cancelMove?.();
-  openedPopup?.remove();
+  closePopupWithoutHistory();
   // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
   // opening the popup and focusing it.
   cancelMove = moveMap(
     map,
     { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    prefersReducedMotion(),
     () => openPopup(place, listButton),
   );
 });
 
 let openedPopup: Popup | undefined;
 let cancelMove: (() => void) | undefined;
+let suppressCloseHistory = false;
+let lastHandledHash = window.location.hash;
+
+function closePopupWithoutHistory(): void {
+  const previous = openedPopup;
+  if (!previous) return;
+  suppressCloseHistory = true;
+  previous.remove();
+  suppressCloseHistory = false;
+}
 
 /** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
-function openPopup(place: Place, returnFocusTo: HTMLElement): void {
-  openedPopup?.remove();
+function openPopup(
+  place: Place,
+  returnFocusTo: HTMLElement,
+  { updateHistory = true }: { updateHistory?: boolean } = {},
+): void {
+  hidePlaceNotFound();
+  closePopupWithoutHistory();
+
+  if (updateHistory) {
+    const nextHash = formatPlaceHash(place.properties.id);
+    if (window.location.hash !== nextHash) {
+      history.pushState(null, '', nextHash);
+      lastHandledHash = window.location.hash;
+    }
+  }
 
   const content = popupContent(place);
   // MapLibre would focus the close button, and a screen reader would then skip the place itself.
@@ -182,6 +236,13 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     if (event.key === 'Escape') popup.remove();
   });
   popup.on('close', () => {
+    if (openedPopup === popup) {
+      openedPopup = undefined;
+      if (!suppressCloseHistory && parsePlaceId(window.location.hash) !== undefined) {
+        history.pushState(null, '', clearedPlaceUrl(window.location));
+        lastHandledHash = window.location.hash;
+      }
+    }
     // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
     if (document.activeElement === document.body) returnFocusTo.focus();
   });
@@ -191,6 +252,46 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   // The popup can start off screen, and scrolling to it would push the map out of place.
   content.focus({ preventScroll: true });
 }
+
+if (initialPlace) {
+  openPopup(initialPlace, map.getCanvas(), { updateHistory: false });
+} else if (initialId !== undefined) {
+  showPlaceNotFound(initialId);
+}
+
+function syncFromLocation(): void {
+  if (window.location.hash === lastHandledHash) return;
+  lastHandledHash = window.location.hash;
+
+  const id = parsePlaceId(window.location.hash);
+  if (id === undefined) {
+    hidePlaceNotFound();
+    cancelMove?.();
+    closePopupWithoutHistory();
+    return;
+  }
+
+  const place = findPlace(id);
+  if (!place) {
+    cancelMove?.();
+    closePopupWithoutHistory();
+    showPlaceNotFound(id);
+    return;
+  }
+
+  hidePlaceNotFound();
+  cancelMove?.();
+  closePopupWithoutHistory();
+  cancelMove = moveMap(
+    map,
+    { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
+    prefersReducedMotion(),
+    () => openPopup(place, map.getCanvas(), { updateHistory: false }),
+  );
+}
+
+window.addEventListener('popstate', syncFromLocation);
+window.addEventListener('hashchange', syncFromLocation);
 
 function popupContent(place: Place): HTMLElement {
   const { name, category, osm } = place.properties;
