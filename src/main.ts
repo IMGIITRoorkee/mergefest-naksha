@@ -16,6 +16,8 @@ import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
+
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
 const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -175,6 +177,14 @@ function popupContent(place: Place): HTMLElement {
   tag.style.setProperty('--dot-dark', darkColor);
   tag.textContent = label;
 
-  root.append(title, tag);
+  const reportLink = document.createElement('a');
+  reportLink.className = 'place-report';
+  reportLink.href = buildReportIssueUrl(place);
+  reportLink.target = '_blank';
+  reportLink.rel = 'noopener noreferrer';
+  reportLink.textContent = 'Something wrong here? (GitHub ↗)';
+
+  root.append(title, tag, reportLink);
   return root;
 }
+
