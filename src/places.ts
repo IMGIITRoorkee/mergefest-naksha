@@ -1,11 +1,13 @@
 import { isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
+import { normalizePlaceQuery } from './search.ts';
 
 export interface PlaceProperties {
   id: string;
   name: string;
   category: Category;
   osm?: string;
+  aliases?: string[];
 }
 
 export interface Place {
@@ -40,7 +42,7 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'aliases']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -57,6 +59,7 @@ export function validatePlaces(data: unknown): string[] {
 
   const errors: string[] = [];
   const seen = new Set<string>();
+  const aliasOwners = new Map<string, number>();
 
   data.features.forEach((feature: unknown, index: number) => {
     const where = `Feature ${index + 1}`;
@@ -93,6 +96,26 @@ export function validatePlaces(data: unknown): string[] {
 
     if (props.osm !== undefined && (typeof props.osm !== 'string' || !OSM_PATTERN.test(props.osm))) {
       errors.push(`${label}: "osm" must look like "way/289730185" (node, way or relation, then the id).`);
+    }
+
+    if (props.aliases !== undefined) {
+      if (!Array.isArray(props.aliases)) {
+        errors.push(`${label}: "aliases" must be a list of nonempty strings.`);
+      } else {
+        for (const alias of props.aliases) {
+          const key = typeof alias === 'string' ? normalizePlaceQuery(alias) : '';
+          if (!key) {
+            errors.push(`${label}: each alias must be a nonempty string.`);
+            continue;
+          }
+          const owner = aliasOwners.get(key);
+          if (owner !== undefined && owner !== index) {
+            errors.push(`${label}: another place already uses the alias ${JSON.stringify(alias)}.`);
+          } else {
+            aliasOwners.set(key, index);
+          }
+        }
+      }
     }
 
     for (const key of Object.keys(props)) {
@@ -132,8 +155,14 @@ export function validatePlaces(data: unknown): string[] {
  */
 export function formatPlaces(collection: PlaceCollection): string {
   const lines = collection.features.map((f) => {
-    const { id, name, category, osm } = f.properties;
-    const properties: PlaceProperties = { id, name, category, ...(osm ? { osm } : {}) };
+    const { id, name, category, osm, aliases } = f.properties;
+    const properties: PlaceProperties = {
+      id,
+      name,
+      category,
+      ...(osm ? { osm } : {}),
+      ...(aliases ? { aliases } : {}),
+    };
     const [lng, lat] = f.geometry.coordinates;
     const coordinates = [round(lng), round(lat)];
     return '  ' + JSON.stringify({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } });

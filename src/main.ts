@@ -16,6 +16,7 @@ import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
+import { setUpPlaceSearch } from './place-search.ts';
 import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 
@@ -148,9 +149,10 @@ map.on('click', 'places', (event) => {
 map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
 map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
-const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
-const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
-setUpPlaceList(listButton, listDialog, places.features, (place) => {
+let openedPopup: Popup | undefined;
+let cancelMove: (() => void) | undefined;
+
+function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
   cancelMove?.();
   openedPopup?.remove();
   // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
@@ -159,12 +161,20 @@ setUpPlaceList(listButton, listDialog, places.features, (place) => {
     map,
     { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
     window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    () => openPopup(place, listButton),
+    () => openPopup(place, returnFocusTo),
   );
-});
+}
 
-let openedPopup: Popup | undefined;
-let cancelMove: (() => void) | undefined;
+const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
+const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+
+const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
+const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+  selectPlace(place, searchInput),
+);
 
 /** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
 function openPopup(place: Place, returnFocusTo: HTMLElement): void {

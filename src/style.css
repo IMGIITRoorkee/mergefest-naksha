@@ -90,6 +90,75 @@ body {
   color: var(--muted);
 }
 
+.place-search {
+  position: relative;
+  margin-top: 10px;
+}
+
+.place-search label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.place-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--navy);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.place-search input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.place-search ul {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  max-height: min(15rem, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 4px 0 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.place-search li {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.place-search li:hover,
+.place-search li[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.place-search p {
+  margin: 0;
+}
+
+.place-search p:not(:empty) {
+  margin-top: 4px;
+}
+
 .title-card button,
 .place-list-close {
   min-height: 44px;
