@@ -268,3 +268,10 @@ body {
     color: #f87171;
   }
 }
+
+.place-osm {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--navy);
+}
