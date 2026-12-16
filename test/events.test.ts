@@ -6,6 +6,7 @@ import {
   eventsOnDay,
   eventsToShow,
   formatDay,
+  formatEventTime,
   formatTime,
   groupByPlace,
   istDay,
@@ -97,4 +98,11 @@ test('previews a day from ?date= and formats it in Roorkee time', () => {
   assert.equal(previewDayFrom(''), null);
   assert.equal(formatDay('2026-12-20'), 'Sun, 20 Dec');
   assert.equal(formatTime('2026-12-20T18:00+05:30'), '6:00 pm');
+});
+
+test('shows dates for an event over several days', () => {
+  assert.equal(formatEventTime(quiz), '6:00 pm – 8:00 pm');
+  assert.equal(formatEventTime(lateShow), '10:00 pm – 1:00 am');
+  const fest = { ...quiz, start: '2026-12-19T09:00+05:30', end: '2026-12-21T18:00+05:30' };
+  assert.equal(formatEventTime(fest), 'Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm');
 });

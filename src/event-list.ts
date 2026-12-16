@@ -1,5 +1,5 @@
 // The list of events in a place's popup.
-import { formatTime, isOnNow, type CampusEvent } from './events.ts';
+import { formatEventTime, isOnNow, type CampusEvent } from './events.ts';
 
 /** Lists events under a heading. `now` is null when previewing another day, so nothing is marked "On now". */
 export function eventList(events: CampusEvent[], heading: string, now: number | null): HTMLElement {
@@ -15,7 +15,7 @@ export function eventList(events: CampusEvent[], heading: string, now: number | 
 
     const time = document.createElement('span');
     time.className = 'place-event-time';
-    time.textContent = `${formatTime(event.start)} – ${formatTime(event.end)}`;
+    time.textContent = formatEventTime(event);
     item.append(time, ' ');
 
     if (event.url) {

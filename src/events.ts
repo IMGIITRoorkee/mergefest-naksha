@@ -106,6 +106,18 @@ export function formatDay(day: string): string {
   return DATE.format(istMidnight(day));
 }
 
+/** "6:00 pm – 8:00 pm", with dates when it runs over several days: "Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm". */
+export function formatEventTime(event: CampusEvent): string {
+  const start = Date.parse(event.start);
+  const end = Date.parse(event.end);
+  const startDay = istDay(start);
+  const endDay = istDay(end);
+  // A late-night event that ends by 5 am the next day still reads as one evening.
+  const lateNight = endDay === nextDay(startDay) && end - istMidnight(endDay) <= LATE_NIGHT_MS;
+  if (startDay === endDay || lateNight) return `${formatTime(event.start)} – ${formatTime(event.end)}`;
+  return `${formatDay(startDay)}, ${formatTime(event.start)} – ${formatDay(endDay)}, ${formatTime(event.end)}`;
+}
+
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/;
 
 /** Whether a value is a date and time that exists, with its offset, like "2026-12-20T18:00+05:30". */
