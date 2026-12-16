@@ -14,6 +14,7 @@ import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
+import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
 
@@ -133,7 +134,7 @@ let cancelMove: (() => void) | undefined;
 function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   openedPopup?.remove();
 
-  const content = popupContent(place);
+  const { element: content, cleanup } = popupContent(place);
   // MapLibre would focus the close button, and a screen reader would then skip the place itself.
   const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
     .setLngLat(place.geometry.coordinates)
@@ -145,6 +146,7 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     if (event.key === 'Escape') popup.remove();
   });
   popup.on('close', () => {
+    cleanup?.();
     // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
     if (document.activeElement === document.body) returnFocusTo.focus();
   });
@@ -155,8 +157,8 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   content.focus({ preventScroll: true });
 }
 
-function popupContent(place: Place): HTMLElement {
-  const { name, category } = place.properties;
+function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
+  const { name, category, opening_hours } = place.properties;
   const { label, color, darkColor } = CATEGORIES[category];
 
   const root = document.createElement('div');
@@ -176,5 +178,26 @@ function popupContent(place: Place): HTMLElement {
   tag.textContent = label;
 
   root.append(title, tag);
-  return root;
+
+  const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
+  if (!schedule) {
+    return { element: root };
+  }
+
+  const hours = document.createElement('p');
+  hours.className = 'place-hours';
+
+  const updateStatus = () => {
+    const status = getOpeningStatus(schedule, new Date());
+    hours.textContent = status.text;
+    hours.dataset.state = status.isOpen ? 'open' : 'closed';
+  };
+  updateStatus();
+  root.append(hours);
+
+  const intervalId = window.setInterval(updateStatus, 15_000);
+  return {
+    element: root,
+    cleanup: () => window.clearInterval(intervalId),
+  };
 }
