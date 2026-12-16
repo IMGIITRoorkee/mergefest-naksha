@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import {
+  BASEMAP_TIMEOUT,
+  BasemapLoader,
+  FALLBACK_STYLE,
+  ensurePlaceLayers,
+  fallbackPlaceNames,
+  supportsWebGL2,
+} from '../src/map-fallback.ts';
+
+const data = JSON.parse(readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8'));
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function harness(overrides: Partial<ConstructorParameters<typeof BasemapLoader<string>>[0]> = {}) {
+  const state = { fallback: 0, errors: [] as boolean[], busy: [] as boolean[], applied: [] as string[] };
+  const loader = new BasemapLoader<string>({
+    fetchStyle: async () => 'remote',
+    applyStyle: async (style) => { state.applied.push(style); },
+    restoreFallback: () => { state.fallback++; },
+    setError: (visible) => { state.errors.push(visible); },
+    setBusy: (busy) => { state.busy.push(busy); },
+    ...overrides,
+  });
+  return { loader, state };
+}
+
+test('fallback style is local and all 17 place names are available without WebGL2', () => {
+  assert.deepEqual(Object.keys(FALLBACK_STYLE.sources), []);
+  assert.equal(FALLBACK_STYLE.layers[0]?.type, 'background');
+  assert.equal(fallbackPlaceNames(data).length, 17);
+  assert.equal(new Set(fallbackPlaceNames(data)).size, 17);
+  assert.equal(supportsWebGL2(() => ({ getContext: (type) => type === 'webgl2' ? {} : null })), true);
+  assert.equal(supportsWebGL2(() => ({ getContext: () => null })), false);
+  assert.equal(BASEMAP_TIMEOUT, 10_000);
+});
+
+test('reinstalling map content does not duplicate its source or layers', () => {
+  const sources = new Set<string>();
+  const layers = new Map<string, object>();
+  let sourceAdds = 0;
+  const addSource = () => { sourceAdds++; sources.add('places'); };
+  const addLayer = (layer: { id: string }) => { layers.set(layer.id, layer); };
+  const install = () => ensurePlaceLayers(
+    () => sources.has('places'),
+    addSource,
+    (id) => layers.has(id),
+    addLayer,
+    { type: 'geojson', data },
+    [{ id: 'places' }, { id: 'place-labels' }],
+  );
+  install();
+  install();
+  assert.equal(sourceAdds, 1);
+  assert.deepEqual([...layers.keys()], ['places', 'place-labels']);
+});
+
+test('failed style requests retain fallback and show the error', async () => {
+  const { loader, state } = harness({ fetchStyle: async () => { throw new Error('HTTP failure'); } });
+  assert.equal(await loader.load(), false);
+  assert.ok(state.fallback >= 2);
+  assert.deepEqual(state.errors, [true]);
+});
+
+test('a hanging style request times out and retry can recover', async () => {
+  let requests = 0;
+  const { loader, state } = harness({
+    requestTimeout: 15,
+    fetchStyle: async () => ++requests === 1 ? new Promise<string>(() => {}) : 'recovered',
+  });
+  assert.equal(await loader.load(), false);
+  assert.deepEqual(state.errors, [true]);
+  assert.equal(await loader.load(), true);
+  assert.deepEqual(state.applied, ['recovered']);
+  assert.deepEqual(state.errors, [true, false]);
+});
+
+test('an older late response cannot overwrite a newer retry', async () => {
+  let resolveOld!: (style: string) => void;
+  let requests = 0;
+  const { loader, state } = harness({
+    fetchStyle: () => ++requests === 1
+      ? new Promise<string>((resolve) => { resolveOld = resolve; })
+      : Promise.resolve('new'),
+  });
+  const old = loader.load();
+  await tick();
+  assert.equal(await loader.load(), true);
+  resolveOld('old');
+  assert.equal(await old, false);
+  assert.deepEqual(state.applied, ['new']);
+});
+
+test('style application failure and timeout restore fallback', async () => {
+  const failed = harness({ applyStyle: async () => { throw new Error('invalid style'); } });
+  assert.equal(await failed.loader.load(), false);
+  assert.deepEqual(failed.state.errors, [true]);
+
+  const hanging = harness({ styleTimeout: 15, applyStyle: async () => new Promise<void>(() => {}) });
+  assert.equal(await hanging.loader.load(), false);
+  assert.deepEqual(hanging.state.errors, [true]);
+  assert.ok(hanging.state.fallback >= 2);
+});
+
+test('fallback labels use local system fonts and missing tile events are not global failures', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(main, /className = 'fallback-label'/);
+  assert.match(main, /if \(usingRemoteStyle\) layers\.push/);
+  assert.doesNotMatch(css, /\.fallback-label[^}]*font-family:\s*['"]Noto Sans/i);
+  assert.doesNotMatch(main, /map\.on\(['"]error['"]/);
+  assert.match(main, /ensurePlaceLayers\(/);
+  assert.equal((main.match(/map\.on\('click', 'places'/g) ?? []).length, 1);
+  assert.equal((main.match(/map\.on\('mouseenter', 'places'/g) ?? []).length, 1);
+  assert.equal((main.match(/map\.on\('mouseleave', 'places'/g) ?? []).length, 1);
+});

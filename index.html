@@ -12,6 +12,14 @@
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
     </header>
+    <div id="map-status" class="map-status" role="status" hidden>
+      Background map unavailable. Campus places are still shown. <button id="try-again" type="button">Try again</button>
+    </div>
+    <section id="no-webgl" class="no-webgl" hidden>
+      <h1>Naksha · IIT Roorkee campus map</h1>
+      <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
+      <ul id="places-list"></ul>
+    </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
