@@ -172,11 +172,29 @@ setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(p
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+
+let lastInputWasTouch = false;
+// Track input before the popup handles a tap or Escape.
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    lastInputWasTouch = event.pointerType === 'touch';
+  },
+  { capture: true },
+);
+document.addEventListener(
+  'keydown',
+  () => {
+    lastInputWasTouch = false;
+  },
+  { capture: true },
+);
+
 setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
   selectPlace(place, searchInput),
 );
 
-/** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
+/** Opens a place's popup and moves focus into it. */
 function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   openedPopup?.remove();
 
@@ -193,7 +211,10 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   });
   popup.on('close', () => {
     // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
-    if (document.activeElement === document.body) returnFocusTo.focus();
+    if (document.activeElement !== document.body) return;
+    // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
+    const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
+    target.focus();
   });
   // Outlines the building now, and clears that outline when this popup closes.
   popup.on('close', highlightBuilding(map, place.geometry.coordinates));
