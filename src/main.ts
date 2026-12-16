@@ -16,6 +16,7 @@ import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
+import { ResetNorthControl } from './reset-north-control.ts';
 
 // OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
 const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -47,6 +48,7 @@ const map = new MapLibreMap({
 
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+map.addControl(new ResetNorthControl(), 'bottom-right');
 
 // Colour each dot by its category: ["match", category, "academic", "#1b435e", ..., fallback]
 function categoryColor(dark: boolean): ExpressionSpecification {
