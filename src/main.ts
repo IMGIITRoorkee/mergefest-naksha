@@ -127,15 +127,33 @@ function renderLegend(): void {
   toggle.className = 'legend-toggle';
   toggle.textContent = 'Legend';
 
-  const isNarrow = window.matchMedia('(max-width: 640px)').matches;
-  let open = !isNarrow;
-  toggle.setAttribute('aria-expanded', String(open));
-  aside.dataset.open = String(open);
+  const narrowQuery = window.matchMedia('(max-width: 640px)');
+  const titleCard = document.querySelector<HTMLElement>('.title-card');
+
+  const setOpen = (next: boolean): void => {
+    toggle.setAttribute('aria-expanded', String(next));
+    aside.dataset.open = String(next);
+  };
+
+  const syncLayout = (): void => {
+    setOpen(!narrowQuery.matches);
+    if (narrowQuery.matches && titleCard) {
+      aside.style.top = `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`;
+    } else {
+      aside.style.top = '';
+    }
+  };
+
+  syncLayout();
+  narrowQuery.addEventListener('change', syncLayout);
+  window.addEventListener('resize', () => {
+    if (narrowQuery.matches && titleCard) {
+      aside.style.top = `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`;
+    }
+  });
 
   toggle.addEventListener('click', () => {
-    open = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-    aside.dataset.open = String(open);
+    setOpen(aside.dataset.open !== 'true');
   });
 
   const list = document.createElement('ul');
@@ -152,4 +170,5 @@ function renderLegend(): void {
   aside.append(toggle, list);
   document.body.append(aside);
 }
+
 
