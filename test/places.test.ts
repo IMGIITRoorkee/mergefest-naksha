@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
+import { formatPlaces, groupPlaces, validatePlaces, type Place, type PlaceCollection } from '../src/places.ts';
 
 function place(properties: Record<string, unknown>, coordinates: unknown = [77.8948, 29.8653]) {
   return { type: 'Feature', properties, geometry: { type: 'Point', coordinates } };
@@ -69,4 +69,25 @@ test('formats one place per line, with rounded coordinates and a fixed key order
       '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
       ']}\n',
   );
+});
+
+test('groups places in category order, sorted by name, without empty categories', () => {
+  const places = [
+    place({ id: 'pool', name: 'Pool', category: 'sports' }),
+    place({ id: 'block-10', name: 'Block 10', category: 'academic' }),
+    place({ id: 'annexe', name: 'annexe', category: 'academic' }),
+    place({ id: 'block-2', name: 'Block 2', category: 'academic' }),
+  ] as unknown as Place[];
+  const groups = groupPlaces(places).map((g) => [g.category, g.places.map((p) => p.properties.name)]);
+  assert.deepEqual(groups, [
+    ['academic', ['annexe', 'Block 2', 'Block 10']],
+    ['sports', ['Pool']],
+  ]);
+});
+
+test('every place in the real data file is in the list exactly once', () => {
+  const text = readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8');
+  const { features } = JSON.parse(text) as PlaceCollection;
+  const listed = groupPlaces(features).flatMap((g) => g.places.map((p) => p.properties.id));
+  assert.deepEqual(listed.sort(), features.map((p) => p.properties.id).sort());
 });
