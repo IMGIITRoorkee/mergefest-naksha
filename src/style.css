@@ -434,3 +434,28 @@ body {
     padding: 8px 12px;
   }
 }
+
+.place-hours {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.place-hours[data-state='open'] {
+  color: #166534;
+}
+
+.place-hours[data-state='closed'] {
+  color: #991b1b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-hours[data-state='open'] {
+    color: #4ade80;
+  }
+
+  .place-hours[data-state='closed'] {
+    color: #f87171;
+  }
+}

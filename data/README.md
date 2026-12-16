@@ -12,6 +12,7 @@
 | `name` | yes | The full name, as written on the building or the institute website. |
 | `category` | yes | One of the keys in [`src/categories.ts`](../src/categories.ts). |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
+| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00` or `24/7`. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
 `npm run check-data` tells you if anything is wrong, and `npm run fix-data` puts the file in its standard layout.

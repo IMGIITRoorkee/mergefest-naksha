@@ -17,6 +17,7 @@ import { highlightBuilding } from './building-highlight.ts';
 import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
+import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
@@ -355,7 +356,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     openedPopup?.remove();
-    const content = popupContent(place);
+    const { element: content, cleanup } = popupContent(place);
+    // MapLibre would focus the close button, skipping the place details for screen readers.
     const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
       .setLngLat(place.geometry.coordinates)
       .setDOMContent(content)
@@ -372,16 +374,20 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (event.key === 'Escape') popup.remove();
     });
     popup.on('close', () => {
+      cleanup?.();
+      // Focus falls back to body when popup content was focused.
       if (document.activeElement === document.body) returnFocusTo.focus();
     });
+    // The local fallback style has no building tiles to highlight.
     if (usingRemoteStyle && map.getSource('openmaptiles')) {
       popup.on('close', highlightBuilding(map, place.geometry.coordinates));
     }
+    // Scrolling to an off-screen popup would move the map, so focus without scrolling.
     content.focus({ preventScroll: true });
   }
 
-  function popupContent(place: Place): HTMLElement {
-    const { name, category, osm } = place.properties;
+  function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
+    const { name, category, opening_hours, osm } = place.properties;
     const { label, color, darkColor, icon } = CATEGORIES[category];
     const root = document.createElement('div');
     root.className = 'place';
@@ -413,13 +419,33 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-    return root;
+    const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
+    if (!schedule) return { element: root };
+
+    const hours = document.createElement('p');
+    hours.className = 'place-hours';
+    const updateStatus = () => {
+      const status = getOpeningStatus(schedule, new Date());
+      hours.textContent = status.text;
+      hours.dataset.state = status.isOpen ? 'open' : 'closed';
+    };
+    updateStatus();
+    root.append(hours);
+
+    const intervalId = window.setInterval(updateStatus, 15_000);
+    return { element: root, cleanup: () => window.clearInterval(intervalId) };
   }
 }
+
+let fallbackHoursTimer: number | undefined;
 
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
   placeDetails.replaceChildren();
+  if (fallbackHoursTimer !== undefined) {
+    window.clearInterval(fallbackHoursTimer);
+    fallbackHoursTimer = undefined;
+  }
   const title = document.createElement('h2');
   title.textContent = place.properties.name;
   const category = document.createElement('p');
@@ -435,6 +461,20 @@ function showPlaceDetails(place: Place): void {
     link.rel = 'noopener noreferrer';
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
+  }
+  const openingHours = place.properties.opening_hours;
+  const schedule = openingHours ? parseOpeningHours(openingHours) : null;
+  if (schedule) {
+    const hours = document.createElement('p');
+    hours.className = 'place-hours';
+    const updateStatus = () => {
+      const status = getOpeningStatus(schedule, new Date());
+      hours.textContent = status.text;
+      hours.dataset.state = status.isOpen ? 'open' : 'closed';
+    };
+    updateStatus();
+    placeDetails.append(hours);
+    fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
   }
   placeDetails.hidden = false;
 }
