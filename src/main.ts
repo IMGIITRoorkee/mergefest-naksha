@@ -57,11 +57,6 @@ const previewDay = previewDayFrom(location.search);
 let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
-let openedPopup: Popup | undefined;
-// The place whose popup is open, so refreshEvents() can update its list.
-let openedPlace: Place | undefined;
-let cancelMove: (() => void) | undefined;
-
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
@@ -211,6 +206,23 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       { type: 'geojson', data: places } satisfies GeoJSONSourceSpecification,
       layers,
     );
+
+    // A ring around each place with something on, drawn under its dot.
+    map.addSource('event-places', { type: 'geojson', data: eventPlaces() });
+    map.addLayer(
+      {
+        id: 'event-rings',
+        type: 'circle',
+        source: 'event-places',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 9, 18, 14],
+          'circle-opacity': 0,
+          'circle-stroke-width': 3,
+          'circle-stroke-color': isDark ? '#ffa94d' : '#c2410c',
+        },
+      },
+      'places',
+    );
   }
 
   const labels = places.features.map(({ properties, geometry }) => {
@@ -283,71 +295,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       retryButton.disabled = busy;
     },
   });
-
-  // A ring around each place with something on, drawn under its dot.
-  map.addSource('event-places', { type: 'geojson', data: eventPlaces() });
-  map.addLayer(
-    {
-      id: 'event-rings',
-      type: 'circle',
-      source: 'event-places',
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 9, 18, 14],
-        'circle-opacity': 0,
-        'circle-stroke-width': 3,
-        'circle-stroke-color': isDark ? '#ffa94d' : '#c2410c',
-      },
-    },
-    'places',
-  );
-}
-
-map.on('style.load', addPlaces);
-
-/** The places that have something on. */
-function eventPlaces(): PlaceCollection {
-  return { ...places, features: places.features.filter((place) => eventsByPlace.has(place.properties.id)) };
-}
-
-/** Works out what's on, redraws the rings and waits for the next time that changes. */
-function refreshEvents(): void {
-  const now = Date.now();
-  const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
-  eventsByPlace = groupByPlace(shown);
-  map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
-  if (openedPopup?.isOpen() && openedPlace) refreshPopupEvents(openedPopup, openedPlace);
-
-  clearTimeout(eventTimer);
-  // A preview shows a whole day, so it never changes.
-  if (!previewDay) eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
-}
-
-/** Swaps the list in an open popup for an up-to-date one, so ended events go and "On now" moves on. */
-function refreshPopupEvents(popup: Popup, place: Place): void {
-  const root = popup.getElement().querySelector<HTMLElement>('.place');
-  if (!root) return;
-  const old = root.querySelector('.place-events');
-  const fresh = placeEvents(place);
-  // Removing a focused link would send focus to the page, so keep it in the popup.
-  const hadFocus = old?.contains(document.activeElement) ?? false;
-  if (old && fresh) old.replaceWith(fresh);
-  else if (old) old.remove();
-  else if (fresh) root.querySelector('.place-category')?.after(fresh);
-  if (hadFocus) root.focus({ preventScroll: true });
-  keepPopupClear(popup);
-}
-
-refreshEvents();
-
-// Timers are paused while a laptop sleeps, so check again when the page comes back.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshEvents();
-});
-
-darkQuery.addEventListener('change', (event) => {
-  isDark = event.matches;
-  map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
-});
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
@@ -359,6 +306,8 @@ darkQuery.addEventListener('change', (event) => {
   map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
   let openedPopup: Popup | undefined;
+  // The place whose popup is open, so refreshEvents() can update its list.
+  let openedPlace: Place | undefined;
   let cancelMove: (() => void) | undefined;
   setUpPlaceList(listButton, listDialog, places.features, (place) => {
     cancelMove?.();
@@ -371,32 +320,6 @@ darkQuery.addEventListener('change', (event) => {
     );
   });
 
-const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
-const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
-setUpPlaceList(listButton, listDialog, places.features, (place) => {
-  cancelMove?.();
-  openedPopup?.remove();
-  // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
-  // opening the popup and focusing it.
-  cancelMove = moveMap(
-    map,
-    { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    () => openPopup(place, listButton),
-  );
-});
-
-// Says which day is being previewed, with a way back to today.
-if (previewDay) {
-  const note = document.createElement('p');
-  note.className = 'preview-note';
-  note.append(`Previewing events for ${formatDay(previewDay)}. `);
-  const back = document.createElement('a');
-  back.href = location.pathname;
-  back.textContent = 'Back to today';
-  note.append(back);
-  listButton.after(note);
-}
   darkQuery.addEventListener('change', (event) => {
     isDark = event.matches;
     if (map.getLayer('background')) {
@@ -410,8 +333,71 @@ if (previewDay) {
       map.setPaintProperty('place-labels', 'text-color', isDark ? '#e6edf3' : '#1f2a33');
       map.setPaintProperty('place-labels', 'text-halo-color', isDark ? '#0c0c0c' : '#ffffff');
     }
+    if (map.getLayer('event-rings')) {
+      map.setPaintProperty('event-rings', 'circle-stroke-color', isDark ? '#ffa94d' : '#c2410c');
+    }
     void basemapLoader.load();
   });
+
+  /** The places that have something on. */
+  function eventPlaces(): PlaceCollection {
+    return { ...places, features: places.features.filter((place) => eventsByPlace.has(place.properties.id)) };
+  }
+
+  /** Works out what's on, redraws the rings and waits for the next time that changes. */
+  function refreshEvents(): void {
+    const now = Date.now();
+    const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
+    eventsByPlace = groupByPlace(shown);
+    map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
+    if (openedPopup?.isOpen() && openedPlace) refreshPopupEvents(openedPopup, openedPlace);
+
+    clearTimeout(eventTimer);
+    // A preview shows a whole day, so it never changes.
+    if (!previewDay) eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
+  }
+
+  /** Swaps the list in an open popup for an up-to-date one, so ended events go and "On now" moves on. */
+  function refreshPopupEvents(popup: Popup, place: Place): void {
+    const root = popup.getElement().querySelector<HTMLElement>('.place');
+    if (!root) return;
+    const old = root.querySelector('.place-events');
+    const fresh = placeEvents(place);
+    // Removing a focused link would send focus to the page, so keep it in the popup.
+    const hadFocus = old?.contains(document.activeElement) ?? false;
+    if (old && fresh) old.replaceWith(fresh);
+    else if (old) old.remove();
+    else if (fresh) root.querySelector('.place-category')?.after(fresh);
+    if (hadFocus) root.focus({ preventScroll: true });
+    keepPopupClear(popup);
+  }
+
+  /** What's on at a place today, or on the previewed day. Nothing when nothing is on there. */
+  function placeEvents(place: Place): HTMLElement | undefined {
+    const here = eventsByPlace.get(place.properties.id);
+    if (!here) return undefined;
+    const heading = previewDay ? formatDay(previewDay) : 'Today';
+    return eventList(here, heading, previewDay ? null : Date.now());
+  }
+
+  refreshEvents();
+
+  // Timers are paused while a laptop sleeps, so check again when the page comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshEvents();
+  });
+
+  // Says which day is being previewed, with a way back to today.
+  if (previewDay) {
+    const note = document.createElement('p');
+    note.className = 'preview-note';
+    note.append(`Previewing events for ${formatDay(previewDay)}. `);
+    const back = document.createElement('a');
+    back.href = location.pathname;
+    back.textContent = 'Back to today';
+    note.append(back);
+    listButton.after(note);
+  }
 
   const GAP = 8;
 
@@ -443,24 +429,6 @@ if (previewDay) {
     return best ?? [0, 0];
   }
 
-/** Moves the map just enough to show the whole popup. */
-function keepPopupClear(popup: Popup): void {
-  const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
-  popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
-
-  // The popup can flip to another side of its dot as the map moves, so measure again after each step.
-  const from = map.getCenter();
-
-  // Bring the dot out from under the card too.
-  const card = titleCard.getBoundingClientRect();
-  const dot = map.project(popup.getLngLat());
-  if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
-  for (let step = 0; step < 6; step++) {
-    const [x, y] = popupShift(popup);
-    if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
-    map.panBy([-x, -y], { duration: 0 });
-    // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
-    popup.setLngLat(popup.getLngLat());
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
     const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
@@ -477,6 +445,8 @@ function keepPopupClear(popup: Popup): void {
       const [x, y] = popupShift(popup);
       if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
       map.panBy([-x, -y], { duration: 0 });
+      // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
+      popup.setLngLat(popup.getLngLat());
     }
 
     // Go back and glide there, so the move is easy to follow.
@@ -495,6 +465,7 @@ function keepPopupClear(popup: Popup): void {
       .setDOMContent(content)
       .addTo(map);
     openedPopup = popup;
+    openedPlace = place;
 
     keepPopupClear(popup);
     // Turning the phone changes the card's size, so check again.
@@ -518,34 +489,6 @@ function keepPopupClear(popup: Popup): void {
     content.focus({ preventScroll: true });
   }
 
-/** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
-function openPopup(place: Place, returnFocusTo: HTMLElement): void {
-  openedPopup?.remove();
-
-  const content = popupContent(place);
-  // MapLibre would focus the close button, and a screen reader would then skip the place itself.
-  const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
-    .setLngLat(place.geometry.coordinates)
-    .setDOMContent(content)
-    .addTo(map);
-  openedPopup = popup;
-  openedPlace = place;
-
-  keepPopupClear(popup);
-  // Turning the phone changes the card's size, so check again.
-  const onResize = () => keepPopupClear(popup);
-  map.on('resize', onResize);
-  popup.on('close', () => map.off('resize', onResize));
-
-  popup.getElement().addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') popup.remove();
-  });
-  popup.on('close', () => {
-    // Focus falls back to the body if it was in the popup. If it's elsewhere, leave it there.
-    if (document.activeElement === document.body) returnFocusTo.focus();
-  });
-  // Outlines the building now, and clears that outline when this popup closes.
-  popup.on('close', highlightBuilding(map, place.geometry.coordinates));
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
     const { name, category, opening_hours, osm } = place.properties;
     const { label, color, darkColor, icon } = CATEGORIES[category];
@@ -568,6 +511,9 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     badge.innerHTML = categoryIconSvg(icon, 'currentColor', 12);
     tag.append(badge, label);
     root.append(title, tag);
+
+    const list = placeEvents(place);
+    if (list) root.append(list);
 
     const url = osmUrl(osm);
     if (url !== undefined) {
@@ -597,24 +543,6 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   }
 }
 
-/** What's on at a place today, or on the previewed day. Nothing when nothing is on there. */
-function placeEvents(place: Place): HTMLElement | undefined {
-  const here = eventsByPlace.get(place.properties.id);
-  if (!here) return undefined;
-  const heading = previewDay ? formatDay(previewDay) : 'Today';
-  return eventList(here, heading, previewDay ? null : Date.now());
-}
-
-function popupContent(place: Place): HTMLElement {
-  const { name, category, osm } = place.properties;
-  const { label, color, darkColor, icon } = CATEGORIES[category];
-
-  const root = document.createElement('div');
-  root.className = 'place';
-  // Focusing a labelled group makes screen readers announce the label.
-  root.tabIndex = -1;
-  root.setAttribute('role', 'group');
-  root.setAttribute('aria-label', `${name}, ${label}`);
 let fallbackHoursTimer: number | undefined;
 
 function showPlaceDetails(place: Place): void {
@@ -630,14 +558,6 @@ function showPlaceDetails(place: Place): void {
   category.textContent = label;
   placeDetails.append(title, category);
 
-  tag.append(badge, label);
-
-  root.append(title, tag);
-
-  const list = placeEvents(place);
-  if (list) root.append(list);
-
-  const url = osmUrl(osm);
   const url = osmUrl(place.properties.osm);
   if (url !== undefined) {
     const link = document.createElement('a');

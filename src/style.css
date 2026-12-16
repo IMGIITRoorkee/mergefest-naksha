@@ -431,6 +431,37 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .legend-card {
+    padding: 8px 12px;
+  }
+}
+
+.place-hours {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.place-hours[data-state='open'] {
+  color: #166534;
+}
+
+.place-hours[data-state='closed'] {
+  color: #991b1b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-hours[data-state='open'] {
+    color: #4ade80;
+  }
+
+  .place-hours[data-state='closed'] {
+    color: #f87171;
+  }
+}
+
 .place-events h3 {
   margin: 10px 0 4px;
   font-size: 13px;
@@ -485,40 +516,4 @@ body {
 
 .preview-note a {
   color: inherit;
-}
-
-.place-osm {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--navy);
-@media (max-width: 640px) {
-  .legend-card {
-    padding: 8px 12px;
-  }
-}
-
-.place-hours {
-  margin: 6px 0 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.place-hours[data-state='open'] {
-  color: #166534;
-}
-
-.place-hours[data-state='closed'] {
-  color: #991b1b;
-}
-
-@media (prefers-color-scheme: dark) {
-  .place-hours[data-state='open'] {
-    color: #4ade80;
-  }
-
-  .place-hours[data-state='closed'] {
-    color: #f87171;
-  }
 }
