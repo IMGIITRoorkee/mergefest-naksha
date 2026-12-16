@@ -70,6 +70,28 @@ The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deploym
 
 This repo is part of MergeFest by IMG, IIT Roorkee. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Use the place data in your app
+
+Other apps can fetch the places and categories from two fixed addresses:
+
+- https://imgiitroorkee.github.io/mergefest-naksha/places.geojson: every place, as GeoJSON
+- https://imgiitroorkee.github.io/mergefest-naksha/categories.json: each category's `key`, `label` and `color`
+
+Both are made from `data/places.geojson` and `src/categories.ts` on every build, so they're always up to date with the map. The build fails if the place data is broken, so a broken file is never published.
+
+```js
+const base = 'https://imgiitroorkee.github.io/mergefest-naksha';
+const [places, categories] = await Promise.all([
+  fetch(`${base}/places.geojson`).then((r) => r.json()),
+  fetch(`${base}/categories.json`).then((r) => r.json()),
+]);
+for (const place of places.features) {
+  console.log(place.properties.name, place.properties.category);
+}
+```
+
+The place data comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/). If you use it, show "© OpenStreetMap contributors" where you show the data, and if you share a changed copy of the data, share it under the ODbL too.
+
 ## License
 
 The code is under the [MIT License](LICENSE).
