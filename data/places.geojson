@@ -14,6 +14,7 @@
   {"type":"Feature","properties":{"id":"institute-hospital","name":"Institute Hospital","category":"health","osm":"way/1110093487","opening_hours":"24/7"},"geometry":{"type":"Point","coordinates":[77.893005,29.861833]}},
   {"type":"Feature","properties":{"id":"post-office","name":"Post Office","category":"services","osm":"node/2932748672","opening_hours":"Mo-Fr 09:00-17:00; Sa 09:00-14:00"},"geometry":{"type":"Point","coordinates":[77.894051,29.863784]}},
   {"type":"Feature","properties":{"id":"sbi","name":"State Bank of India","category":"services","osm":"node/2932822246"},"geometry":{"type":"Point","coordinates":[77.89595,29.864516]}},
+  {"type":"Feature","properties":{"id":"computer-science","name":"Department of Computer Science and Engineering","category":"academic","osm":"way/289739851"},"geometry":{"type":"Point","coordinates":[77.895684,29.863731]}},
   {"type":"Feature","properties":{"id":"ravindra-bhawan","name":"Ravindra Bhawan","category":"bhawan","osm":"relation/14382136"},"geometry":{"type":"Point","coordinates":[77.892826,29.865028]}},
   {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}}
 ]}
