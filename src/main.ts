@@ -32,8 +32,8 @@ const map = new MapLibreMap({
   container: 'map',
   style: BASEMAP_STYLE,
   center: CAMPUS_CENTER,
-  zoom: 15.5,
-  minZoom: 14,
+  zoom: 13,
+  minZoom: 10,
   maxBounds: [
     [b.west - MARGIN, b.south - MARGIN],
     [b.east + MARGIN, b.north + MARGIN],
@@ -42,6 +42,78 @@ const map = new MapLibreMap({
 
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+
+// Responsive campus map
+
+let userHasInteracted = false;
+
+const campusBounds: [[number, number], [number, number]] = [
+  [CAMPUS_BOUNDS.west, CAMPUS_BOUNDS.south],
+  [CAMPUS_BOUNDS.east, CAMPUS_BOUNDS.north],
+];
+
+const titleCard = document.querySelector<HTMLElement>('.title-card');
+
+//Accessibiity: detect reduced-motion preference
+const prefersReducedMotion = window.matchMedia(
+  '(prefers-reduced-motion: reduce)'
+);
+
+function fitCampus(duration = 0) {
+  const mapRect = map.getContainer().getBoundingClientRect();
+
+  const titleBottom = titleCard
+    ? titleCard.getBoundingClientRect().bottom - mapRect.top
+    : 0;
+
+  const padding = {
+    top: Math.max(20, titleBottom + 20),
+    bottom: 35,
+    left: 30,
+    right: 30,
+  };
+
+  map.fitBounds(campusBounds, {
+    padding,
+    maxZoom: 14,
+    duration: prefersReducedMotion.matches ? 0 : duration,
+    essential: true,
+  });
+}
+
+map.on('dragstart', () => {
+  userHasInteracted = true;
+});
+
+map.on('zoomstart', (event) => {
+  if (event.originalEvent) userHasInteracted = true;
+});
+
+map.once('load', () => {
+  fitCampus();
+});
+
+const resizeObserver = new ResizeObserver(() => {
+  map.resize();
+
+  requestAnimationFrame(() => {
+    if (!userHasInteracted && map.isStyleLoaded()) {
+      fitCampus();
+    }
+  });
+});
+
+resizeObserver.observe(map.getContainer());
+
+if (titleCard) {
+  resizeObserver.observe(titleCard);
+}
+
+document.getElementById('reset-view')?.addEventListener('click', () => {
+  userHasInteracted = false;
+  map.resize();
+  fitCampus(350);
+});
 
 // Colour each dot by its category: ["match", category, "academic", "#1b435e", ..., fallback]
 const categoryColor = [

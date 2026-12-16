@@ -10,6 +10,7 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
 }
 
 #map {
@@ -64,4 +65,45 @@ body {
   height: 10px;
   border-radius: 50%;
   background: var(--dot);
+}
+
+
+/* Reset map control */
+.reset-view {
+  position: fixed;
+  z-index: 10;
+  right: 16px;
+  top: 16px;
+
+  width: 40px;
+  height: 40px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+  border: 1px solid #ddd;
+  border-radius: 7px;
+
+  background: #ffffff;
+  color: #333333;
+
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+
+  transition: background 0.2s, transform 0.2s;
+}
+
+.reset-view:hover {
+  background: #f0f0f0;
+}
+
+.reset-view:active {
+  transform: scale(0.94);
+}
+.reset-view svg {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
 }
