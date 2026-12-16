@@ -1,5 +1,6 @@
 import { isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
+import { parseOpeningHours } from './opening-hours.ts';
 
 export type Importance = 1 | 2 | 3;
 
@@ -8,6 +9,7 @@ export interface PlaceProperties {
   name: string;
   category: Category;
   osm?: string;
+  opening_hours?: string;
   importance?: Importance;
 }
 
@@ -84,6 +86,7 @@ export function rankPlaces(collection: PlaceCollection): RankedPlaceCollection {
   };
 }
 
+/** Groups places by category, in the order of CATEGORIES, with each group sorted by name. */
 export function groupPlaces(places: Place[]): PlaceGroup[] {
   return (Object.keys(CATEGORIES) as Category[])
     .map((category) => ({
@@ -99,16 +102,20 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'importance']);
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'importance']);
 
 export function isImportance(value: unknown): value is Importance {
   return value === 1 || value === 2 || value === 3;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Checks parsed places.geojson and returns one message per problem.
+ * An empty list means the data is fine.
+ */
 export function validatePlaces(data: unknown): string[] {
   if (!isObject(data) || data.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
     return ['The file must be a GeoJSON FeatureCollection with a "features" list.'];
@@ -154,6 +161,14 @@ export function validatePlaces(data: unknown): string[] {
       errors.push(`${label}: "osm" must look like "way/289730185" (node, way or relation, then the id).`);
     }
 
+    if (props.opening_hours !== undefined) {
+      if (typeof props.opening_hours !== 'string' || parseOpeningHours(props.opening_hours) === null) {
+        errors.push(
+          `${label}: "opening_hours" must use OpenStreetMap format like "Mo-Fr 09:00-17:00; Sa 09:00-14:00".`,
+        );
+      }
+    }
+
     if (props.importance !== undefined && !isImportance(props.importance)) {
       errors.push(`${label}: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
     }
@@ -189,14 +204,19 @@ export function validatePlaces(data: unknown): string[] {
   return errors;
 }
 
+/**
+ * The canonical text of places.geojson: one place per line, so that two pull
+ * requests adding different places rarely conflict.
+ */
 export function formatPlaces(collection: PlaceCollection): string {
   const lines = collection.features.map((f) => {
-    const { id, name, category, osm, importance } = f.properties;
+    const { id, name, category, osm, opening_hours, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
       category,
       ...(osm ? { osm } : {}),
+      ...(opening_hours ? { opening_hours } : {}),
       ...(importance !== undefined ? { importance } : {}),
     };
     const [lng, lat] = f.geometry.coordinates;
@@ -206,6 +226,7 @@ export function formatPlaces(collection: PlaceCollection): string {
   return `{"type": "FeatureCollection", "features": [\n${lines.join(',\n')}\n]}\n`;
 }
 
+// Six decimal places is about 10 cm, more than enough for a building.
 function round(n: number): number {
   return Math.round(n * 1e6) / 1e6;
 }
