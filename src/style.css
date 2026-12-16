@@ -3,6 +3,8 @@
   --navy: #1b435e;
   --ink: #1f2a33;
   --muted: #4a5a67;
+  --hover: #eef3f6;
+  --line: #d5dde3;
   --shadow: 0 1px 4px rgb(0 0 0 / 0.2);
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
@@ -15,6 +17,8 @@
     --navy: #e6edf3;
     --ink: #e6edf3;
     --muted: #9fb0c0;
+    --hover: #2a343f;
+    --line: #34404c;
     --shadow: 0 2px 8px rgb(0 0 0 / 0.5);
   }
 
@@ -86,6 +90,118 @@ body {
   color: var(--muted);
 }
 
+.title-card button,
+.place-list-close {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--navy);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.title-card button {
+  margin-top: 8px;
+}
+
+.title-card button:hover,
+.place-list button:hover {
+  background: var(--hover);
+}
+
+.title-card button:focus-visible,
+.place-list button:focus-visible,
+.place:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.place-list {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.3);
+}
+
+/* Only while open: setting display on a closed dialog would show it. */
+.place-list[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.place-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.place-list h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--navy);
+}
+
+/* Focused by script so that screen readers start here. It isn't a control. */
+.place-list h2:focus {
+  outline: none;
+}
+
+.place-list-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 14px 14px;
+}
+
+.place-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.place-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-list li button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  color: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.place-list li button:focus-visible {
+  outline-offset: -3px;
+}
+
 .place h2 {
   margin: 0 18px 4px 0;
   font-size: 15px;
@@ -101,7 +217,7 @@ body {
   color: var(--muted);
 }
 
-.place-category::before {
+.place-list h3::before {
   content: '';
   width: 10px;
   height: 10px;
@@ -109,8 +225,29 @@ body {
   background: var(--dot-light);
 }
 
+.place-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--dot-light);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
 @media (prefers-color-scheme: dark) {
-  .place-category::before {
+  .place-list h3::before,
+  .place-icon {
     background: var(--dot-dark);
+    color: #0c0c0c;
   }
+}
+
+.place-osm {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--navy);
 }

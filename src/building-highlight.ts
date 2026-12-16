@@ -16,6 +16,8 @@ const SOURCE_LAYER = 'building';
 
 const HIGHLIGHT = 'building-highlight';
 const NAVY = '#1b435e';
+// For dark mode, where navy can't be seen on the map.
+const LIGHT_BLUE = '#5ba4cf';
 
 // In degrees, about 0.1 mm. Two numbers closer than this are the same, apart from rounding.
 const EPSILON = 1e-9;
@@ -290,9 +292,11 @@ export function highlightBuilding(map: MapLibreMap, point: LngLat): () => void {
     const found = findBuilding(map, point, shown);
     // Zoomed in, only some of its tiles are loaded. Never swap what's shown for a smaller part.
     // The 0.1% is for rounding, which differs a little between zooms.
-    if (areaOf(found) <= areaOf(shown) * 1.001) return;
-    shown = found;
-    draw(map, shown);
+    const isMore = areaOf(found) > areaOf(shown) * 1.001;
+    if (isMore) shown = found;
+    // Switching between light and dark replaces the map's style, and the highlight goes with it.
+    const isLost = shown.length > 0 && !map.getSource(HIGHLIGHT);
+    if (isMore || isLost) draw(map, shown);
   };
 
   // The map is idle when it has stopped moving and its tiles have loaded.
@@ -348,6 +352,7 @@ function addLayers(map: MapLibreMap): void {
   const layers = map.getStyle().layers;
   const buildings = layers.findLastIndex((l) => 'source-layer' in l && l['source-layer'] === SOURCE_LAYER);
   const above = layers[buildings + 1]?.id;
+  const color = window.matchMedia('(prefers-color-scheme: dark)').matches ? LIGHT_BLUE : NAVY;
 
   map.addLayer(
     {
@@ -356,7 +361,7 @@ function addLayers(map: MapLibreMap): void {
       source: HIGHLIGHT,
       filter: ['==', ['geometry-type'], 'Polygon'],
       // Antialiasing would draw a thin line around each piece, and so through the building.
-      paint: { 'fill-color': NAVY, 'fill-opacity': 0.2, 'fill-antialias': false },
+      paint: { 'fill-color': color, 'fill-opacity': 0.2, 'fill-antialias': false },
     },
     above,
   );
@@ -367,7 +372,7 @@ function addLayers(map: MapLibreMap): void {
       source: HIGHLIGHT,
       filter: ['==', ['geometry-type'], 'LineString'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': NAVY, 'line-width': 3 },
+      paint: { 'line-color': color, 'line-width': 3 },
     },
     above,
   );
