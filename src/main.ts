@@ -46,6 +46,11 @@ const previewDay = previewDayFrom(location.search);
 let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
+let openedPopup: Popup | undefined;
+// The place whose popup is open, so refreshEvents() can update its list.
+let openedPlace: Place | undefined;
+let cancelMove: (() => void) | undefined;
+
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
@@ -183,10 +188,26 @@ function refreshEvents(): void {
   const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
   eventsByPlace = groupByPlace(shown);
   map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
+  if (openedPopup?.isOpen() && openedPlace) refreshPopupEvents(openedPopup, openedPlace);
 
   clearTimeout(eventTimer);
   // A preview shows a whole day, so it never changes.
   if (!previewDay) eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
+}
+
+/** Swaps the list in an open popup for an up-to-date one, so ended events go and "On now" moves on. */
+function refreshPopupEvents(popup: Popup, place: Place): void {
+  const root = popup.getElement().querySelector<HTMLElement>('.place');
+  if (!root) return;
+  const old = root.querySelector('.place-events');
+  const fresh = placeEvents(place);
+  // Removing a focused link would send focus to the page, so keep it in the popup.
+  const hadFocus = old?.contains(document.activeElement) ?? false;
+  if (old && fresh) old.replaceWith(fresh);
+  else if (old) old.remove();
+  else if (fresh) root.querySelector('.place-category')?.after(fresh);
+  if (hadFocus) root.focus({ preventScroll: true });
+  keepPopupClear(popup);
 }
 
 refreshEvents();
@@ -237,9 +258,6 @@ if (previewDay) {
   listButton.after(note);
 }
 
-let openedPopup: Popup | undefined;
-let cancelMove: (() => void) | undefined;
-
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
 const GAP = 8;
 
@@ -287,6 +305,8 @@ function keepPopupClear(popup: Popup): void {
     const [x, y] = popupShift(popup);
     if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
     map.panBy([-x, -y], { duration: 0 });
+    // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
+    popup.setLngLat(popup.getLngLat());
   }
 
   // Go back and glide there, so the move is easy to follow.
@@ -307,6 +327,7 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     .setDOMContent(content)
     .addTo(map);
   openedPopup = popup;
+  openedPlace = place;
 
   keepPopupClear(popup);
   // Turning the phone changes the card's size, so check again.
@@ -326,6 +347,14 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
 
   // The popup can start off screen, and scrolling to it would push the map out of place.
   content.focus({ preventScroll: true });
+}
+
+/** What's on at a place today, or on the previewed day. Nothing when nothing is on there. */
+function placeEvents(place: Place): HTMLElement | undefined {
+  const here = eventsByPlace.get(place.properties.id);
+  if (!here) return undefined;
+  const heading = previewDay ? formatDay(previewDay) : 'Today';
+  return eventList(here, heading, previewDay ? null : Date.now());
 }
 
 function popupContent(place: Place): HTMLElement {
@@ -356,12 +385,8 @@ function popupContent(place: Place): HTMLElement {
 
   root.append(title, tag);
 
-  // What's on here today, or on the previewed day.
-  const here = eventsByPlace.get(place.properties.id);
-  if (here) {
-    const heading = previewDay ? formatDay(previewDay) : 'Today';
-    root.append(eventList(here, heading, previewDay ? null : Date.now()));
-  }
+  const list = placeEvents(place);
+  if (list) root.append(list);
 
   const url = osmUrl(osm);
   if (url !== undefined) {
