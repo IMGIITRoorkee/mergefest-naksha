@@ -129,17 +129,39 @@ setUpPlaceList(listButton, listDialog, places.features, (place) => {
 let openedPopup: Popup | undefined;
 let cancelMove: (() => void) | undefined;
 
+const titleCard = document.querySelector<HTMLElement>('.title-card')!;
+const POPUP_WIDTH = 260;
+const CARD_GAP = 8;
+
+/** Keeps the popup clear of the title card, moving the map if the dot is under it. */
+function keepClearOfCard(popup: Popup): void {
+  const card = titleCard.getBoundingClientRect();
+  const top = Math.ceil(card.bottom) + CARD_GAP;
+  popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+
+  const dot = map.project(popup.getLngLat());
+  if (dot.y < top && dot.x < card.right + POPUP_WIDTH / 2) {
+    map.panBy([0, dot.y - top]);
+  }
+}
+
 /** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
 function openPopup(place: Place, returnFocusTo: HTMLElement): void {
   openedPopup?.remove();
 
   const content = popupContent(place);
   // MapLibre would focus the close button, and a screen reader would then skip the place itself.
-  const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
+  const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
     .setLngLat(place.geometry.coordinates)
     .setDOMContent(content)
     .addTo(map);
   openedPopup = popup;
+
+  keepClearOfCard(popup);
+  // Turning the phone changes the card's size, so check again.
+  const onResize = () => keepClearOfCard(popup);
+  map.on('resize', onResize);
+  popup.on('close', () => map.off('resize', onResize));
 
   popup.getElement().addEventListener('keydown', (event) => {
     if (event.key === 'Escape') popup.remove();
