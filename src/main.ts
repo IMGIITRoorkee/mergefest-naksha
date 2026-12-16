@@ -14,7 +14,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import placesText from '../data/places.geojson?raw';
 import { highlightBuilding } from './building-highlight.ts';
-import { CAMPUS_BOUNDS, CAMPUS_CENTER } from './campus.ts';
+import { basemap } from './basemap.ts';
+import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
@@ -32,10 +33,6 @@ import {
   supportsWebGL2,
 } from './map-fallback.ts';
 
-// OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
-const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
-
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkQuery.matches;
 const places = JSON.parse(placesText) as PlaceCollection;
@@ -43,9 +40,9 @@ const places = JSON.parse(placesText) as PlaceCollection;
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
-// Let people pan a little past the campus edge, but not off to another city.
-const MARGIN = 0.01;
-const bounds = CAMPUS_BOUNDS;
+const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
+const placeRefs = places.features.map((p) => p.properties.osm).filter((ref) => ref !== undefined);
+
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
@@ -94,10 +91,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     center: CAMPUS_CENTER,
     zoom: 15.5,
     minZoom: 14,
-    maxBounds: [
-      [bounds.west - MARGIN, bounds.south - MARGIN],
-      [bounds.east + MARGIN, bounds.north + MARGIN],
-    ],
+    maxBounds: MAP_BOUNDS,
   });
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
@@ -171,7 +165,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         minzoom: 15,
         layout: {
           'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
+          'text-font': ['Noto Sans Medium'],
           'text-size': 12,
           'text-offset': [0, 1.1],
           'text-anchor': 'top',
@@ -223,30 +217,32 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
-    async fetchStyle(signal) {
-      const response = await fetch(isDark ? DARK_STYLE : LIGHT_STYLE, { signal });
-      if (!response.ok) throw new Error(`Style request failed: ${response.status}`);
-      return response.json();
+    async fetchStyle() {
+      return basemap(mapRoot, isDark, placeRefs);
     },
     applyStyle(style) {
       usingRemoteStyle = true;
       return new Promise<void>((resolve, reject) => {
         const onLoad = () => {
-          if (!usingRemoteStyle || !map.isStyleLoaded()) return;
-          map.off('style.load', onLoad);
+          if (!usingRemoteStyle || !map.getSource('openmaptiles')) return;
+          map.off('idle', onLoad);
           clearTimeout(timer);
-          resolve();
+          const hasData = ['road', 'building', 'path', 'gate', 'landcover', 'poi'].some(
+            (sourceLayer) => map.querySourceFeatures('openmaptiles', { sourceLayer }).length > 0,
+          );
+          if (hasData) resolve();
+          else reject(new Error('No campus tiles loaded'));
         };
         const timer = setTimeout(() => {
-          map.off('style.load', onLoad);
+          map.off('idle', onLoad);
           reject(new Error('Background style application timed out'));
         }, BASEMAP_TIMEOUT);
-        map.on('style.load', onLoad);
+        map.on('idle', onLoad);
         try {
-          map.setStyle(style);
+          map.setStyle(style, { diff: false });
         } catch (error) {
           clearTimeout(timer);
-          map.off('style.load', onLoad);
+          map.off('idle', onLoad);
           reject(error);
         }
       });
@@ -254,7 +250,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     restoreFallback() {
       if (usingRemoteStyle) {
         usingRemoteStyle = false;
-        map.setStyle(FALLBACK_STYLE);
+        map.setStyle(FALLBACK_STYLE, { diff: false });
       }
     },
     setError(visible) {
