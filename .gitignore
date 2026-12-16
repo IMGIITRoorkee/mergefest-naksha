@@ -1,4 +1,5 @@
 node_modules/
 dist/
+public/map/
 *.log
 .DS_Store

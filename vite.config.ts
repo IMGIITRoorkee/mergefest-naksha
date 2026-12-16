@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { categoriesJson, checkedPlaces } from './src/public-data.ts';
 
@@ -44,8 +44,12 @@ function publicData(): Plugin {
   };
 }
 
+const publishedMap = 'https://imgiitroorkee.github.io/mergefest-naksha/map/';
+const mapBase = process.env.VITE_MAP_BASE || (existsSync('public/map/fonts/OFL.txt') ? '' : publishedMap);
+
 export default defineConfig({
   plugins: [publicData()],
+  define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase) },
   build: {
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.
     chunkSizeWarningLimit: 1200,
