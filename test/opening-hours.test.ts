@@ -174,4 +174,22 @@ test('handles IST day rollover when browser timezone is still on the previous da
       process.env.TZ = savedTimezone;
     }
   }
+  test('later rules replace earlier rules for the same day', () => {
+  const schedule = parseOpeningHours('Mo-Su 09:00-17:00; Sa 09:00-14:00');
+  assert.ok(schedule);
+
+  // Saturday 26 Dec 2026 at 15:00 IST (09:30 UTC) is closed after 14:00
+  const saturdayAfternoon = new Date('2026-12-26T09:30:00Z');
+  assert.deepEqual(getOpeningStatus(schedule, saturdayAfternoon), {
+    isOpen: false,
+    text: 'Closed · opens Sunday at 9 am',
+  });
+
+  // Saturday 26 Dec 2026 at 13:00 IST (07:30 UTC) is open until 2 pm
+  const saturdayMidday = new Date('2026-12-26T07:30:00Z');
+  assert.deepEqual(getOpeningStatus(schedule, saturdayMidday), {
+    isOpen: true,
+    text: 'Open · closes at 2 pm',
+  });
+});
 });

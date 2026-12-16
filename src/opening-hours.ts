@@ -106,7 +106,7 @@ export function parseOpeningHours(raw: string): WeeklySchedule | null {
     }
 
     for (const day of days) {
-      schedule[day].push(...shifts);
+      schedule[day] = [...shifts];
     }
   }
 
