@@ -64,6 +64,89 @@ body {
   inset: 0;
 }
 
+.map-status {
+  position: fixed;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.map-status button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.no-webgl {
+  position: fixed;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  width: min(720px, 100vw);
+  margin: 0 auto;
+  padding: 0 20px 20px;
+  color: var(--ink);
+  overflow-y: auto;
+}
+
+.no-webgl h1 {
+  color: var(--navy);
+}
+
+.no-webgl ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.no-webgl li button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.no-webgl li button:hover {
+  background: var(--hover);
+}
+
+.no-webgl li button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: -3px;
+}
+
+#no-webgl-place-details {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+#no-webgl-place-details h2,
+#no-webgl-place-details p {
+  margin: 0 0 4px;
+}
+
 .title-card {
   position: absolute;
   top: 12px;
@@ -319,4 +402,129 @@ body {
   margin-top: 6px;
   font-size: 13px;
   color: var(--navy);
+}
+
+.fallback-label {
+  color: var(--ink);
+  font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px var(--surface), 1px 0 2px var(--surface), 0 -1px 2px var(--surface),
+    -1px 0 2px var(--surface);
+}
+
+.title-card button[hidden] {
+  display: none;
+}
+
+.legend-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.legend-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.legend-toggle:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.legend-toggle::after {
+  content: '▾';
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.legend-card[data-open='true'] .legend-toggle::after {
+  content: '▴';
+}
+
+.legend-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.legend-card[data-open='false'] .legend-list {
+  display: none;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.legend-item::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot-light);
+  box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(0 0 0 / 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  .legend-item::before {
+    background: var(--dot-dark);
+    box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(255 255 255 / 0.16);
+  }
+}
+
+@media (max-width: 640px) {
+  .legend-card {
+    padding: 8px 12px;
+  }
+}
+
+.place-hours {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.place-hours[data-state='open'] {
+  color: #166534;
+}
+
+.place-hours[data-state='closed'] {
+  color: #991b1b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-hours[data-state='open'] {
+    color: #4ade80;
+  }
+
+  .place-hours[data-state='closed'] {
+    color: #f87171;
+  }
 }

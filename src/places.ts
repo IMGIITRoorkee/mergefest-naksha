@@ -1,5 +1,6 @@
 import { isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
+import { parseOpeningHours } from './opening-hours.ts';
 import { normalizePlaceQuery } from './search.ts';
 
 export interface PlaceProperties {
@@ -7,6 +8,7 @@ export interface PlaceProperties {
   name: string;
   category: Category;
   osm?: string;
+  opening_hours?: string;
   aliases?: string[];
 }
 
@@ -42,7 +44,7 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'aliases']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -96,6 +98,14 @@ export function validatePlaces(data: unknown): string[] {
 
     if (props.osm !== undefined && (typeof props.osm !== 'string' || !OSM_PATTERN.test(props.osm))) {
       errors.push(`${label}: "osm" must look like "way/289730185" (node, way or relation, then the id).`);
+    }
+
+    if (props.opening_hours !== undefined) {
+      if (typeof props.opening_hours !== 'string' || parseOpeningHours(props.opening_hours) === null) {
+        errors.push(
+          `${label}: "opening_hours" must use OpenStreetMap format like "Mo-Fr 09:00-17:00; Sa 09:00-14:00".`,
+        );
+      }
     }
 
     if (props.aliases !== undefined) {
@@ -155,12 +165,13 @@ export function validatePlaces(data: unknown): string[] {
  */
 export function formatPlaces(collection: PlaceCollection): string {
   const lines = collection.features.map((f) => {
-    const { id, name, category, osm, aliases } = f.properties;
+    const { id, name, category, osm, opening_hours, aliases } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
       category,
       ...(osm ? { osm } : {}),
+      ...(opening_hours ? { opening_hours } : {}),
       ...(aliases ? { aliases } : {}),
     };
     const [lng, lat] = f.geometry.coordinates;
