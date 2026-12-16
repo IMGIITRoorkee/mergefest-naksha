@@ -1,0 +1,67 @@
+import { CATEGORIES } from './categories.ts';
+import { groupPlaces, type Place } from './places.ts';
+
+/**
+ * Fills the "List of places" panel and connects it to its button.
+ * The map is a canvas, so this list is how keyboard and screen reader users reach the places.
+ */
+export function setUpPlaceList(
+  button: HTMLButtonElement,
+  dialog: HTMLDialogElement,
+  places: Place[],
+  onChoose: (place: Place) => void,
+): void {
+  const title = document.createElement('h2');
+  title.id = 'place-list-title';
+  title.textContent = 'List of places';
+  title.tabIndex = -1;
+
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'place-list-close';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => dialog.close());
+
+  const header = document.createElement('div');
+  header.className = 'place-list-header';
+  header.append(title, close);
+
+  const body = document.createElement('div');
+  body.className = 'place-list-body';
+  for (const group of groupPlaces(places)) {
+    const { label, color, darkColor } = CATEGORIES[group.category];
+
+    const heading = document.createElement('h3');
+    heading.style.setProperty('--dot-light', color);
+    heading.style.setProperty('--dot-dark', darkColor);
+    heading.textContent = label;
+
+    const list = document.createElement('ul');
+    // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
+    list.setAttribute('role', 'list');
+    for (const place of group.places) {
+      const choose = document.createElement('button');
+      choose.type = 'button';
+      choose.textContent = place.properties.name;
+      choose.addEventListener('click', () => {
+        // close() gives focus back to the button straight away, so onChoose can then move it on.
+        dialog.close();
+        onChoose(place);
+      });
+      const item = document.createElement('li');
+      item.append(choose);
+      list.append(item);
+    }
+    body.append(heading, list);
+  }
+
+  dialog.setAttribute('aria-labelledby', title.id);
+  dialog.append(header, body);
+
+  button.addEventListener('click', () => {
+    // A modal <dialog> closes on Escape and returns focus to the button by itself.
+    dialog.showModal();
+    body.scrollTop = 0;
+    title.focus();
+  });
+}

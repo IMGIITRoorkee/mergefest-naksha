@@ -1,11 +1,13 @@
 import { isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
+import { parseOpeningHours } from './opening-hours.ts';
 
 export interface PlaceProperties {
   id: string;
   name: string;
   category: Category;
   osm?: string;
+  opening_hours?: string;
 }
 
 export interface Place {
@@ -19,9 +21,28 @@ export interface PlaceCollection {
   features: Place[];
 }
 
+export interface PlaceGroup {
+  category: Category;
+  places: Place[];
+}
+
+/** Groups places by category, in the order of CATEGORIES, with each group sorted by name. */
+export function groupPlaces(places: Place[]): PlaceGroup[] {
+  return (Object.keys(CATEGORIES) as Category[])
+    .map((category) => ({
+      category,
+      places: places
+        .filter((place) => place.properties.category === category)
+        .sort((a, b) =>
+          a.properties.name.localeCompare(b.properties.name, 'en', { numeric: true, sensitivity: 'base' }),
+        ),
+    }))
+    .filter((group) => group.places.length > 0);
+}
+
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -76,6 +97,14 @@ export function validatePlaces(data: unknown): string[] {
       errors.push(`${label}: "osm" must look like "way/289730185" (node, way or relation, then the id).`);
     }
 
+    if (props.opening_hours !== undefined) {
+      if (typeof props.opening_hours !== 'string' || parseOpeningHours(props.opening_hours) === null) {
+        errors.push(
+          `${label}: "opening_hours" must use OpenStreetMap format like "Mo-Fr 09:00-17:00; Sa 09:00-14:00".`,
+        );
+      }
+    }
+
     for (const key of Object.keys(props)) {
       if (!KNOWN_PROPERTIES.has(key)) {
         errors.push(`${label}: unknown property "${key}". New properties must be added to src/places.ts first.`);
@@ -112,10 +141,22 @@ export function validatePlaces(data: unknown): string[] {
  * requests adding different places rarely conflict.
  */
 export function formatPlaces(collection: PlaceCollection): string {
+<<<<<<< HEAD
   const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
   const lines = sorted.map((f) => {
     const { id, name, category, osm } = f.properties;
     const properties: PlaceProperties = { id, name, category, ...(osm ? { osm } : {}) };
+=======
+  const lines = collection.features.map((f) => {
+    const { id, name, category, osm, opening_hours } = f.properties;
+    const properties: PlaceProperties = {
+      id,
+      name,
+      category,
+      ...(osm ? { osm } : {}),
+      ...(opening_hours ? { opening_hours } : {}),
+    };
+>>>>>>> upstream/main
     const [lng, lat] = f.geometry.coordinates;
     const coordinates = [round(lng), round(lat)];
     return '  ' + JSON.stringify({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } });
