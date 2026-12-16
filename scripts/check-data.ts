@@ -28,7 +28,7 @@ if (formatted !== text) {
     writeFileSync(file, formatted);
     console.log('Rewrote data/places.geojson in the standard layout.');
   } else {
-    console.error('data/places.geojson is valid but not in the standard layout. Run `npm run fix-data` and commit the result.');
+    console.error('data/places.geojson is valid but not in the standard layout (places must be sorted by id). Run `npm run fix-data` and commit the result.');
     process.exit(1);
   }
 }

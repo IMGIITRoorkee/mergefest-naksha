@@ -77,7 +77,7 @@ Never copy places from Google Maps or another map.
 ### Adding or fixing a place
 
 1. Read [data/README.md](data/README.md), especially where data may and may not come from.
-2. Add one line to `data/places.geojson`. Copy an existing line and change it.
+2. Add one line to `data/places.geojson`. Copy an existing line and change it — the order of lines doesn't matter, as `npm run fix-data` sorts places by `id`.
 3. Run `npm run fix-data`, then `npm run check-data`.
 4. Open the map with `npm run dev` and check that your dot sits on the right building.
 

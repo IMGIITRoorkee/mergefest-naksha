@@ -65,8 +65,27 @@ test('formats one place per line, with rounded coordinates and a fixed key order
   assert.equal(
     formatPlaces(data),
     '{"type": "FeatureCollection", "features": [\n' +
-      '  {"type":"Feature","properties":{"id":"library","name":"Library","category":"academic"},' +
-      '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
-      ']}\n',
+    '  {"type":"Feature","properties":{"id":"library","name":"Library","category":"academic"},' +
+    '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
+    ']}\n',
+  );
+});
+
+test('sorts places by id in natural order without mutating the input list', () => {
+  const p1 = place({ id: 'gate-10', name: 'Gate 10', category: 'academic' });
+  const p2 = place({ id: 'central-library', name: 'Library', category: 'academic' });
+  const p3 = place({ id: 'gate-2', name: 'Gate 2', category: 'academic' });
+  const data = collection(p1, p2, p3) as PlaceCollection;
+
+  const output = formatPlaces(data);
+  const parsed = JSON.parse(output) as PlaceCollection;
+
+  assert.deepEqual(
+    parsed.features.map((f) => f.properties.id),
+    ['central-library', 'gate-2', 'gate-10'],
+  );
+  assert.deepEqual(
+    data.features.map((f) => f.properties.id),
+    ['gate-10', 'central-library', 'gate-2'],
   );
 });
