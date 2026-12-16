@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: gh-pages
+  group: pages-site
   cancel-in-progress: false
 
 jobs:
@@ -25,9 +25,7 @@ jobs:
       - name: Build the site
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
 
-      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: dist
-          keep_files: true # don't delete the pr-<number>/ previews
-          commit_message: "Publish site from ${{ github.sha }}"
+      - name: Deploy site to gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/gh-pages.sh site dist
