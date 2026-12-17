@@ -12,6 +12,7 @@ import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts'
 import { buildReportIssueUrl } from './report-issue.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
+
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark =
   document.documentElement.dataset.theme === 'dark' ||
@@ -33,7 +34,7 @@ function syncThemeUi(dark: boolean, persist = false): void {
   isDark = dark;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
-  themeToggle.textContent = dark ? '?? Light' : '?? Dark';
+  themeToggle.textContent = dark ? '\u{2600}\u{FE0F} Light' : '\u{1F319} Dark';
   if (persist) {
     try {
       localStorage.setItem('theme', dark ? 'dark' : 'light');
@@ -51,6 +52,7 @@ darkQuery.addEventListener('change', (event) => {
   syncThemeUi(event.matches);
   onThemeChange?.();
 });
+
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
   eager: true,
   query: '?raw',
@@ -65,6 +67,7 @@ const places = JSON.parse(rawPlacesText) as PlaceCollection;
 const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
+// ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
 // What's on, by place id. refreshEvents() keeps it up to date.
 let eventsByPlace = new Map<string, CampusEvent[]>();
@@ -78,8 +81,9 @@ function findPlace(id: string | undefined): Place | undefined {
 const initialId = parsePlaceId(window.location.hash);
 const initialPlace = findPlace(initialId);
 
+// MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
+
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
-const placeRefs = places.features.map((p) => p.properties.osm).filter((ref) => ref !== undefined);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
 const mapLoading = document.querySelector<HTMLDivElement>('#map-loading')!;
@@ -97,6 +101,7 @@ const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+let fallbackHoursTimer: number | undefined;
 
 function showPlaceNotFound(id: string): void {
   placeNotice.replaceChildren();
@@ -124,8 +129,6 @@ function prefersReducedMotion(): boolean {
 
 function positionBelowTitleCard(): void {
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
-  status.style.top = top;
-  loadError.style.top = top;
   noWebgl.style.top = top;
   noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
 }
@@ -143,6 +146,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
+  const placeButtons = new Map<string, HTMLButtonElement>();
   let lastFallbackHash = window.location.hash;
   const openFallbackPlace = (place: Place, updateHistory = true): void => {
     hidePlaceNotFound();
@@ -153,6 +157,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         lastFallbackHash = window.location.hash;
       }
     }
+    const button = placeButtons.get(place.properties.id)!;
+    button.after(placeDetails);
     showPlaceDetails(place);
   };
 
@@ -161,6 +167,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
+    placeButtons.set(place.properties.id, button);
     button.addEventListener('click', () => openFallbackPlace(place));
     const item = document.createElement('li');
     item.append(button);
@@ -207,17 +214,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         events,
         previewDay,
         mapRoot,
-        placeRefs,
+        initialId,
+        initialPlace,
+        findPlace,
         titleCard,
         status,
         listButton,
         listDialog,
+        placeNotice,
+        printButton,
         searchInput,
         searchResults,
         searchStatus,
+        showPlaceNotFound,
+        hidePlaceNotFound,
+        prefersReducedMotion,
         positionBelowTitleCard,
+        createReportLink,
         getIsDark: () => isDark,
-        setOnThemeChange: (cb) => { onThemeChange = cb; },
+        setOnThemeChange: (cb) => {
+          onThemeChange = cb;
+        },
         onReady: () => {
           mapLoading.hidden = true;
           mapElement.removeAttribute('aria-busy');
@@ -246,8 +263,6 @@ function createReportLink(place: Place): HTMLAnchorElement {
   return link;
 }
 
-let fallbackHoursTimer: number | undefined;
-
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
   placeDetails.replaceChildren();
@@ -256,6 +271,7 @@ function showPlaceDetails(place: Place): void {
     fallbackHoursTimer = undefined;
   }
   const title = document.createElement('h2');
+  title.tabIndex = -1;
   title.textContent = place.properties.name;
   const category = document.createElement('p');
   category.textContent = label;
@@ -289,4 +305,7 @@ function showPlaceDetails(place: Place): void {
   placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
+  title.focus({ preventScroll: true });
+  placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
+
