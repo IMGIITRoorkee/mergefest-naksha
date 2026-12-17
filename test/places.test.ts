@@ -30,6 +30,24 @@ test('rejects something that is not a FeatureCollection', () => {
   assert.equal(validatePlaces({ type: 'Feature' }).length, 1);
 });
 
+test('accepts, preserves and validates optional aliases', () => {
+  const data = collection(place({ ...library, aliases: ['MGCL', 'Central Lib'] }));
+  assert.deepEqual(validatePlaces(data), []);
+  assert.deepEqual(JSON.parse(formatPlaces(data as PlaceCollection)), data);
+
+  for (const aliases of ['MGCL', [1], [' '], [' . ']]) {
+    assert.match(validatePlaces(collection(place({ ...library, aliases })))[0]!, /alias/);
+  }
+});
+
+test('rejects aliases shared by different places after normalizing them', () => {
+  const data = collection(
+    place({ ...library, aliases: ['MGCL'] }),
+    place({ ...library, id: 'another-library', aliases: ['M. G. C. L.'] }),
+  );
+  assert.match(validatePlaces(data)[0]!, /another place already uses the alias/);
+});
+
 test('rejects duplicate and badly formed ids', () => {
   const errors = validatePlaces(collection(place(library), place(library), place({ ...library, id: 'Central Library' })));
   assert.equal(errors.length, 2);
@@ -65,9 +83,28 @@ test('formats one place per line, with rounded coordinates and a fixed key order
   assert.equal(
     formatPlaces(data),
     '{"type": "FeatureCollection", "features": [\n' +
-      '  {"type":"Feature","properties":{"id":"library","name":"Library","category":"academic"},' +
-      '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
-      ']}\n',
+    '  {"type":"Feature","properties":{"id":"library","name":"Library","category":"academic"},' +
+    '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
+    ']}\n',
+  );
+});
+
+test('sorts places by id in natural order without mutating the input list', () => {
+  const p1 = place({ id: 'gate-10', name: 'Gate 10', category: 'academic' });
+  const p2 = place({ id: 'central-library', name: 'Library', category: 'academic' });
+  const p3 = place({ id: 'gate-2', name: 'Gate 2', category: 'academic' });
+  const data = collection(p1, p2, p3) as PlaceCollection;
+
+  const output = formatPlaces(data);
+  const parsed = JSON.parse(output) as PlaceCollection;
+
+  assert.deepEqual(
+    parsed.features.map((f) => f.properties.id),
+    ['central-library', 'gate-2', 'gate-10'],
+  );
+  assert.deepEqual(
+    data.features.map((f) => f.properties.id),
+    ['gate-10', 'central-library', 'gate-2'],
   );
 });
 
