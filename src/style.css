@@ -230,9 +230,10 @@ body {
 /* Reset map control */
 .reset-view {
   position: fixed;
-  z-index: 10;
-  right: 16px;
-  top: 16px;
+  z-index: 5;
+  right: 12px;
+  bottom: 125px;
+  top: auto;
 
   width: 40px;
   height: 40px;
@@ -295,3 +296,9 @@ body {
   color: var(--navy);
 }
 
+@media (max-width: 600px) {
+  .reset-view {
+    top: 110px;
+    right: 12px;
+  }
+}

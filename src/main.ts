@@ -74,12 +74,15 @@ function fitCampus(duration = 0) {
     ? titleCard.getBoundingClientRect().bottom - mapRect.top
     : 0;
 
-  const padding = {
-    top: Math.max(20, titleBottom + 20),
-    bottom: 35,
-    left: 30,
-    right: 30,
-  };
+const isShortLandscape =
+  mapRect.width > mapRect.height && mapRect.height <= 420;
+
+const padding = {
+  top: Math.max(20, titleBottom + 20),
+  bottom: isShortLandscape ? 90 : 35,
+  left: 30,
+  right: 30,
+};
 
   map.fitBounds(campusBounds, {
     padding,
@@ -87,7 +90,15 @@ function fitCampus(duration = 0) {
     duration: prefersReducedMotion.matches ? 0 : duration,
     essential: true,
   });
+
+  map.on('moveend', () => {
+  console.log('Actual map zoom:', map.getZoom());
+});
 }
+
+map.on('dragstart', () => {
+  userHasInteracted = true;
+});
 
 map.on('dragstart', () => {
   userHasInteracted = true;
@@ -174,10 +185,10 @@ function addPlaces(): void {
     id: 'place-icons',
     type: 'symbol',
     source: 'places',
-    minzoom: 15.5,
-    layout: {
-      'icon-image': ['concat', 'icon-', ['get', 'category']],
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.65, 18, 0.95],
+minzoom: 13,
+layout: {
+  'icon-image': ['concat', 'icon-', ['get', 'category']],
+  'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.65, 18, 0.95],
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
     },
@@ -187,11 +198,11 @@ function addPlaces(): void {
     id: 'place-labels',
     type: 'symbol',
     source: 'places',
-    minzoom: 15,
+    minzoom: 13,
     layout: {
       'text-field': ['get', 'name'],
       'text-font': ['Noto Sans Bold'],
-      'text-size': 12,
+      'text-size': 11,
       'text-offset': [0, 1.1],
       'text-anchor': 'top',
       'text-max-width': 9,
@@ -223,6 +234,8 @@ map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 setUpPlaceList(listButton, listDialog, places.features, (place) => {
+  userHasInteracted = true;
+
   cancelMove?.();
   openedPopup?.remove();
   // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
