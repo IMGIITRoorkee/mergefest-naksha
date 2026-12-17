@@ -14,7 +14,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import eventsText from '../data/events.json?raw';
+import photosText from '../data/photos.json?raw';
 import placesText from '../data/places.geojson?raw';
+import type { Photo } from './photos.ts';
 import { highlightBuilding } from './building-highlight.ts';
 import { basemap } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -475,7 +477,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
     const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
-    popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+    // A tall popup on a sideways phone can't fit below the card, so let it sit beside the card.
+    const fitsBelow = top + popup.getElement().offsetHeight + GAP <= map.getContainer().clientHeight;
+    popup.setPadding({ top: fitsBelow ? top : 0, bottom: 0, left: 0, right: 0 });
 
     // The popup can flip to another side of its dot as the map moves, so measure again after each step.
     const from = map.getCenter();
@@ -557,6 +561,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     badge.innerHTML = categoryIconSvg(icon, 'currentColor', 12);
     tag.append(badge, label);
     root.append(title, tag);
+    const photo = placePhoto(place.properties.id);
+    if (photo) root.append(photo);
 
     const list = placeEvents(place);
     if (list) root.append(list);
@@ -590,6 +596,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 }
 
 let fallbackHoursTimer: number | undefined;
+
+const photos = JSON.parse(photosText) as Photo[];
+
+/** The place's photo with its credit. It downloads only now, and disappears if it can't load. */
+function placePhoto(id: string): HTMLElement | null {
+  const photo = photos.find((p) => p.place === id);
+  if (!photo) return null;
+
+  const figure = document.createElement('figure');
+  figure.className = 'place-photo';
+  const image = document.createElement('img');
+  image.alt = photo.alt;
+  image.width = photo.width;
+  image.height = photo.height;
+  image.addEventListener('error', () => figure.remove());
+  image.src = `${import.meta.env.BASE_URL}photos/${photo.place}.jpg`;
+  const credit = document.createElement('figcaption');
+  credit.textContent = `Photo: ${photo.by}, CC BY-SA 4.0`;
+  figure.append(image, credit);
+  return figure;
+}
 
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];

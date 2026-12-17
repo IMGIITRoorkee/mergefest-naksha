@@ -586,3 +586,35 @@ body {
 .preview-note a {
   color: inherit;
 }
+
+.place-photo {
+  width: 220px;
+  margin: 8px 0 0;
+}
+
+.place-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.place-photo figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* A phone held sideways has little height, so the popup is narrower to fit beside the title card. */
+@media (max-height: 500px) {
+  .place-photo,
+  .place:has(.place-photo) {
+    width: 190px;
+  }
+
+  .place-photo img {
+    aspect-ratio: 5 / 2;
+  }
+}
