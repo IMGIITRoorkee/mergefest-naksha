@@ -12,7 +12,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: gh-pages
+  group: preview-deploy-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 
 jobs:
@@ -22,6 +22,11 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v8
         with:
           name: preview
@@ -29,7 +34,7 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check the pull request number
+      - name: Check the pull request state and commit
         id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -40,7 +45,14 @@ jobs:
             echo "Not a pull request number: $number"
             exit 1
           fi
-          pr_sha="$(gh api "repos/${{ github.repository }}/pulls/$number" --jq .head.sha)"
+          pr_json="$(gh api "repos/${{ github.repository }}/pulls/$number")"
+          pr_state="$(jq -r .state <<< "$pr_json")"
+          pr_sha="$(jq -r .head.sha <<< "$pr_json")"
+          if [ "$pr_state" != "open" ]; then
+            echo "Pull request #$number is $pr_state; skipping preview deploy."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$pr_sha" != "$HEAD_SHA" ]; then
             # The pull request got new commits; their build will deploy instead.
             echo "Build is for $HEAD_SHA but pull request #$number is at $pr_sha; skipping."
@@ -49,13 +61,12 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
-      - if: steps.pr.outputs.skip != 'true'
-        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: preview/site
-          destination_dir: pr-${{ steps.pr.outputs.number }}
-          commit_message: "Preview for #${{ steps.pr.outputs.number }}"
+      - name: Deploy preview to gh-pages
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: bash .github/scripts/gh-pages.sh preview "$PR_NUMBER"
 
       - name: Comment the preview link
         if: steps.pr.outputs.skip != 'true'
@@ -67,6 +78,11 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const number = Number(process.env.PR_NUMBER);
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (pr.state !== 'open') {
+              core.info(`Pull request #${number} is closed; skipping preview comment.`);
+              return;
+            }
             const url = `https://${owner.toLowerCase()}.github.io/${repo}/pr-${number}/`;
             const marker = '<!-- naksha-preview -->';
             const body = [
