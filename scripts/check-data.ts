@@ -1,7 +1,8 @@
 // Checks data/places.geojson and data/events.json. Run with `npm run check-data`.
 // With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { checkEvents } from '../src/events.ts';
+import { checkPhotos } from '../src/photos.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
 const file = new URL('../data/places.geojson', import.meta.url);
@@ -52,3 +53,18 @@ if (eventErrors.length > 0) {
   process.exit(1);
 }
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
+
+const photoFolder = new URL('../public/photos/', import.meta.url);
+const photoFiles = new Map(
+  (existsSync(photoFolder) ? readdirSync(photoFolder) : [])
+    .filter((name) => !name.startsWith('.'))
+    .map((name) => [name, readFileSync(new URL(name, photoFolder))] as const),
+);
+const photos: unknown = JSON.parse(readFileSync(new URL('../data/photos.json', import.meta.url), 'utf8'));
+const photoErrors = checkPhotos(photos, new Set(places.map((place) => place.properties.id)), photoFiles);
+if (photoErrors.length > 0) {
+  console.error(`data/photos.json has ${photoErrors.length} problem(s):`);
+  for (const message of photoErrors) console.error(`  - ${message}`);
+  process.exit(1);
+}
+console.log(`data/photos.json is fine: ${(photos as unknown[]).length} photos.`);
