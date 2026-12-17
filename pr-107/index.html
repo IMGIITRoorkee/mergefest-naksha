@@ -17,10 +17,10 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-107/assets/index-D7DN-Z3v.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-107/assets/index-DhlsSaCM.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-107/assets/map-app-C4seiz4Z.js">
-    <link rel="preload" as="style" crossorigin href="/mergefest-naksha/pr-107/assets/map-app-qvkd0SPb.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-107/assets/index-B_v6W0Xp.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-107/assets/index-xxd8ADKi.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-107/assets/map-app-BowrPuvD.js">
+    <link rel="preload" as="style" crossorigin href="/mergefest-naksha/pr-107/assets/map-app-K1c011OK.css">
   </head>
   <body>
     <div id="map" aria-busy="true">
@@ -32,6 +32,10 @@
     <header class="title-card">
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+      <div id="map-status" class="map-status" role="status" hidden>
+        <span>Background map unavailable. Campus places are still shown.</span>
+        <button id="try-again" type="button">Try again</button>
+      </div>
       <div class="place-search">
         <label for="place-search">Search places</label>
         <input
