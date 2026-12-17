@@ -113,23 +113,25 @@ body {
 
 .map-status {
   contain: inline-size;
-  box-sizing: border-box;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  font-size: 13px;
-}
-
-.map-status button {
+  padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 4px 8px;
-  background: var(--surface);
-  color: var(--navy);
-  font: inherit;
-  cursor: pointer;
+  background: var(--hover);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.map-status:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-tools .map-status button {
+  flex-shrink: 0;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 .no-webgl {
@@ -297,7 +299,7 @@ body {
   margin-top: 4px;
 }
 
-.title-card button,
+.map-tools button,
 .place-list-close {
   min-height: 44px;
   padding: 0 14px;
@@ -311,12 +313,12 @@ body {
   cursor: pointer;
 }
 
-.title-card button:hover,
+.map-tools button:hover,
 .place-list button:hover {
   background: var(--hover);
 }
 
-.title-card button:focus-visible,
+.map-tools button:focus-visible,
 .place-list button:focus-visible,
 #no-webgl-place-details h2:focus-visible,
 .place:focus-visible {
