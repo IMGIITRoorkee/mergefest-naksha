@@ -34,6 +34,7 @@ import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { setUpPlaceSearch } from './place-search.ts';
+import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
@@ -108,7 +109,6 @@ let eventTimer: ReturnType<typeof setTimeout> | undefined;
 setWorkerUrl(workerUrl);
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
-const placeRefs = places.features.map((p) => p.properties.osm).filter((ref) => ref !== undefined);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
@@ -118,6 +118,7 @@ const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
@@ -137,6 +138,7 @@ positionBelowTitleCard();
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   listButton.hidden = true;
+  printButton.hidden = true;
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
@@ -307,7 +309,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
     async fetchStyle() {
-      return basemap(mapRoot, isDark, placeRefs);
+      return basemap(mapRoot, isDark, places.features);
     },
     applyStyle(style) {
       usingRemoteStyle = true;
@@ -353,6 +355,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
+    if (titleCard.hidden) return;
     const id = event.features?.[0]?.properties.id;
     const place = places.features.find((candidate) => candidate.properties.id === id);
     if (place) openPopup(place, map.getCanvas());
@@ -375,6 +378,29 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
   setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+  // Paper is white, so the printed map is always the light one.
+  setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
+
+  const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
+  addButton.hidden = false;
+  addButton.addEventListener('click', async () => {
+    addButton.disabled = true;
+    try {
+      const { openPlaceEditor } = await import('./place-editor.ts');
+      cancelMove?.();
+      openedPopup?.remove();
+      titleCard.hidden = true;
+      openPlaceEditor(map, places.features, () => {
+        titleCard.hidden = false;
+        addButton.focus();
+      });
+    } catch {
+      titleCard.hidden = false;
+      addButton.textContent = 'Retry loading place editor';
+    } finally {
+      addButton.disabled = false;
+    }
+  });
 
   let lastInputWasTouch = false;
   // Track input before the popup handles a tap or Escape.
