@@ -34,11 +34,6 @@ import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
-
-
-// OpenFreeMap serves OpenStreetMap as vector tiles, free and without an API key.
-const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
@@ -598,7 +593,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-        const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
+    const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
     let cleanup: (() => void) | undefined;
 
     if (schedule) {
@@ -616,16 +611,20 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       cleanup = () => window.clearInterval(intervalId);
     }
 
-    const reportLink = document.createElement('a');
-    reportLink.className = 'place-report';
-    reportLink.href = buildReportIssueUrl(place);
-    reportLink.target = '_blank';
-    reportLink.rel = 'noopener noreferrer';
-    reportLink.textContent = 'Something wrong here? (GitHub ↗)';
-    root.append(reportLink);
+    root.append(createReportLink(place));
 
     return { element: root, cleanup };
   }
+}
+
+function createReportLink(place: Place): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'place-report';
+  link.href = buildReportIssueUrl(place);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Something wrong here? (GitHub ↗)';
+  return link;
 }
 
 let fallbackHoursTimer: number | undefined;
@@ -668,13 +667,7 @@ function showPlaceDetails(place: Place): void {
     fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
   }
 
-  const reportLink = document.createElement('a');
-  reportLink.className = 'place-report';
-  reportLink.href = buildReportIssueUrl(place);
-  reportLink.target = '_blank';
-  reportLink.rel = 'noopener noreferrer';
-  reportLink.textContent = 'Something wrong here? (GitHub ↗)';
-  placeDetails.append(reportLink);
+  placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
 }
