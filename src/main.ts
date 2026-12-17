@@ -36,6 +36,7 @@ import { osmUrl } from './osm.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
@@ -792,21 +793,37 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       root.append(link);
     }
     const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
-    if (!schedule) return { element: root };
+    let cleanup: (() => void) | undefined;
 
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    root.append(hours);
+    if (schedule) {
+      const hours = document.createElement('p');
+      hours.className = 'place-hours';
+      const updateStatus = () => {
+        const status = getOpeningStatus(schedule, new Date());
+        hours.textContent = status.text;
+        hours.dataset.state = status.isOpen ? 'open' : 'closed';
+      };
+      updateStatus();
+      root.append(hours);
 
-    const intervalId = window.setInterval(updateStatus, 15_000);
-    return { element: root, cleanup: () => window.clearInterval(intervalId) };
+      const intervalId = window.setInterval(updateStatus, 15_000);
+      cleanup = () => window.clearInterval(intervalId);
+    }
+
+    root.append(createReportLink(place));
+
+    return { element: root, cleanup };
   }
+}
+
+function createReportLink(place: Place): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'place-report';
+  link.href = buildReportIssueUrl(place);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Something wrong here? (GitHub ↗)';
+  return link;
 }
 
 function showPlaceDetails(place: Place): void {
@@ -847,6 +864,9 @@ function showPlaceDetails(place: Place): void {
     placeDetails.append(hours);
     fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
   }
+
+  placeDetails.append(createReportLink(place));
+
   placeDetails.hidden = false;
   title.focus({ preventScroll: true });
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
