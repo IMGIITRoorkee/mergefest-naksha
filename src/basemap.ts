@@ -1,5 +1,7 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, TILE_BOUNDS, type LngLat } from './campus.ts';
+import { backgroundPlaceFilters } from './place-filter.ts';
+import type { Place } from './places.ts';
 
 function signedArea(ring: LngLat[]): number {
   let area = 0;
@@ -31,8 +33,8 @@ function outsideCampusMask(): GeoJSONSourceSpecification {
     },
   };
 }
-
-export function basemap(root: URL, dark: boolean, placeRefs: string[]): StyleSpecification {
+export function basemap(root: URL, dark: boolean, places: readonly Place[]): StyleSpecification {
+  const { unlisted, poi } = backgroundPlaceFilters(places);
   const color = (day: string, night: string) => dark ? night : day;
   const source = 'openmaptiles';
   const halo = color('#fffdf8', '#121e28');
@@ -147,7 +149,7 @@ export function basemap(root: URL, dark: boolean, placeRefs: string[]): StyleSpe
       },
       {
         id: 'nearby-places', type: 'symbol', source, 'source-layer': 'poi', minzoom: 16,
-        filter: ['all', ['has', 'name'], ['!', ['in', ['get', 'osm'], ['literal', placeRefs]]]],
+        filter: poi,
         layout: {
           'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'],
           'text-size': 11, 'text-max-width': 9, 'text-padding': 16,
@@ -156,7 +158,7 @@ export function basemap(root: URL, dark: boolean, placeRefs: string[]): StyleSpe
       },
       {
         id: 'building-names', type: 'symbol', source, 'source-layer': 'building', minzoom: 15,
-        filter: ['all', ['has', 'name'], ['!', ['in', ['get', 'osm'], ['literal', placeRefs]]]],
+        filter: ['all', ['has', 'name'], unlisted],
         layout: {
           'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10, 18, 13], 'text-max-width': 10,
@@ -165,6 +167,7 @@ export function basemap(root: URL, dark: boolean, placeRefs: string[]): StyleSpe
       },
       {
         id: 'gates', type: 'circle', source, 'source-layer': 'gate',
+        filter: unlisted,
         paint: {
           'circle-color': color('#83591c', '#f6c668'),
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2, 17, 4],
@@ -173,7 +176,7 @@ export function basemap(root: URL, dark: boolean, placeRefs: string[]): StyleSpe
       },
       {
         id: 'gate-names', type: 'symbol', source, 'source-layer': 'gate',
-        filter: ['!', ['in', ['get', 'osm'], ['literal', placeRefs]]],
+        filter: unlisted,
         layout: {
           'text-field': ['step', ['zoom'], ['get', 'name'], 17, ['coalesce', ['get', 'name'], 'Gate']],
           'text-font': ['Noto Sans Medium'],
