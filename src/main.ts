@@ -317,6 +317,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
+    if (titleCard.hidden) return;
     const id = event.features?.[0]?.properties.id;
     const place = places.features.find((candidate) => candidate.properties.id === id);
     if (place) openPopup(place, map.getCanvas());
@@ -341,6 +342,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
   // Paper is white, so the printed map is always the light one.
   setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
+
+  const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
+  addButton.hidden = false;
+  addButton.addEventListener('click', async () => {
+    addButton.disabled = true;
+    try {
+      const { openPlaceEditor } = await import('./place-editor.ts');
+      cancelMove?.();
+      openedPopup?.remove();
+      titleCard.hidden = true;
+      openPlaceEditor(map, places.features, () => {
+        titleCard.hidden = false;
+        addButton.focus();
+      });
+    } catch {
+      titleCard.hidden = false;
+      addButton.textContent = 'Retry loading place editor';
+    } finally {
+      addButton.disabled = false;
+    }
+  });
 
   let lastInputWasTouch = false;
   // Track input before the popup handles a tap or Escape.
