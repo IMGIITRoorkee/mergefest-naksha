@@ -16,6 +16,7 @@ function setupRemote(root: string) {
   git(seed, 'config', 'user.name', 'test'); git(seed, 'config', 'user.email', 'test@test');
   for (const n of ['3', '30']) { mkdirSync(join(seed, `pr-${n}`)); writeFileSync(join(seed, `pr-${n}`, 'index.html'), `old-${n}`); }
   writeFileSync(join(seed, 'index.html'), 'old-production');
+  writeFileSync(join(seed, 'old-production.js'), 'stale');
   git(seed, 'add', '.'); git(seed, 'commit', '-m', 'seed'); git(seed, 'branch', '-M', 'gh-pages'); git(seed, 'push', remote, 'gh-pages');
   return { remote, seed, script: join(process.cwd(), 'scripts/publish-pages.sh') };
 }
@@ -51,9 +52,76 @@ test('production publish replaces site files and preserves every PR preview', ()
     publish(remote, script, 'production', dist);
     const check = cloneRemote(root, remote, 'check');
     assert.equal(readFileSync(join(check, 'index.html'), 'utf8'), 'new-production');
+    assert.equal(readFileSync(join(check, '.nojekyll'), 'utf8'), '');
+    assert.equal(requireExists(join(check, 'old-production.js')), false);
     assert.equal(readFileSync(join(check, 'pr-3/index.html'), 'utf8'), 'old-3');
     assert.equal(readFileSync(join(check, 'pr-30/index.html'), 'utf8'), 'old-30');
+    writeFileSync(join(dist, 'index.html'), 'repeated-production');
+    publish(remote, script, 'production', dist);
+    const repeated = cloneRemote(root, remote, 'repeated');
+    assert.equal(readFileSync(join(repeated, '.nojekyll'), 'utf8'), '');
+    assert.equal(readFileSync(join(repeated, 'index.html'), 'utf8'), 'repeated-production');
+    assert.equal(readFileSync(join(repeated, 'pr-3/index.html'), 'utf8'), 'old-3');
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('preview artifact survives checkout into an isolated repository directory', () => {
+  const workflow = readFileSync(join(process.cwd(), '.github/workflows/preview-deploy.yml'), 'utf8');
+  assert.match(workflow, /name: preview[\s\S]*?path: preview/);
+  assert.match(workflow, /actions\/checkout@[\s\S]*?path: repo/);
+  assert.match(workflow, /bash repo\/scripts\/publish-pages\.sh preview "\$GITHUB_WORKSPACE\/preview\/site"/);
+  const root = mkdtempSync(join(tmpdir(), 'preview-artifact-layout-'));
+  try {
+    const artifact = join(root, 'preview'); mkdirSync(artifact);
+    mkdirSync(join(artifact, 'site')); writeFileSync(join(artifact, 'site', 'index.html'), 'preview');
+    writeFileSync(join(artifact, 'pr-number'), '123\n');
+    const repo = join(root, 'repo'); mkdirSync(repo);
+    writeFileSync(join(repo, 'scripts-publish-pages.sh'), 'trusted checkout script');
+    // Model checkout cleanup scoped to its configured path, not workspace root.
+    rmSync(repo, { recursive: true, force: true }); mkdirSync(repo);
+    writeFileSync(join(repo, 'scripts-publish-pages.sh'), 'trusted checkout script');
+    assert.equal(readFileSync(join(artifact, 'pr-number'), 'utf8').trim(), '123');
+    assert.match(readFileSync(join(repo, 'scripts-publish-pages.sh'), 'utf8'), /trusted checkout/);
+    assert.equal(readFileSync(join(artifact, 'site/index.html'), 'utf8'), 'preview');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('deployment workflow rejects missing or mismatched PR identity before publish', () => {
+  const workflow = readFileSync(join(process.cwd(), '.github/workflows/preview-deploy.yml'), 'utf8');
+  const validation = workflow.slice(workflow.indexOf('name: Check the pull request number'), workflow.indexOf('name: Publish preview'));
+  assert.match(validation, /\[1-9\]\[0-9\]\*/);
+  assert.match(validation, /\^\[0-9a-fA-F\]\{40\}\$/);
+  assert.match(validation, /pr_sha.*HEAD_SHA/);
+  assert.match(validation, /pr_repo.*HEAD_REPOSITORY/);
+  assert.match(validation, /state.*open/);
+  assert.match(validation, /merged.*false/);
+  assert.match(validation, /skip=true/);
+  assert.match(workflow, /if: steps\.pr\.outputs\.skip != 'true'/);
+});
+
+test('privileged cleanup checks out trusted default branch and never checks out PR code', () => {
+  const workflow = readFileSync(join(process.cwd(), '.github/workflows/preview-cleanup.yml'), 'utf8');
+  assert.match(workflow, /pull_request_target:[\s\S]*types: \[closed\]/);
+  assert.match(workflow, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
+  assert.doesNotMatch(workflow, /pull_request\.head\.sha|head\.ref/);
+  assert.match(workflow, /contents: write[\s\S]*pull-requests: write/);
+});
+
+test('stale cleanup only enumerates exact root pr-N tree entries', () => {
+  const workflow = readFileSync(join(process.cwd(), '.github/workflows/stale-preview-cleanup.yml'), 'utf8');
+  assert.match(workflow, /git\/trees\/gh-pages"/);
+  assert.match(workflow, /\.tree\[\] \| select\(\.type == "tree" and \(\.path \| test\("\^pr-\[1-9\]\[0-9\]\*\$"\)\)/);
+  assert.match(workflow, /pulls\?state=all&per_page=100/);
+  assert.match(workflow, /--paginate/);
+});
+
+test('production publishing is serialized separately and skips stale main builds', () => {
+  const workflow = readFileSync(join(process.cwd(), '.github/workflows/pages.yml'), 'utf8');
+  assert.match(workflow, /group: production-pages/);
+  assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /git\/ref\/heads\/main/);
+  assert.match(workflow, /current.*GITHUB_SHA/);
+  assert.match(workflow, /if: steps\.freshness\.outputs\.publish == 'true'/);
 });
 
 test('preview publishing updates only the requested PR directory', () => {

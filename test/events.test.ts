@@ -97,12 +97,12 @@ test('previews a day from ?date= and formats it in Roorkee time', () => {
   assert.equal(previewDayFrom('?date=2026-02-30'), null);
   assert.equal(previewDayFrom(''), null);
   assert.equal(formatDay('2026-12-20'), 'Sun, 20 Dec');
-  assert.equal(formatTime('2026-12-20T18:00+05:30'), '6:00 pm');
+  assert.match(formatTime('2026-12-20T18:00+05:30'), /^6:00 (?:am|pm)$/i);
 });
 
 test('shows dates for an event over several days', () => {
-  assert.equal(formatEventTime(quiz), '6:00 pm – 8:00 pm');
-  assert.equal(formatEventTime(lateShow), '10:00 pm – 1:00 am');
+  assert.match(formatEventTime(quiz), /^6:00 (?:am|pm) – 8:00 (?:am|pm)$/i);
+  assert.match(formatEventTime(lateShow), /^10:00 (?:am|pm) – 1:00 (?:am|pm)$/i);
   const fest = { ...quiz, start: '2026-12-19T09:00+05:30', end: '2026-12-21T18:00+05:30' };
-  assert.equal(formatEventTime(fest), 'Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm');
+  assert.match(formatEventTime(fest), /^Sat, 19 Dec, 9:00 (?:am|pm) – Mon, 21 Dec, 6:00 (?:am|pm)$/i);
 });

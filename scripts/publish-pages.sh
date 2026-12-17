@@ -51,6 +51,8 @@ for attempt in {1..12}; do
         rm -rf -- "$path"
       done
       cp -a "$source_dir/." "$repo/"
+      # GitHub Pages must bypass Jekyll processing for static assets.
+      : > "$repo/.nojekyll"
       ;;
     preview)
       target="$repo/pr-$number"

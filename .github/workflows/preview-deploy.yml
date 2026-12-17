@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           ref: ${{ github.event.repository.default_branch }}
+          path: repo
           persist-credentials: false
 
       - name: Check the pull request number
@@ -40,6 +41,11 @@ jobs:
           HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
+          if [[ ! -f preview/pr-number || ! -d preview/site ]]; then
+            echo "Preview artifact is missing required files; skipping deployment."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           number="$(cat preview/pr-number)"
           if ! [[ "$number" =~ ^[1-9][0-9]*$ ]]; then
             echo "Not a pull request number: $number"
@@ -72,7 +78,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: bash scripts/publish-pages.sh preview preview/site "$PR_NUMBER" "$BUILD_SHA"
+        run: bash repo/scripts/publish-pages.sh preview "$GITHUB_WORKSPACE/preview/site" "$PR_NUMBER" "$BUILD_SHA"
 
       # Close can race the pre-publish API read. Recheck after publishing and
       # remove our preview if the PR closed or advanced during the Git update.
@@ -101,7 +107,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: bash scripts/publish-pages.sh delete-preview '' "$PR_NUMBER" "$BUILD_SHA"
+        run: bash repo/scripts/publish-pages.sh delete-preview '' "$PR_NUMBER" "$BUILD_SHA"
 
       - name: Comment the preview link
         if: steps.pr.outputs.skip != 'true' && steps.postcheck.outputs.stale != 'true'
