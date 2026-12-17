@@ -42,8 +42,8 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
     .filter((group) => group.places.length > 0);
 }
 
-const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
+export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
