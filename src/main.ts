@@ -74,7 +74,7 @@ function syncThemeUi(dark: boolean, persist = false): void {
   if (persist) {
     try {
       localStorage.setItem('theme', dark ? 'dark' : 'light');
-    } catch {}
+    } catch { }
   }
 }
 
@@ -506,7 +506,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     { capture: true },
   );
- setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
+
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 
