@@ -30,6 +30,24 @@ test('rejects something that is not a FeatureCollection', () => {
   assert.equal(validatePlaces({ type: 'Feature' }).length, 1);
 });
 
+test('accepts, preserves and validates optional aliases', () => {
+  const data = collection(place({ ...library, aliases: ['MGCL', 'Central Lib'] }));
+  assert.deepEqual(validatePlaces(data), []);
+  assert.deepEqual(JSON.parse(formatPlaces(data as PlaceCollection)), data);
+
+  for (const aliases of ['MGCL', [1], [' '], [' . ']]) {
+    assert.match(validatePlaces(collection(place({ ...library, aliases })))[0]!, /alias/);
+  }
+});
+
+test('rejects aliases shared by different places after normalizing them', () => {
+  const data = collection(
+    place({ ...library, aliases: ['MGCL'] }),
+    place({ ...library, id: 'another-library', aliases: ['M. G. C. L.'] }),
+  );
+  assert.match(validatePlaces(data)[0]!, /another place already uses the alias/);
+});
+
 test('rejects duplicate and badly formed ids', () => {
   const errors = validatePlaces(collection(place(library), place(library), place({ ...library, id: 'Central Library' })));
   assert.equal(errors.length, 2);
