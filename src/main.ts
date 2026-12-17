@@ -34,6 +34,7 @@ import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { setUpPlaceSearch } from './place-search.ts';
+import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
@@ -79,6 +80,7 @@ const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
@@ -98,6 +100,7 @@ positionBelowTitleCard();
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   listButton.hidden = true;
+  printButton.hidden = true;
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
@@ -336,6 +339,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
   setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+  // Paper is white, so the printed map is always the light one.
+  setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
 
   let lastInputWasTouch = false;
   // Track input before the popup handles a tap or Escape.
