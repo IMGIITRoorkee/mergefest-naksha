@@ -35,7 +35,7 @@ import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import type { Place, PlaceCollection } from './places.ts';
-import { setUpPrint } from './print.ts'; 
+import { setUpPrint } from './print.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
   BASEMAP_TIMEOUT,
@@ -70,6 +70,7 @@ const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
@@ -89,6 +90,7 @@ positionBelowTitleCard();
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   listButton.hidden = true;
+  printButton.hidden = true;
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
@@ -299,54 +301,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   });
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
-darkQuery.addEventListener('change', (event) => {
-  isDark = event.matches;
-  map.setStyle(isDark ? DARK_STYLE : LIGHT_STYLE);
-});
-
-map.on('click', 'places', (event) => {
-  const id = event.features?.[0]?.properties.id;
-  const place = places.features.find((p) => p.properties.id === id);
-  if (place) openPopup(place, map.getCanvas());
-});
-
-map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
-map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
-
-const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
-const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
-setUpPlaceList(listButton, listDialog, places.features, (place) => {
-  cancelMove?.();
-  openedPopup?.remove();
-  // VoiceOver doesn't move its outline along with the map, so wait for the map to stop before
-  // opening the popup and focusing it.
-  cancelMove = moveMap(
-    map,
-    { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    () => openPopup(place, listButton),
-  );
-});
-
-setUpPrint(document.querySelector<HTMLButtonElement>('#print-button')!, places.features, LIGHT_STYLE);
-
-let openedPopup: Popup | undefined;
-let cancelMove: (() => void) | undefined;
-
-/** Opens a place's popup and moves focus into it. Closing it moves focus to `returnFocusTo`. */
-function openPopup(place: Place, returnFocusTo: HTMLElement): void {
-  openedPopup?.remove();
-
-  const content = popupContent(place);
-  // MapLibre would focus the close button, and a screen reader would then skip the place itself.
-  const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
-    .setLngLat(place.geometry.coordinates)
-    .setDOMContent(content)
-    .addTo(map);
-  openedPopup = popup;
-
-  popup.getElement().addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') popup.remove();
   map.on('click', 'places', (event) => {
     const id = event.features?.[0]?.properties.id;
     const place = places.features.find((candidate) => candidate.properties.id === id);
@@ -370,6 +324,8 @@ function openPopup(place: Place, returnFocusTo: HTMLElement): void {
     );
   }
   setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+  // Paper is white, so the printed map is always the light one.
+  setUpPrint(printButton, places.features, basemap(mapRoot, false, placeRefs));
 
   let lastInputWasTouch = false;
   // Track input before the popup handles a tap or Escape.

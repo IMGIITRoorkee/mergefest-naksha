@@ -1,4 +1,4 @@
-import { Map as MapLibreMap } from 'maplibre-gl';
+import { Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
 import { CAMPUS_BOUNDS, type LngLat } from './campus.ts';
 import type { NumberedPlace } from './print-index.ts';
 import { spreadDots } from './spread-dots.ts';
@@ -14,7 +14,7 @@ export async function drawMap(
   places: NumberedPlace[],
   width: number,
   height: number,
-  styleUrl: string,
+  style: StyleSpecification,
 ): Promise<[HTMLImageElement, SVGSVGElement]> {
   const holder = document.createElement('div');
   holder.className = 'print-holder';
@@ -26,7 +26,7 @@ export async function drawMap(
 
   const map = new MapLibreMap({
     container,
-    style: styleUrl,
+    style,
     bounds: printBounds(places),
     // Room for a dot whose place is right on the edge.
     fitBoundsOptions: { padding: DOT_RADIUS + 3 },

@@ -86,7 +86,8 @@
     background: #fff;
   }
 
-  body > :not(.print-sheet) {
+  /* Only when there is a sheet: without WebGL2 there is none, and this would print a blank page. */
+  body:has(> .print-sheet) > :not(.print-sheet) {
     display: none !important;
   }
 

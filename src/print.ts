@@ -1,3 +1,4 @@
+import type { StyleSpecification } from 'maplibre-gl';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { numberPlaces, type NumberedGroup } from './print-index.ts';
@@ -7,7 +8,7 @@ import './print.css';
 // The sheet's min-height in print.css (272mm), in CSS pixels.
 const PAGE_HEIGHT = (272 * 96) / 25.4;
 
-export function setUpPrint(button: HTMLButtonElement, places: Place[], styleUrl: string): void {
+export function setUpPrint(button: HTMLButtonElement, places: Place[], style: StyleSpecification): void {
   const groups = numberPlaces(places);
   const sheet = buildSheet(groups);
   document.body.append(sheet);
@@ -30,7 +31,7 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], styleUrl:
       if (!mapBox.querySelector('img')) {
         button.textContent = 'Preparing…';
         const numbered = groups.flatMap((group) => group.places);
-        mapBox.replaceChildren(...(await drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, styleUrl)));
+        mapBox.replaceChildren(...(await drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, style)));
       }
       button.textContent = 'Print';
       window.print();
