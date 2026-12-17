@@ -51,6 +51,8 @@ export interface MapAppContext {
   searchResults: HTMLUListElement;
   searchStatus: HTMLParagraphElement;
   positionBelowTitleCard: () => void;
+  getIsDark: () => boolean;
+  setOnThemeChange: (cb: () => void) => void;
   onReady: () => void;
 }
 
@@ -70,11 +72,12 @@ export function startMapApp(ctx: MapAppContext): void {
     searchResults,
     searchStatus,
     positionBelowTitleCard,
+    getIsDark,
+    setOnThemeChange,
     onReady,
   } = ctx;
 
-  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  let isDark = darkQuery.matches;
+  let isDark = getIsDark();
   let eventsByPlace = new Map<string, CampusEvent[]>();
   let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -310,8 +313,8 @@ export function startMapApp(ctx: MapAppContext): void {
     selectPlace(place, searchInput),
   );
 
-  darkQuery.addEventListener('change', (event) => {
-    isDark = event.matches;
+  setOnThemeChange(() => {
+    isDark = getIsDark();
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }

@@ -9,6 +9,45 @@ import { osmUrl } from './osm.ts';
 import { formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+let isDark =
+  document.documentElement.dataset.theme === 'dark' ||
+  (!document.documentElement.dataset.theme && darkQuery.matches);
+
+const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+let onThemeChange: (() => void) | undefined;
+
+function hasSavedTheme(): boolean {
+  try {
+    const saved = localStorage.getItem('theme');
+    return saved === 'dark' || saved === 'light';
+  } catch {
+    return false;
+  }
+}
+
+function syncThemeUi(dark: boolean, persist = false): void {
+  isDark = dark;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.textContent = dark ? '?? Light' : '?? Dark';
+  if (persist) {
+    try {
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+    } catch {}
+  }
+}
+
+syncThemeUi(isDark);
+themeToggle.addEventListener('click', () => {
+  syncThemeUi(!isDark, true);
+  onThemeChange?.();
+});
+darkQuery.addEventListener('change', (event) => {
+  if (hasSavedTheme()) return;
+  syncThemeUi(event.matches);
+  onThemeChange?.();
+});
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
   eager: true,
   query: '?raw',
@@ -172,6 +211,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         searchResults,
         searchStatus,
         positionBelowTitleCard,
+        getIsDark: () => isDark,
+        setOnThemeChange: (cb) => { onThemeChange = cb; },
         onReady: () => {
           mapLoading.hidden = true;
           mapElement.removeAttribute('aria-busy');

@@ -47,9 +47,13 @@ function publicData(): Plugin {
 
 // Preload the lazy map-app chunk and its CSS without competing with the worker.
 function preloadMapApp(): Plugin {
+  let base = '/';
   return {
     name: 'preload-map-app',
     enforce: 'post',
+    configResolved(config) {
+      base = config.base.endsWith('/') ? config.base : `${config.base}/`;
+    },
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
@@ -58,13 +62,13 @@ function preloadMapApp(): Plugin {
           if (item.type === 'chunk' && item.name === 'map-app') {
             tags.push({
               tag: 'link',
-              attrs: { rel: 'modulepreload', crossorigin: true, href: `/${item.fileName}` },
+              attrs: { rel: 'modulepreload', crossorigin: true, href: `${base}${item.fileName}` },
               injectTo: 'head' as const,
             });
           } else if (item.fileName.includes('map-app') && item.fileName.endsWith('.css')) {
             tags.push({
               tag: 'link',
-              attrs: { rel: 'preload', as: 'style', crossorigin: true, href: `/${item.fileName}` },
+              attrs: { rel: 'preload', as: 'style', crossorigin: true, href: `${base}${item.fileName}` },
               injectTo: 'head' as const,
             });
           }

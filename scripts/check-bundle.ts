@@ -43,7 +43,7 @@ let totalCss = 0;
 
 for (const name of readdirSync(assetsDir)) {
   const full = join(assetsDir, name);
-  if (name.endsWith('.js')) {
+  if (name.endsWith('.js') || name.endsWith('.mjs')) {
     const gz = gzipSize(full);
     totalJs += gz;
     if (initialScripts.has(name)) initialJs += gz;

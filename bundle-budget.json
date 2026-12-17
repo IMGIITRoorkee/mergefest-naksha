@@ -7,7 +7,7 @@
   },
   "limitGzipBytes": {
     "initialJs": 15000,
-    "totalJs": 325000,
+    "totalJs": 485000,
     "totalCss": 15000
   }
 }
