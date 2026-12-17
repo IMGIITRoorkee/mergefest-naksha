@@ -29,7 +29,7 @@ jobs:
           tree=$(mktemp)
           trap 'rm -f "$prs" "$tree"' EXIT
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=all&per_page=100" | jq -s 'add | map({number, state, merged_at})' > "$prs"
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/trees/gh-pages?recursive=1" > "$tree"; then
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/trees/gh-pages" > "$tree"; then
             echo 'gh-pages is not available yet; nothing to clean.'
             exit 0
           fi

@@ -1,12 +1,12 @@
 name: PR preview cleanup
 
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
 
 permissions:
   contents: write
-  issues: write
+  pull-requests: write
 
 jobs:
   cleanup:

@@ -11,10 +11,6 @@ permissions:
   contents: write
   pull-requests: write
 
-concurrency:
-  group: gh-pages
-  cancel-in-progress: false
-
 jobs:
   deploy:
     if: >-
@@ -41,11 +37,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          EXPECTED_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
           number="$(cat preview/pr-number)"
-          if ! [[ "$number" =~ ^[1-9][0-9]*$ ]] || [[ "$number" != "$EXPECTED_PR" ]]; then
+          if ! [[ "$number" =~ ^[1-9][0-9]*$ ]]; then
             echo "Not a pull request number: $number"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -62,7 +58,8 @@ jobs:
           state="$(jq -r .state <<< "$response")"
           merged="$(jq -r .merged <<< "$response")"
           pr_sha="$(jq -r .head.sha <<< "$response")"
-          if [[ "$state" != open || "$merged" != false || "$pr_sha" != "$HEAD_SHA" ]]; then
+          pr_repo="$(jq -r .head.repo.full_name // empty <<< "$response")"
+          if [[ "$state" != open || "$merged" != false || "$pr_sha" != "$HEAD_SHA" || "$pr_repo" != "$HEAD_REPOSITORY" ]]; then
             echo "PR is closed, merged, or its head SHA changed; skipping deployment."
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -85,13 +82,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           REPOSITORY: ${{ github.repository }}
         run: |
           response="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" 2>/dev/null)" || response=''
           if [ -z "$response" ] || [[ "$(jq -r .state <<< "$response")" != open ]] || \
              [[ "$(jq -r .merged <<< "$response")" != false ]] || \
-             [[ "$(jq -r .head.sha <<< "$response")" != "$HEAD_SHA" ]]; then
+             [[ "$(jq -r .head.sha <<< "$response")" != "$HEAD_SHA" ]] || \
+             [[ "$(jq -r .head.repo.full_name // empty <<< "$response")" != "$HEAD_REPOSITORY" ]]; then
             echo "stale=true" >> "$GITHUB_OUTPUT"
           fi
 
