@@ -148,7 +148,9 @@ export function getOpeningStatus(schedule: WeeklySchedule, now: Date = new Date(
     for (const { openMinute, closeMinute } of schedule[day]) {
       if (midnight + openMinute > openUntil) {
         if (openUntil > currentMinute) {
-          return { isOpen: true, text: `Open · closes at ${formatClockTime(openUntil)}` };
+          const closingDay = (today + Math.floor(openUntil / 1440)) % 7;
+          const when = openUntil - currentMinute > 1440 ? ` ${DAY_NAMES[closingDay]}` : '';
+          return { isOpen: true, text: `Open · closes${when} at ${formatClockTime(openUntil)}` };
         }
         const when = offset === 0 ? '' : ` ${DAY_NAMES[day]}`;
         return { isOpen: false, text: `Closed · opens${when} at ${formatClockTime(openMinute)}` };
