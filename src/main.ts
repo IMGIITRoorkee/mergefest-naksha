@@ -70,6 +70,7 @@ const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-det
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 
@@ -101,7 +102,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, showPlaceDetails);
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, showPlaceDetails);
 } else {
   const map = new MapLibreMap({
     container: 'map',
@@ -338,7 +339,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     { capture: true },
   );
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+ setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 
