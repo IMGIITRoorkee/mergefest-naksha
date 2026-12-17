@@ -307,6 +307,7 @@ body {
 
 .title-card button:focus-visible,
 .place-list button:focus-visible,
+#no-webgl-place-details h2:focus-visible,
 .place:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 2px;
