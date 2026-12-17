@@ -124,7 +124,11 @@ setWorkerUrl(workerUrl);
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
+const mapTools = document.querySelector<HTMLElement>('.map-tools')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
+const moreButton = document.querySelector<HTMLButtonElement>('#more-button')!;
+const titlePanel = document.querySelector<HTMLElement>('#title-panel')!;
+const compact = window.matchMedia('(max-width: 640px), (max-width: 1024px) and (max-height: 500px)');
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
@@ -137,6 +141,30 @@ const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 let fallbackHoursTimer: number | undefined;
+
+function showActions(open: boolean): void {
+  titlePanel.hidden = compact.matches && !open;
+  moreButton.setAttribute('aria-expanded', String(!titlePanel.hidden));
+}
+
+function syncTitleCard(): void {
+  if (!compact.matches && document.activeElement === moreButton) searchInput.focus();
+  mapTools.classList.toggle('compact', compact.matches);
+  moreButton.hidden = !compact.matches;
+  searchInput.placeholder = compact.matches ? 'Search places' : 'Name or nickname';
+  showActions(titlePanel.contains(document.activeElement));
+}
+
+syncTitleCard();
+compact.addEventListener('change', syncTitleCard);
+moreButton.addEventListener('click', () => showActions(titlePanel.hidden === true));
+searchInput.addEventListener('focus', () => showActions(false));
+titleCard.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
+    showActions(false);
+    moreButton.focus();
+  }
+});
 
 function showPlaceNotFound(id: string): void {
   placeNotice.replaceChildren();
@@ -163,14 +191,12 @@ function prefersReducedMotion(): boolean {
 }
 
 function positionBelowTitleCard(): void {
-  const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
-  status.style.top = top;
-  noWebgl.style.top = top;
-  noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
+  const top = `${mapTools.getBoundingClientRect().bottom + 8}px`;
+  document.body.style.setProperty('--below-tools', top);
 }
 
 const titleObserver = new ResizeObserver(positionBelowTitleCard);
-titleObserver.observe(titleCard);
+titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
 
@@ -248,7 +274,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  renderLegend();
+  const legend = renderLegend();
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -427,7 +453,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       }
     },
     setError(visible) {
-      positionBelowTitleCard();
       status.hidden = !visible;
     },
     setBusy(busy) {
@@ -437,7 +462,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
-    if (titleCard.hidden) return;
+    if (mapTools.hidden) return;
     const id = event.features?.[0]?.properties.id;
     const place = findPlace(typeof id === 'string' ? id : undefined);
     if (place) openPopup(place, map.getCanvas());
@@ -461,6 +486,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    showActions(false);
     cancelMove?.();
     closePopupWithoutHistory();
     cancelMove = moveMap(
@@ -482,13 +508,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const { openPlaceEditor } = await import('./place-editor.ts');
       cancelMove?.();
       openedPopup?.remove();
-      titleCard.hidden = true;
+      mapTools.hidden = true;
       openPlaceEditor(map, places.features, () => {
-        titleCard.hidden = false;
+        mapTools.hidden = false;
+        showActions(true);
         addButton.focus();
       });
     } catch {
-      titleCard.hidden = false;
+      mapTools.hidden = false;
       addButton.textContent = 'Retry loading place editor';
     } finally {
       addButton.disabled = false;
@@ -591,7 +618,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     back.href = location.pathname;
     back.textContent = 'Back to today';
     note.append(back);
-    document.querySelector('.title-card-actions')?.after(note);
+    titleCard.after(note);
   }
 
   const GAP = 8;
@@ -602,7 +629,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const { clientWidth: width, clientHeight: height } = map.getContainer();
 
     // Find the shortest move that keeps it on screen and clear of everything drawn over it.
-    const covers = [titleCard, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+    const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
     const xs = [0, GAP - box.left, width - GAP - box.right, ...covers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
@@ -626,14 +653,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
-    const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
+    const card = mapTools.getBoundingClientRect();
+    const top = Math.ceil(card.bottom) + GAP;
     popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
 
     // The popup can flip to another side of its dot as the map moves, so measure again after each step.
     const from = map.getCenter();
 
     // Bring the dot out from under the card too.
-    const card = titleCard.getBoundingClientRect();
     const dot = map.project(popup.getLngLat());
     if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
     for (let step = 0; step < 6; step++) {
@@ -650,6 +677,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     map.jumpTo({ center: from });
     map.easeTo({ center: to, duration: 300 });
   }
+
+  function repositionPopup(): void {
+    if (openedPopup) keepPopupClear(openedPopup);
+  }
+
+  const overlayObserver = new ResizeObserver(repositionPopup);
+  overlayObserver.observe(mapTools);
+  overlayObserver.observe(legend);
+  map.on('resize', repositionPopup);
 
   function openPopup(
     place: Place,
@@ -677,10 +713,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     openedPlace = place;
 
     keepPopupClear(popup);
-    // Turning the phone changes the card's size, so check again.
-    const onResize = () => keepPopupClear(popup);
-    map.on('resize', onResize);
-    popup.on('close', () => map.off('resize', onResize));
 
     popup.getElement().addEventListener('keydown', (event) => {
       if (event.key === 'Escape') popup.remove();
@@ -710,7 +742,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (document.activeElement !== document.body) return;
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
       const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
-      target.focus();
+      if (target === listButton && titlePanel.hidden) moreButton.focus();
+      else target.focus();
     });
     // Scrolling to an off-screen popup would move the map, so focus without scrolling.
     content.focus({ preventScroll: true });
@@ -872,7 +905,7 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(): void {
+function renderLegend(): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
   aside.setAttribute('aria-label', 'Map legend');
@@ -882,30 +915,13 @@ function renderLegend(): void {
   toggle.className = 'legend-toggle';
   toggle.textContent = 'Legend';
 
-  const narrowQuery = window.matchMedia('(max-width: 640px)');
-  const titleCard = document.querySelector<HTMLElement>('.title-card');
-
   const setOpen = (next: boolean): void => {
     toggle.setAttribute('aria-expanded', String(next));
     aside.dataset.open = String(next);
   };
 
-  const positionLegend = (): void => {
-    aside.style.top = narrowQuery.matches && titleCard
-      ? `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`
-      : '';
-  };
-
-  const syncLayout = (): void => {
-    setOpen(!narrowQuery.matches);
-    positionLegend();
-  };
-
-  syncLayout();
-  narrowQuery.addEventListener('change', syncLayout);
-  window.addEventListener('resize', positionLegend);
-  // A search message can change the title card's height without a window resize.
-  if (titleCard) new ResizeObserver(positionLegend).observe(titleCard);
+  setOpen(!compact.matches);
+  compact.addEventListener('change', () => setOpen(!compact.matches));
 
   toggle.addEventListener('click', () => {
     setOpen(aside.dataset.open !== 'true');
@@ -926,4 +942,5 @@ function renderLegend(): void {
 
   aside.append(toggle, list);
   document.body.append(aside);
+  return aside;
 }
