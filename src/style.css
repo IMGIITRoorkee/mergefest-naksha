@@ -5,6 +5,7 @@
   --muted: #4a5a67;
   --hover: #eef3f6;
   --line: #d5dde3;
+  --event: #c2410c;
   --shadow: 0 1px 4px rgb(0 0 0 / 0.2);
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
@@ -18,6 +19,7 @@
     --ink: #e6edf3;
     --muted: #9fb0c0;
     --hover: #2a343f;
+    --event: #ffa94d;
     --line: #34404c;
     --shadow: 0 2px 8px rgb(0 0 0 / 0.5);
   }
@@ -64,6 +66,89 @@ body {
   inset: 0;
 }
 
+.map-status {
+  position: fixed;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.map-status button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.no-webgl {
+  position: fixed;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  width: min(720px, 100vw);
+  margin: 0 auto;
+  padding: 0 20px 20px;
+  color: var(--ink);
+  overflow-y: auto;
+}
+
+.no-webgl h1 {
+  color: var(--navy);
+}
+
+.no-webgl ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.no-webgl li button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.no-webgl li button:hover {
+  background: var(--hover);
+}
+
+.no-webgl li button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: -3px;
+}
+
+#no-webgl-place-details {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+#no-webgl-place-details h2,
+#no-webgl-place-details p {
+  margin: 0 0 4px;
+}
+
 .title-card {
   position: absolute;
   top: 12px;
@@ -88,6 +173,75 @@ body {
   margin: 2px 0 0;
   font-size: 13px;
   color: var(--muted);
+}
+
+.place-search {
+  position: relative;
+  margin-top: 10px;
+}
+
+.place-search label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.place-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--navy);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.place-search input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.place-search ul {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  max-height: min(15rem, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 4px 0 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.place-search li {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.place-search li:hover,
+.place-search li[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.place-search p {
+  margin: 0;
+}
+
+.place-search p:not(:empty) {
+  margin-top: 4px;
 }
 
 .title-card button,
@@ -238,7 +392,6 @@ body {
   color: var(--muted);
 }
 
-.place-category::before,
 .place-list h3::before {
   content: '';
   width: 10px;
@@ -247,9 +400,210 @@ body {
   background: var(--dot-light);
 }
 
+.place-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--dot-light);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
 @media (prefers-color-scheme: dark) {
-  .place-category::before,
-  .place-list h3::before {
+  .place-list h3::before,
+  .place-icon {
     background: var(--dot-dark);
+    color: #0c0c0c;
   }
+}
+
+.place-osm {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.fallback-label {
+  color: var(--ink);
+  font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px var(--surface), 1px 0 2px var(--surface), 0 -1px 2px var(--surface),
+    -1px 0 2px var(--surface);
+}
+
+.title-card button[hidden] {
+  display: none;
+}
+
+.legend-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.legend-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.legend-toggle:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.legend-toggle::after {
+  content: '▾';
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.legend-card[data-open='true'] .legend-toggle::after {
+  content: '▴';
+}
+
+.legend-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.legend-card[data-open='false'] .legend-list {
+  display: none;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.legend-item::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot-light);
+  box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(0 0 0 / 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  .legend-item::before {
+    background: var(--dot-dark);
+    box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(255 255 255 / 0.16);
+  }
+}
+
+@media (max-width: 640px) {
+  .legend-card {
+    padding: 8px 12px;
+  }
+}
+
+.place-hours {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.place-hours[data-state='open'] {
+  color: #166534;
+}
+
+.place-hours[data-state='closed'] {
+  color: #991b1b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-hours[data-state='open'] {
+    color: #4ade80;
+  }
+
+  .place-hours[data-state='closed'] {
+    color: #f87171;
+  }
+}
+
+.place-events h3 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Scrolls inside the popup, so a long list never makes it taller than a phone screen. */
+.place-events ul {
+  max-height: 40vh;
+  max-height: 40dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.place-events li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.place-events a {
+  color: inherit;
+}
+
+.place-event-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.place-event-now {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--event);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Bright on purpose, so it's obvious the map isn't showing today. */
+.title-card .preview-note {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #ffe066;
+  font-weight: 600;
+  color: #1f2a33;
+}
+
+.preview-note a {
+  color: inherit;
 }
