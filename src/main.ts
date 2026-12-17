@@ -6,9 +6,9 @@ import { previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackPlaceNames, supportsWebGL2 } from './map-fallback.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
-
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
   eager: true,
   query: '?raw',
@@ -23,6 +23,16 @@ const places = JSON.parse(rawPlacesText) as PlaceCollection;
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 const previewDay = previewDayFrom(location.search);
+// What's on, by place id. refreshEvents() keeps it up to date.
+let eventsByPlace = new Map<string, CampusEvent[]>();
+let eventTimer: ReturnType<typeof setTimeout> | undefined;
+
+function findPlace(id: string | undefined): Place | undefined {
+  return id ? places.features.find((p) => p.properties.id === id) : undefined;
+}
+
+const initialId = parsePlaceId(window.location.hash);
+const initialPlace = findPlace(initialId);
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 const placeRefs = places.features.map((p) => p.properties.osm).filter((ref) => ref !== undefined);
@@ -38,9 +48,35 @@ const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
+const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+
+function showPlaceNotFound(id: string): void {
+  placeNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = `Place not found: "${id}"`;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss notice');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', hidePlaceNotFound);
+  placeNotice.append(text, dismiss);
+  placeNotice.hidden = false;
+  positionBelowTitleCard();
+}
+
+function hidePlaceNotFound(): void {
+  if (placeNotice.hidden) return;
+  placeNotice.hidden = true;
+  positionBelowTitleCard();
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function positionBelowTitleCard(): void {
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
@@ -59,20 +95,60 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   mapLoading.hidden = true;
   listButton.hidden = true;
+  printButton.hidden = true;
   noWebgl.hidden = false;
   positionBelowTitleCard();
+
+  let lastFallbackHash = window.location.hash;
+  const openFallbackPlace = (place: Place, updateHistory = true): void => {
+    hidePlaceNotFound();
+    if (updateHistory) {
+      const nextHash = formatPlaceHash(place.properties.id);
+      if (window.location.hash !== nextHash) {
+        history.pushState(null, '', nextHash);
+        lastFallbackHash = window.location.hash;
+      }
+    }
+    showPlaceDetails(place);
+  };
 
   fallbackPlaceNames(places).forEach((name, index) => {
     const place = places.features[index]!;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
-    button.addEventListener('click', () => showPlaceDetails(place));
+    button.addEventListener('click', () => openFallbackPlace(place));
     const item = document.createElement('li');
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, showPlaceDetails);
+  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+
+  if (initialPlace) {
+    openFallbackPlace(initialPlace, false);
+  } else if (initialId !== undefined) {
+    showPlaceNotFound(initialId);
+  }
+
+  const syncFallbackFromLocation = (): void => {
+    if (window.location.hash === lastFallbackHash) return;
+    lastFallbackHash = window.location.hash;
+    const id = parsePlaceId(window.location.hash);
+    if (id === undefined) {
+      hidePlaceNotFound();
+      placeDetails.hidden = true;
+      return;
+    }
+    const place = findPlace(id);
+    if (place) {
+      openFallbackPlace(place, false);
+    } else {
+      placeDetails.hidden = true;
+      showPlaceNotFound(id);
+    }
+  };
+  window.addEventListener('popstate', syncFallbackFromLocation);
+  window.addEventListener('hashchange', syncFallbackFromLocation);
 } else {
   const loadMap = async (): Promise<void> => {
     loadError.hidden = true;

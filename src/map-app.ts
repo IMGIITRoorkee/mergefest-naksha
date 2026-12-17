@@ -231,7 +231,7 @@ export function startMapApp(ctx: MapAppContext): void {
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
     async fetchStyle() {
-      return basemap(mapRoot, isDark, placeRefs);
+      return basemap(mapRoot, isDark, places.features);
     },
     applyStyle(style) {
       usingRemoteStyle = true;

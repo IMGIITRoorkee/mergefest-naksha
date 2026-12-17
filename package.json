@@ -20,7 +20,8 @@
     "check-data": "node scripts/check-data.ts",
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
-    "check:bundle": "node scripts/check-bundle.ts"
+    "check:bundle": "node scripts/check-bundle.ts",
+    "update-campus-boundary": "node scripts/update-campus-boundary.ts"
   },
   "dependencies": {
     "maplibre-gl": "^6.21.0"

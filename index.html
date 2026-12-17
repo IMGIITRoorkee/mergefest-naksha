@@ -6,6 +6,17 @@
     <title>Naksha · IIT Roorkee campus map</title>
     <link rel="preconnect" href="https://imgiitroorkee.github.io" crossorigin />
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="map" aria-busy="true">
@@ -33,7 +44,13 @@
         <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
         <p id="place-search-status" role="status"></p>
       </div>
-      <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+      <div class="title-card-actions">
+        <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+        <button type="button" id="add-place-button" hidden>Add a place</button>
+        <button type="button" id="print-button">Print</button>
+        <button type="button" id="theme-toggle" class="theme-toggle"></button>
+      </div>
+      <div id="place-notice" class="place-notice" role="status" hidden></div>
     </header>
     <div id="map-load-error" class="map-status" role="alert" hidden>
       Could not download the map. Check your connection and try again. <button id="retry-map-load" type="button">Try again</button>
