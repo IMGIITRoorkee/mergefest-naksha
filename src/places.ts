@@ -3,6 +3,8 @@ import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
 import { normalizePlaceQuery } from './search.ts';
 
+export type Importance = 1 | 2 | 3;
+
 export interface PlaceProperties {
   id: string;
   name: string;
@@ -10,6 +12,7 @@ export interface PlaceProperties {
   osm?: string;
   opening_hours?: string;
   aliases?: string[];
+  importance?: Importance;
 }
 
 export interface Place {
@@ -23,9 +26,66 @@ export interface PlaceCollection {
   features: Place[];
 }
 
+export interface RankedPlaceProperties extends PlaceProperties {
+  _importance: Importance;
+  _sortKey: number;
+}
+
+export interface RankedPlace {
+  type: 'Feature';
+  properties: RankedPlaceProperties;
+  geometry: { type: 'Point'; coordinates: LngLat };
+}
+
+export interface RankedPlaceCollection {
+  type: 'FeatureCollection';
+  features: RankedPlace[];
+}
+
 export interface PlaceGroup {
   category: Category;
   places: Place[];
+}
+
+const CATEGORY_DEFAULT_IMPORTANCE: Record<Category, Importance> = {
+  academic: 1,
+  landmark: 1,
+  health: 1,
+  bhawan: 2,
+  'student-life': 2,
+  sports: 2,
+  services: 3,
+};
+
+export function placeImportance(place: Pick<Place, 'properties'>): Importance {
+  return place.properties.importance ?? CATEGORY_DEFAULT_IMPORTANCE[place.properties.category];
+}
+
+export function rankPlaces(collection: PlaceCollection): RankedPlaceCollection {
+  const sorted = [...collection.features].sort((a, b) => {
+    const diff = placeImportance(a) - placeImportance(b);
+    if (diff !== 0) return diff;
+    return a.properties.name.localeCompare(b.properties.name, 'en', { numeric: true, sensitivity: 'base' });
+  });
+
+  const rankById = new Map<string, number>();
+  sorted.forEach((place, index) => rankById.set(place.properties.id, index));
+
+  return {
+    type: 'FeatureCollection',
+    features: collection.features.map((place) => {
+      const importance = placeImportance(place);
+      const rank = rankById.get(place.properties.id) ?? 0;
+      return {
+        ...place,
+        properties: {
+          ...place.properties,
+          _importance: importance,
+          _sortKey: -(4 - importance) * 1000 + rank,
+        },
+      };
+    }),
+  };
 }
 
 /** Groups places by category, in the order of CATEGORIES, with each group sorted by name. */
@@ -44,7 +104,11 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'importance']);
+
+export function isImportance(value: unknown): value is Importance {
+  return value === 1 || value === 2 || value === 3;
+}
 
 /** Converts a place name into a lowercase hyphenated id. */
 export function nameToId(name: string): string {
@@ -119,6 +183,10 @@ export function validatePlaces(data: unknown): string[] {
       }
     }
 
+    if (props.importance !== undefined && !isImportance(props.importance)) {
+      errors.push(`${label}: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
+    }
+
     if (props.aliases !== undefined) {
       if (!Array.isArray(props.aliases)) {
         errors.push(`${label}: "aliases" must be a list of nonempty strings.`);
@@ -177,7 +245,7 @@ export function validatePlaces(data: unknown): string[] {
 export function formatPlaces(collection: PlaceCollection): string {
   const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
   const lines = sorted.map((f) => {
-    const { id, name, category, osm, opening_hours, aliases } = f.properties;
+    const { id, name, category, osm, opening_hours, aliases, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
@@ -185,6 +253,7 @@ export function formatPlaces(collection: PlaceCollection): string {
       ...(osm ? { osm } : {}),
       ...(opening_hours ? { opening_hours } : {}),
       ...(aliases ? { aliases } : {}),
+      ...(importance !== undefined ? { importance } : {}),
     };
     const [lng, lat] = f.geometry.coordinates;
     const coordinates = [round(lng), round(lat)];
