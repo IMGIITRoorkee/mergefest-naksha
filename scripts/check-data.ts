@@ -1,6 +1,7 @@
-// Checks data/places.geojson. Run with `npm run check-data`.
-// With --fix it also rewrites the file in its standard layout (`npm run fix-data`).
+// Checks data/places.geojson and data/events.json. Run with `npm run check-data`.
+// With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
 import { readFileSync, writeFileSync } from 'node:fs';
+import { checkEvents } from '../src/events.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
 const file = new URL('../data/places.geojson', import.meta.url);
@@ -33,5 +34,21 @@ if (formatted !== text) {
   }
 }
 
-const count = (data as PlaceCollection).features.length;
-console.log(`data/places.geojson is fine: ${count} places.`);
+const places = (data as PlaceCollection).features;
+console.log(`data/places.geojson is fine: ${places.length} places.`);
+
+let events: unknown;
+try {
+  events = JSON.parse(readFileSync(new URL('../data/events.json', import.meta.url), 'utf8'));
+} catch (error) {
+  console.error(`data/events.json is not valid JSON: ${(error as Error).message}`);
+  process.exit(1);
+}
+
+const eventErrors = checkEvents(events, new Set(places.map((place) => place.properties.id)));
+if (eventErrors.length > 0) {
+  console.error(`data/events.json has ${eventErrors.length} problem(s):`);
+  for (const message of eventErrors) console.error(`  - ${message}`);
+  process.exit(1);
+}
+console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
