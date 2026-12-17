@@ -4,10 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Naksha · IIT Roorkee campus map</title>
+    <link rel="preconnect" href="https://imgiitroorkee.github.io" crossorigin />
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
   </head>
   <body>
-    <div id="map"></div>
+    <div id="map" aria-busy="true">
+      <div id="map-loading" class="map-loading" role="status" aria-live="polite">
+        <span class="map-loading-spinner" aria-hidden="true"></span>
+        <span>Loading map...</span>
+      </div>
+    </div>
     <header class="title-card">
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
@@ -29,6 +35,9 @@
       </div>
       <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
     </header>
+    <div id="map-load-error" class="map-status" role="alert" hidden>
+      Could not download the map. Check your connection and try again. <button id="retry-map-load" type="button">Try again</button>
+    </div>
     <div id="map-status" class="map-status" role="status" hidden>
       Background map unavailable. Campus places are still shown. <button id="try-again" type="button">Try again</button>
     </div>

@@ -105,7 +105,7 @@ test('style application failure and timeout restore fallback', async () => {
 });
 
 test('fallback labels use local system fonts and missing tile events are not global failures', () => {
-  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/map-app.ts', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(main, /className = 'fallback-label'/);
   assert.match(main, /if \(usingRemoteStyle\)\s*\{\s*layers\.push/);
