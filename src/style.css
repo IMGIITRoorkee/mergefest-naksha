@@ -246,7 +246,6 @@ body {
   outline-offset: 2px;
 }
 
-
 .place-search-field {
   position: relative;
 }
@@ -301,7 +300,6 @@ body {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
 }
-
 
 .place-search ul {
   position: absolute;

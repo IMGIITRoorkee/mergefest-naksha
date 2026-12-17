@@ -75,7 +75,7 @@ function syncThemeUi(dark: boolean, persist = false): void {
   if (persist) {
     try {
       localStorage.setItem('theme', dark ? 'dark' : 'light');
-    } catch { }
+    } catch {}
   }
 }
 
