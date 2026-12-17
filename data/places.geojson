@@ -17,5 +17,11 @@
   {"type":"Feature","properties":{"id":"computer-science","name":"Department of Computer Science and Engineering","category":"academic","osm":"way/289739851"},"geometry":{"type":"Point","coordinates":[77.895684,29.863731]}},
   {"type":"Feature","properties":{"id":"ravindra-bhawan","name":"Ravindra Bhawan","category":"bhawan","osm":"relation/14382136"},"geometry":{"type":"Point","coordinates":[77.892826,29.865028]}},
   {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}},
-  {"type":"Feature","properties":{"id":"civil-engineering","name":"Department of Civil Engineering","category":"academic","osm":"way/289745340"},"geometry":{"type":"Point","coordinates":[77.898138,29.862798]}}
+  {"type":"Feature","properties":{"id":"civil-engineering","name":"Department of Civil Engineering","category":"academic","osm":"way/289745340"},"geometry":{"type":"Point","coordinates":[77.898138,29.862798]}},
+  {"type":"Feature","properties":{"id":"green-gala-cafe","name":"Green Gala Cafe","category":"food","osm":"node/4438596897"},"geometry":{"type":"Point","coordinates":[77.893989,29.864012]}},
+  {"type":"Feature","properties":{"id":"cafe-coffee-day","name":"Cafe Coffee Day","category":"food","osm":"node/10155643420"},"geometry":{"type":"Point","coordinates":[77.896446,29.870315]}},
+  {"type":"Feature","properties":{"id":"rajendra-bhawan-canteen","name":"Rajendra Bhawan Canteen","category":"food","osm":"node/10173182546"},"geometry":{"type":"Point","coordinates":[77.89407,29.870343]}},
+  {"type":"Feature","properties":{"id":"govind-bhawan-canteen","name":"Govind Bhawan Canteen","category":"food","osm":"node/10155622200"},"geometry":{"type":"Point","coordinates":[77.893756,29.862]}},
+  {"type":"Feature","properties":{"id":"vigyan-kunj-canteen","name":"Vigyan Kunj Canteen","category":"food","osm":"node/10155416038"},"geometry":{"type":"Point","coordinates":[77.9003,29.86214]}},
+  {"type":"Feature","properties":{"id":"cbri-canteen","name":"CBRI Canteen","category":"food","osm":"node/10155643419"},"geometry":{"type":"Point","coordinates":[77.902937,29.863435]}}
 ]}
