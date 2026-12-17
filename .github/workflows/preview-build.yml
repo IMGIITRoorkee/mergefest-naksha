@@ -21,6 +21,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Use the site's tiles when available
+        id: map
+        run: |
+          if curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE'; then
+            echo "VITE_MAP_BASE=/${{ github.event.repository.name }}/map/" >> "$GITHUB_ENV"
+          else
+            echo "bootstrap=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.map.outputs.bootstrap == 'true'
+        uses: ./.github/actions/build-map
       - name: Build the site
         run: |
           npm run build -- \

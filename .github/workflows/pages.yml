@@ -3,23 +3,60 @@ name: Publish site
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 3 * * 0'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Find the last checked basemap
+        id: map
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ -z "$tag" || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.map.outputs.rebuild == 'true'
+        uses: ./.github/actions/build-map
+      - if: steps.map.outputs.rebuild != 'true'
+        name: Restore checked tiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.map.outputs.tag }}
+        run: |
+          gh release download "$TAG" -p map.tar.gz
+          mkdir -p public
+          tar -xzf map.tar.gz -C public
+          npm run check:map
+      - run: npm test
       - name: Build the site
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
+      - if: steps.map.outputs.rebuild == 'true'
+        name: Save the checked basemap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf map.tar.gz -C public map
+          gh release create "basemap-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
       - name: Publish production site without dropping previews
         env:
