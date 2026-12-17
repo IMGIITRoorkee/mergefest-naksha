@@ -34,7 +34,8 @@ import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { setUpPlaceSearch } from './place-search.ts';
-import type { Place, PlaceCollection } from './places.ts';
+import { setUpPrint } from './print.ts';
+import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
   BASEMAP_TIMEOUT,
@@ -47,7 +48,18 @@ import {
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkQuery.matches;
-const places = JSON.parse(placesText) as PlaceCollection;
+const stressModules = import.meta.glob('../data/stress-places.geojson', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
+
+const useStress = new URLSearchParams(window.location.search).has('stress');
+const stressText = stressModules['../data/stress-places.geojson'];
+const rawPlacesText = useStress && stressText ? stressText : placesText;
+
+const places = JSON.parse(rawPlacesText) as PlaceCollection;
+const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 // ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
@@ -59,7 +71,6 @@ let eventTimer: ReturnType<typeof setTimeout> | undefined;
 setWorkerUrl(workerUrl);
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
-const placeRefs = places.features.map((p) => p.properties.osm).filter((ref) => ref !== undefined);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
@@ -69,6 +80,7 @@ const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
@@ -88,6 +100,7 @@ positionBelowTitleCard();
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   listButton.hidden = true;
+  printButton.hidden = true;
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
@@ -180,14 +193,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         id: 'place-labels',
         type: 'symbol',
         source: 'places',
-        minzoom: 15,
+        minzoom: 14,
+        filter: ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Medium'],
-          'text-size': 12,
-          'text-offset': [0, 1.1],
-          'text-anchor': 'top',
-          'text-max-width': 9,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 16, 12],
+          'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+          'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 14, 0.7, 16, 0.7, 18, 1.4],
+          'text-justify': 'auto',
+          'text-max-width': 10,
+          'text-padding': 0,
+          'text-optional': true,
+          'symbol-sort-key': ['get', '_sortKey'],
         },
         paint: {
           'text-color': isDark ? '#e6edf3' : '#1f2a33',
@@ -202,7 +220,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       (source) => map.addSource('places', source),
       (id) => Boolean(map.getLayer(id)),
       (layer) => map.addLayer(layer),
-      { type: 'geojson', data: places } satisfies GeoJSONSourceSpecification,
+      { type: 'geojson', data: rankedPlaces } satisfies GeoJSONSourceSpecification,
       layers,
     );
 
@@ -253,7 +271,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
     async fetchStyle() {
-      return basemap(mapRoot, isDark, placeRefs);
+      return basemap(mapRoot, isDark, places.features);
     },
     applyStyle(style) {
       usingRemoteStyle = true;
@@ -299,6 +317,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
+    if (titleCard.hidden) return;
     const id = event.features?.[0]?.properties.id;
     const place = places.features.find((candidate) => candidate.properties.id === id);
     if (place) openPopup(place, map.getCanvas());
@@ -321,6 +340,29 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
   setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+  // Paper is white, so the printed map is always the light one.
+  setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
+
+  const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
+  addButton.hidden = false;
+  addButton.addEventListener('click', async () => {
+    addButton.disabled = true;
+    try {
+      const { openPlaceEditor } = await import('./place-editor.ts');
+      cancelMove?.();
+      openedPopup?.remove();
+      titleCard.hidden = true;
+      openPlaceEditor(map, places.features, () => {
+        titleCard.hidden = false;
+        addButton.focus();
+      });
+    } catch {
+      titleCard.hidden = false;
+      addButton.textContent = 'Retry loading place editor';
+    } finally {
+      addButton.disabled = false;
+    }
+  });
 
   let lastInputWasTouch = false;
   // Track input before the popup handles a tap or Escape.
