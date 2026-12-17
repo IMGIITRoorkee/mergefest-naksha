@@ -1,6 +1,7 @@
 import { isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
+import { normalizePlaceQuery } from './search.ts';
 
 export type Importance = 1 | 2 | 3;
 
@@ -10,6 +11,7 @@ export interface PlaceProperties {
   category: Category;
   osm?: string;
   opening_hours?: string;
+  aliases?: string[];
   importance?: Importance;
 }
 
@@ -102,7 +104,7 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'importance']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'importance']);
 
 export function isImportance(value: unknown): value is Importance {
   return value === 1 || value === 2 || value === 3;
@@ -113,8 +115,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Checks parsed places.geojson and returns one message per problem.
- * An empty list means the data is fine.
+- Checks parsed places.geojson and returns one message per problem.
+- An empty list means the data is fine.
  */
 export function validatePlaces(data: unknown): string[] {
   if (!isObject(data) || data.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
@@ -123,6 +125,7 @@ export function validatePlaces(data: unknown): string[] {
 
   const errors: string[] = [];
   const seen = new Set<string>();
+  const aliasOwners = new Map<string, number>();
 
   data.features.forEach((feature: unknown, index: number) => {
     const where = `Feature ${index + 1}`;
@@ -170,7 +173,27 @@ export function validatePlaces(data: unknown): string[] {
     }
 
     if (props.importance !== undefined && !isImportance(props.importance)) {
-      errors.push(`${label}: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
+      errors.push(`\: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
+    }
+
+    if (props.aliases !== undefined) {
+      if (!Array.isArray(props.aliases)) {
+        errors.push(`${label}: "aliases" must be a list of nonempty strings.`);
+      } else {
+        for (const alias of props.aliases) {
+          const key = typeof alias === 'string' ? normalizePlaceQuery(alias) : '';
+          if (!key) {
+            errors.push(`${label}: each alias must be a nonempty string.`);
+            continue;
+          }
+          const owner = aliasOwners.get(key);
+          if (owner !== undefined && owner !== index) {
+            errors.push(`${label}: another place already uses the alias ${JSON.stringify(alias)}.`);
+          } else {
+            aliasOwners.set(key, index);
+          }
+        }
+      }
     }
 
     for (const key of Object.keys(props)) {
@@ -205,18 +228,20 @@ export function validatePlaces(data: unknown): string[] {
 }
 
 /**
- * The canonical text of places.geojson: one place per line, so that two pull
- * requests adding different places rarely conflict.
+- The canonical text of places.geojson: one place per line sorted by id,
+- so that two pull requests adding different places rarely conflict.
  */
 export function formatPlaces(collection: PlaceCollection): string {
-  const lines = collection.features.map((f) => {
-    const { id, name, category, osm, opening_hours, importance } = f.properties;
+  const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
+  const lines = sorted.map((f) => {
+    const { id, name, category, osm, opening_hours, aliases, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
       category,
       ...(osm ? { osm } : {}),
       ...(opening_hours ? { opening_hours } : {}),
+      ...(aliases ? { aliases } : {}),
       ...(importance !== undefined ? { importance } : {}),
     };
     const [lng, lat] = f.geometry.coordinates;
@@ -224,6 +249,10 @@ export function formatPlaces(collection: PlaceCollection): string {
     return '  ' + JSON.stringify({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } });
   });
   return `{"type": "FeatureCollection", "features": [\n${lines.join(',\n')}\n]}\n`;
+}
+
+function compareIds(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true }) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
 // Six decimal places is about 10 cm, more than enough for a building.
