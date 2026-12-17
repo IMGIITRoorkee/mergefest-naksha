@@ -60,7 +60,7 @@ export interface Piece {
   bounds: Bounds;
   /** The outer ring, then one for each courtyard. */
   rings: Ring[];
-  /** Height, colour and so on, as text. Pieces of one building have the same. */
+  /** The OSM reference and other properties shared by pieces of the same building. */
   attributes: string;
   cuts: Cut[];
 }
@@ -89,10 +89,7 @@ export function tileBounds({ z, x, y }: TileId): Bounds {
   return { west: lng(x), east: lng(x + 1), north: lat(y), south: lat(y + 1) };
 }
 
-/**
- * Splits tile features into pieces of single buildings.
- * A feature can't be used whole: the tiles put all buildings of the same height into one feature.
- */
+/** Splits multipart building features into individual polygons. */
 export function toPieces(features: TileFeature[]): Piece[] {
   return features.flatMap(({ tile, geometry, properties }) => {
     const bounds = tileBounds(tile);
@@ -173,10 +170,7 @@ function oddlyCovered(lines: { from: number; to: number }[]): { from: number; to
 // 2. Pieces to buildings
 // ---------------------------------------------------------------------------------------------
 
-/**
- * Joins the pieces of each building.
- * Feature ids can't do this: one id covers hundreds of buildings, and it changes between tiles.
- */
+/** Joins pieces where the same building crosses a tile edge. */
 export function groupPieces(pieces: Piece[]): Building[] {
   const waiting = new Set(pieces.filter(({ cuts }) => cuts.length > 0));
   const buildings = pieces.filter(({ cuts }) => cuts.length === 0).map((piece) => [piece]);
@@ -350,7 +344,7 @@ function feature<T>(geometry: T) {
 /** Adds the highlight right above the buildings, and so below all labels and the place dots. */
 function addLayers(map: MapLibreMap): void {
   const layers = map.getStyle().layers;
-  const buildings = layers.findLastIndex((l) => 'source-layer' in l && l['source-layer'] === SOURCE_LAYER);
+  const buildings = layers.findLastIndex((l) => l.type === 'fill' && l['source-layer'] === SOURCE_LAYER);
   const above = layers[buildings + 1]?.id;
   const color = window.matchMedia('(prefers-color-scheme: dark)').matches ? LIGHT_BLUE : NAVY;
 
