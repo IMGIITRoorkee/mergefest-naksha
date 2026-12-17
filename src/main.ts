@@ -33,6 +33,7 @@ import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { setUpPlaceList } from './place-list.ts';
+import { setUpPlaceSearch } from './place-search.ts';
 import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
@@ -68,6 +69,9 @@ const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
+const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 
 function positionBelowTitleCard(): void {
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
@@ -97,6 +101,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
+  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, showPlaceDetails);
 } else {
   const map = new MapLibreMap({
     container: 'map',
@@ -305,16 +310,37 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   // The place whose popup is open, so refreshEvents() can update its list.
   let openedPlace: Place | undefined;
   let cancelMove: (() => void) | undefined;
-  setUpPlaceList(listButton, listDialog, places.features, (place) => {
+  function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
     cancelMove?.();
     openedPopup?.remove();
     cancelMove = moveMap(
       map,
       { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-      () => openPopup(place, listButton),
+      () => openPopup(place, returnFocusTo),
     );
-  });
+  }
+  setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+
+  let lastInputWasTouch = false;
+  // Track input before the popup handles a tap or Escape.
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      lastInputWasTouch = event.pointerType === 'touch';
+    },
+    { capture: true },
+  );
+  document.addEventListener(
+    'keydown',
+    () => {
+      lastInputWasTouch = false;
+    },
+    { capture: true },
+  );
+  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+    selectPlace(place, searchInput),
+  );
 
   darkQuery.addEventListener('change', (event) => {
     isDark = event.matches;
@@ -475,7 +501,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     popup.on('close', () => {
       cleanup?.();
       // Focus falls back to body when popup content was focused.
-      if (document.activeElement === document.body) returnFocusTo.focus();
+      if (document.activeElement !== document.body) return;
+      // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
+      const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
+      target.focus();
     });
     // The local fallback style has no building tiles to highlight.
     if (usingRemoteStyle && map.getSource('openmaptiles')) {
@@ -599,22 +628,22 @@ function renderLegend(): void {
     aside.dataset.open = String(next);
   };
 
+  const positionLegend = (): void => {
+    aside.style.top = narrowQuery.matches && titleCard
+      ? `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`
+      : '';
+  };
+
   const syncLayout = (): void => {
     setOpen(!narrowQuery.matches);
-    if (narrowQuery.matches && titleCard) {
-      aside.style.top = `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`;
-    } else {
-      aside.style.top = '';
-    }
+    positionLegend();
   };
 
   syncLayout();
   narrowQuery.addEventListener('change', syncLayout);
-  window.addEventListener('resize', () => {
-    if (narrowQuery.matches && titleCard) {
-      aside.style.top = `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`;
-    }
-  });
+  window.addEventListener('resize', positionLegend);
+  // A search message can change the title card's height without a window resize.
+  if (titleCard) new ResizeObserver(positionLegend).observe(titleCard);
 
   toggle.addEventListener('click', () => {
     setOpen(aside.dataset.open !== 'true');
