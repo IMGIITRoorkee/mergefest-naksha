@@ -24,7 +24,7 @@ jobs:
       - name: Use the site's tiles when available
         id: map
         run: |
-          if curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE'; then
+          if curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/fonts/OFL.txt" | grep 'SIL OPEN FONT LICENSE' >/dev/null; then
             echo "VITE_MAP_BASE=/${{ github.event.repository.name }}/map/" >> "$GITHUB_ENV"
           else
             echo "bootstrap=true" >> "$GITHUB_OUTPUT"
@@ -38,8 +38,8 @@ jobs:
 
       - name: Package the preview
         run: |
-          mkdir preview
-          cp -r dist preview/site
+          mkdir -p preview/site
+          cp -R dist/. preview/site/
           echo "${{ github.event.pull_request.number }}" > preview/pr-number
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

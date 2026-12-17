@@ -15,6 +15,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import eventsText from '../data/events.json?raw';
 import placesText from '../data/places.geojson?raw';
+import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
 import { basemap } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -32,6 +33,7 @@ import {
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { setUpPlaceSearch } from './place-search.ts';
@@ -98,6 +100,7 @@ const stressText = stressModules['../data/stress-places.geojson'];
 const rawPlacesText = useStress && stressText ? stressText : placesText;
 
 const places = JSON.parse(rawPlacesText) as PlaceCollection;
+const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 // ?date=2026-12-20 previews that day's events instead of today's.
@@ -107,7 +110,8 @@ let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
 function findPlace(id: string | undefined): Place | undefined {
-  return id ? places.features.find((p) => p.properties.id === id) : undefined;
+  const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
+  return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
 const initialId = parsePlaceId(window.location.hash);
@@ -429,7 +433,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.on('click', 'places', (event) => {
     if (titleCard.hidden) return;
     const id = event.features?.[0]?.properties.id;
-    const place = places.features.find((candidate) => candidate.properties.id === id);
+    const place = findPlace(typeof id === 'string' ? id : undefined);
     if (place) openPopup(place, map.getCanvas());
   });
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
