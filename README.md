@@ -27,10 +27,25 @@ Then open the link it prints, usually http://localhost:5173.
 | `npm test` | Runs the tests |
 | `npm run typecheck` | Checks the TypeScript |
 | `npm run check-data` | Checks `data/places.geojson` |
+| `npm run check-osm` | Compares mapped places with live OpenStreetMap data, without writing to the map |
 | `npm run fix-data` | Rewrites `data/places.geojson` in its standard layout |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run build:map` | Rebuilds the campus tiles and fonts in `public/map/` |
 | `npm run check:map` | Checks a local copy of the basemap |
+
+## Reviewing OpenStreetMap changes
+
+Run `npm run check-osm` with an internet connection. The checker batches relations, ways and nodes, including their geometry. It skips places without an `osm` reference. A report lists deleted features, different or missing names and dots over 30 metres from a feature. This tolerance allows for slightly offset entrances and courtyards. Distance is measured to the nearest point on the feature, so a dot inside a large stadium counts as zero.
+
+To accept a name difference, check the linked feature and add its exact pair to [data/osm-names.json](data/osm-names.json), for example:
+
+```json
+"node/2932748672": { "local": "Post Office", "osm": "Post Office IITR" }
+```
+
+Use `null` for a missing OSM name. If either name changes and the two still differ, it appears again. Delete obsolete entries when the names agree or a reference changes. This list never suppresses distance or deletion warnings.
+
+On Mondays at 03:23 UTC, **Check OpenStreetMap** creates, updates or reopens a single tracking issue when there are findings. A clean check closes it. Failed or incomplete lookups exit nonzero and leave the issue untouched. Manual runs and pushes changing the checker on a fork only produce a run summary. Tests use saved responses and run offline.
 
 ## How it fits together
 
