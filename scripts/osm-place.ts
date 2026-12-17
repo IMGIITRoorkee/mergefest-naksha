@@ -228,7 +228,7 @@ function wayCenter(nodeIds: number[], coords: LngLat[]): LngLat {
  * Stitches OSM way node-id lists into closed rings (when endpoints match) and remaining open polylines.
  * OSM multipolygon relations often split a building's outer boundary across multiple ways.
  */
-function stitchWays(
+export function stitchWays(
   wayNodeLists: number[][],
   nodeMap: Map<number, LngLat>,
 ): { closed: Ring[]; open: LngLat[][] } {
@@ -355,7 +355,7 @@ function ringCentroid(ring: Ring): { area: number; cx: number; cy: number } {
   return { area, cx, cy };
 }
 
-function isInsidePolygon(point: LngLat, outerRings: Ring[], innerRings: Ring[]): boolean {
+export function isInsidePolygon(point: LngLat, outerRings: Ring[], innerRings: Ring[]): boolean {
   const inOuter = outerRings.some((ring) => isInRing(point, ring));
   if (!inOuter) return false;
   return !innerRings.some((ring) => isInRing(point, ring));
@@ -464,7 +464,7 @@ function pointToPolygonDist(x: number, y: number, rings: Ring[]): number {
   return (inside ? 1 : -1) * Math.sqrt(minDistSq);
 }
 
-function pointToSegmentDistSq(
+export function pointToSegmentDistSq(
   px: number,
   py: number,
   ax: number,

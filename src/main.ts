@@ -1,12 +1,15 @@
 import './style.css';
 import eventsText from '../data/events.json?raw';
 import placesText from '../data/places.geojson?raw';
+import retiredPlaceIds from '../data/retired-place-ids.json';
 import { CATEGORIES } from './categories.ts';
 import { previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackPlaceNames, supportsWebGL2 } from './map-fallback.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
-import { formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { resolvePlaceId } from './place-ids.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -59,6 +62,7 @@ const stressText = stressModules['../data/stress-places.geojson'];
 const rawPlacesText = useStress && stressText ? stressText : placesText;
 
 const places = JSON.parse(rawPlacesText) as PlaceCollection;
+const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 const previewDay = previewDayFrom(location.search);
@@ -67,7 +71,8 @@ let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
 function findPlace(id: string | undefined): Place | undefined {
-  return id ? places.features.find((p) => p.properties.id === id) : undefined;
+  const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
+  return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
 const initialId = parsePlaceId(window.location.hash);
@@ -231,6 +236,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   void loadMap();
 }
 
+function createReportLink(place: Place): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'place-report';
+  link.href = buildReportIssueUrl(place);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Something wrong here? (GitHub ↗)';
+  return link;
+}
+
 let fallbackHoursTimer: number | undefined;
 
 function showPlaceDetails(place: Place): void {
@@ -270,5 +285,8 @@ function showPlaceDetails(place: Place): void {
     placeDetails.append(hours);
     fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
   }
+
+  placeDetails.append(createReportLink(place));
+
   placeDetails.hidden = false;
 }
