@@ -176,3 +176,10 @@ test('every place in the real data file is in the list exactly once', () => {
   const listed = groupPlaces(features).flatMap((g) => g.places.map((p) => p.properties.id));
   assert.deepEqual(listed.sort(), features.map((p) => p.properties.id).sort());
 });
+
+test('reports the place label when importance is invalid', () => {
+  const errors = validatePlaces(collection(place({ id: 'sbi', name: 'SBI', category: 'services', importance: 5 })));
+  assert.deepEqual(errors, [
+    '"sbi": "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).',
+  ]);
+});

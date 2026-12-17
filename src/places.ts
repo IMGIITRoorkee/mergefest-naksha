@@ -173,7 +173,7 @@ export function validatePlaces(data: unknown): string[] {
     }
 
     if (props.importance !== undefined && !isImportance(props.importance)) {
-      errors.push(`\: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
+      errors.push(`${label}: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
     }
 
     if (props.aliases !== undefined) {
