@@ -17,5 +17,6 @@
   {"type":"Feature","properties":{"id":"computer-science","name":"Department of Computer Science and Engineering","category":"academic","osm":"way/289739851"},"geometry":{"type":"Point","coordinates":[77.895684,29.863731]}},
   {"type":"Feature","properties":{"id":"ravindra-bhawan","name":"Ravindra Bhawan","category":"bhawan","osm":"relation/14382136"},"geometry":{"type":"Point","coordinates":[77.892826,29.865028]}},
   {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}},
+  {"type":"Feature","properties":{"id":"govind-bhawan","name":"Govind Bhawan","category":"bhawan","osm":"relation/6110956"},"geometry":{"type":"Point","coordinates":[77.894477,29.862011]}},
   {"type":"Feature","properties":{"id":"civil-engineering","name":"Department of Civil Engineering","category":"academic","osm":"way/289745340"},"geometry":{"type":"Point","coordinates":[77.898138,29.862798]}}
 ]}
