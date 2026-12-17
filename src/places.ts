@@ -46,6 +46,17 @@ export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases']);
 
+/** Converts a place name into a lowercase hyphenated id. */
+export function nameToId(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

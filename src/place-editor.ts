@@ -1,9 +1,8 @@
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
-import { nameToId } from '../scripts/osm-place.ts';
 import type { LngLat } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { nearbyPlaces, newDraft, restoreDraft, reviewPlace, type PlaceDraft } from './place-draft.ts';
-import type { Place } from './places.ts';
+import { nameToId, type Place } from './places.ts';
 import markup from './place-editor.html?raw';
 import './place-editor.css';
 
@@ -220,7 +219,9 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     onClose();
   }
   function escape(event: KeyboardEvent): void {
-    if (event.key === 'Escape') close();
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (event.target instanceof Element && event.target.matches('input, select, textarea')) return;
+    close();
   }
   get('#close-editor').onclick = close;
   document.addEventListener('keydown', escape);
