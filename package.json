@@ -18,9 +18,11 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
     "check-data": "node scripts/check-data.ts",
+    "check-osm": "node scripts/check-osm.ts",
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
-    "add-photo": "node scripts/add-photo.ts"
+    "add-photo": "node scripts/add-photo.ts",
+    "update-campus-boundary": "node scripts/update-campus-boundary.ts"
   },
   "dependencies": {
     "maplibre-gl": "^6.21.0"

@@ -10,6 +10,7 @@ import {
   type Place,
   type PlaceCollection,
 } from '../src/places.ts';
+import { distanceMeters } from '../src/campus.ts';
 
 function place(properties: Record<string, unknown>, coordinates: unknown = [77.8948, 29.8653]) {
   return { type: 'Feature', properties, geometry: { type: 'Point', coordinates } };
@@ -28,6 +29,24 @@ test('the real data file is valid and in the standard layout', () => {
   assert.equal(formatPlaces(data), text);
 });
 
+test('the campus outline is a closed polygon from the documented OSM way', () => {
+  const text = readFileSync(new URL('../data/campus-boundary.json', import.meta.url), 'utf8');
+  const data = JSON.parse(text);
+  assert.equal(data.features[0].properties.osm, 'way/52435788');
+  const ring = data.features[0].geometry.coordinates[0];
+  assert.ok(ring.length > 4);
+  assert.deepEqual(ring[0], ring.at(-1));
+});
+
+test('shows the mapped Main Gate as a validated place', () => {
+  const text = readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8');
+  const data = JSON.parse(text) as PlaceCollection;
+  const mainGate = data.features.find(({ properties }) => properties.id === 'main-gate');
+  assert.ok(mainGate);
+  assert.equal(mainGate.properties.osm, 'node/2696640220');
+  assert.deepEqual(validatePlaces(collection(mainGate)), []);
+});
+
 test('accepts a valid place, with or without an OSM reference', () => {
   assert.deepEqual(validatePlaces(collection(place(library))), []);
   assert.deepEqual(validatePlaces(collection(place({ ...library, osm: 'way/289730185' }))), []);
@@ -39,9 +58,9 @@ test('accepts optional importance (1, 2, or 3) and rejects invalid values', () =
 
   const errors = validatePlaces(
     collection(
-      place({ ...library, id: 'p-zero', importance: 0 }),
-      place({ ...library, id: 'p-four', importance: 4 }),
-      place({ ...library, id: 'p-str', importance: 'high' }),
+      place({ ...library, id: 'p-zero', importance: 0 }, [77.8948, 29.8653]),
+      place({ ...library, id: 'p-four', importance: 4 }, [77.8948, 29.8663]),
+      place({ ...library, id: 'p-str', importance: 'high' }, [77.8948, 29.8673]),
     ),
   );
   assert.equal(errors.length, 3);
@@ -120,6 +139,31 @@ test('spots swapped coordinates and places off campus', () => {
   assert.match(swapped[0]!, /swapped/);
   const delhi = validatePlaces(collection(place(library, [77.209, 28.6139])));
   assert.match(delhi[0]!, /outside the IITR campus/);
+  assert.match(delhi[0]!, /about \d+ m outside/);
+});
+
+test('uses the campus outline for nearby places and gate tolerance', () => {
+  const inside = validatePlaces(collection(place(library, [77.896574, 29.864672])));
+  assert.deepEqual(inside, []);
+
+  // The issue's Roorkee Roadways bus stand example sits outside the campus.
+  const busStand = validatePlaces(collection(place(library, [77.8890898, 29.864285])));
+  assert.match(busStand[0]!, /about 120 m outside the IITR campus/);
+
+  // The main gate is roughly 11 m outside the OSM line; the 15 m allowance
+  // keeps it usable. Century Gate is an OSM node on the outline itself.
+  const mainGate = validatePlaces(collection(place(library, [77.8893531, 29.865426])));
+  assert.deepEqual(mainGate, []);
+  const centuryGate = validatePlaces(collection(place(library, [77.8901867, 29.8686858])));
+  assert.deepEqual(centuryGate, []);
+
+  // A point just beyond the southeast corner stays within the gate allowance.
+  const nearCorner = validatePlaces(collection(place(library, [77.9030635, 29.8597175])));
+  assert.deepEqual(nearCorner, []);
+
+  // The inward bend leaves a false-positive pocket inside the old rectangle.
+  const inwardBend = validatePlaces(collection(place(library, [77.901, 29.862])));
+  assert.match(inwardBend[0]!, /outside the IITR campus/);
 });
 
 test('formats one place per line, with rounded coordinates and a fixed key order', () => {
@@ -182,4 +226,63 @@ test('reports the place label when importance is invalid', () => {
   assert.deepEqual(errors, [
     '"sbi": "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).',
   ]);
+});
+
+const spot: [number, number] = [77.8948, 29.8653];
+const north = (metres: number): [number, number] => [spot[0], spot[1] + metres / 111_320];
+
+test('measures distances in metres, with shorter degrees of longitude on campus', () => {
+  assert.ok(Math.abs(distanceMeters(spot, north(100)) - 100) < 0.01);
+  const east = distanceMeters(spot, [spot[0] + 0.001, spot[1]]);
+  assert.ok(Math.abs(east - 111.32 * Math.cos((spot[1] * Math.PI) / 180)) < 0.01);
+});
+
+test('reports two places that use the same OSM feature, however far apart', () => {
+  const errors = validatePlaces(collection(
+    place({ id: 'pool', name: 'Swimming Pool', category: 'sports', osm: 'way/1' }, spot),
+    place({ id: 'iitr-pool', name: 'IITR Pool', category: 'sports', osm: 'way/1' }, north(200)),
+  ));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /"pool" and "iitr-pool" look like the same place: both use osm "way\/1"/);
+});
+
+test('reports the same name under 100 m, ignoring capitals, spaces and dots', () => {
+  const sbiAt = (metres: number) => validatePlaces(collection(
+    place({ id: 'sbi', name: 'SBI', category: 'services' }, spot),
+    place({ id: 'sbi-atm', name: 's. b. i.', category: 'services' }, north(metres)),
+  ));
+  const near = sbiAt(99);
+  assert.equal(near.length, 1);
+  assert.match(near[0]!, /"sbi" and "sbi-atm" look like the same place: same name, 99 m apart/);
+  assert.deepEqual(sbiAt(101), []);
+});
+
+test('reports any two places under 5 m apart, whatever their names', () => {
+  const pairAt = (metres: number) => validatePlaces(collection(
+    place({ id: 'library', name: 'Library', category: 'academic' }, spot),
+    place({ id: 'canteen', name: 'Canteen', category: 'student-life' }, north(metres)),
+  ));
+  const close = pairAt(4.9);
+  assert.equal(close.length, 1);
+  assert.match(close[0]!, /"library" and "canteen" look like the same place: only 4\.9 m apart/);
+  assert.deepEqual(pairAt(5.1), []);
+});
+
+test('gives one message for a pair that breaks several rules', () => {
+  const errors = validatePlaces(collection(
+    place({ id: 'sac', name: 'SAC', category: 'student-life', osm: 'way/7' }, spot),
+    place({ id: 'student-activity-centre', name: 'S.A.C.', category: 'student-life', osm: 'way/7' }, north(2)),
+  ));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /"sac" and "student-activity-centre" look like the same place/);
+  assert.match(errors[0]!, /both use osm "way\/7"; same name, 2 m apart; only 2\.0 m apart/);
+});
+
+test('skips the duplicate checks for a place with broken coordinates', () => {
+  const errors = validatePlaces(collection(
+    place({ id: 'library', name: 'Library', category: 'academic' }, spot),
+    place({ id: 'library-copy', name: 'Library', category: 'academic' }, [null, 'x']),
+  ));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /"coordinates" must be/);
 });

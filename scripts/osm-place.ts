@@ -1,6 +1,6 @@
 import type { LngLat } from '../src/campus.ts';
 import type { Category } from '../src/categories.ts';
-import type { Place } from '../src/places.ts';
+import { nameToId, type Place } from '../src/places.ts';
 
 export type OsmType = 'node' | 'way' | 'relation';
 
@@ -90,17 +90,6 @@ export function osmApiUrl(ref: OsmRef): string {
     return `https://api.openstreetmap.org/api/0.6/node/${ref.id}.json`;
   }
   return `https://api.openstreetmap.org/api/0.6/${ref.type}/${ref.id}/full.json`;
-}
-
-/** Converts a place name into a lowercase hyphenated id matching src/places.ts rules. */
-export function nameToId(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/['’]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
 }
 
 /**
@@ -239,7 +228,7 @@ function wayCenter(nodeIds: number[], coords: LngLat[]): LngLat {
  * Stitches OSM way node-id lists into closed rings (when endpoints match) and remaining open polylines.
  * OSM multipolygon relations often split a building's outer boundary across multiple ways.
  */
-function stitchWays(
+export function stitchWays(
   wayNodeLists: number[][],
   nodeMap: Map<number, LngLat>,
 ): { closed: Ring[]; open: LngLat[][] } {
@@ -366,7 +355,7 @@ function ringCentroid(ring: Ring): { area: number; cx: number; cy: number } {
   return { area, cx, cy };
 }
 
-function isInsidePolygon(point: LngLat, outerRings: Ring[], innerRings: Ring[]): boolean {
+export function isInsidePolygon(point: LngLat, outerRings: Ring[], innerRings: Ring[]): boolean {
   const inOuter = outerRings.some((ring) => isInRing(point, ring));
   if (!inOuter) return false;
   return !innerRings.some((ring) => isInRing(point, ring));
@@ -475,7 +464,7 @@ function pointToPolygonDist(x: number, y: number, rings: Ring[]): number {
   return (inside ? 1 : -1) * Math.sqrt(minDistSq);
 }
 
-function pointToSegmentDistSq(
+export function pointToSegmentDistSq(
   px: number,
   py: number,
   ax: number,
