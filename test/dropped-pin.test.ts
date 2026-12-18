@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  describeDistance,
+  describeNearestPlace,
+  formatCoordinates,
+  formatPinHash,
+  lookUpPin,
+  pinAt,
+  pinHashCode,
+  pinShareUrl,
+} from '../src/dropped-pin.ts';
+import { parsePlaceId } from '../src/place-link.ts';
+import type { Place } from '../src/places.ts';
+
+const place = (id: string, name: string, coordinates: [number, number]): Place => ({
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates },
+  properties: { id, name, category: 'academic' },
+});
+const places = [
+  place('main-building', 'Main Building', [77.8965, 29.8649]),
+  place('lhc', 'Lecture Hall Complex', [77.8941, 29.8638]),
+];
+
+test('a pin sits at the centre of its DIGIPIN cell', () => {
+  const pin = pinAt([77.8965, 29.8649])!;
+  assert.equal(pin.code, 'CPM235JLKL');
+  const again = pinAt(pin.point)!;
+  assert.deepEqual(again, pin);
+});
+
+test('no pin outside the area the map shows', () => {
+  assert.equal(pinAt([77.213033, 28.622788]), undefined);
+});
+
+test('a link opens the same pin that was shared', () => {
+  const pin = pinAt([77.8941, 29.8638])!;
+  const url = pinShareUrl({ origin: 'https://x.github.io', pathname: '/naksha/pr-9/', search: '?date=2026-12-19' }, pin);
+  assert.equal(url, 'https://x.github.io/naksha/pr-9/?date=2026-12-19#pin=CPM234575P');
+  const code = pinHashCode(new URL(url).hash)!;
+  assert.deepEqual(lookUpPin(code), { pin });
+  assert.equal(formatPinHash(pin), '#pin=CPM234575P');
+});
+
+test('a pin link is not read as a place id', () => {
+  assert.equal(parsePlaceId('#pin=CPM234575P'), undefined);
+  assert.equal(pinHashCode('#main-building'), undefined);
+  assert.equal(parsePlaceId('#main-building'), 'main-building');
+});
+
+test('a broken code gives a message, not a pin', () => {
+  for (const code of ['CPM234575', 'CPM234575PX', 'CPM2345750', '', '%E0%A4']) {
+    const found = lookUpPin(code);
+    assert.ok('error' in found, code);
+    assert.match(found.error, /broken/);
+  }
+  assert.equal(pinHashCode('#pin=%E0%A4'), '');
+});
+
+test('a spot far off campus gives a message saying how far', () => {
+  const found = lookUpPin('39J49LL8T4');
+  assert.ok('error' in found);
+  assert.equal(found.error, 'DIGIPIN 39J 49LL 8T4 is 154 km from campus, outside this map.');
+});
+
+test('the card names the nearest place', () => {
+  assert.equal(describeNearestPlace(places, [77.8965, 29.86492]), 'At Main Building');
+  assert.equal(describeNearestPlace(places, [77.8941, 29.8642]), '45 m from Lecture Hall Complex');
+  assert.equal(describeNearestPlace([], [77.8941, 29.8642]), undefined);
+});
+
+test('distances round to what someone would say', () => {
+  assert.equal(describeDistance(42), '40 m');
+  assert.equal(describeDistance(347), '350 m');
+  assert.equal(describeDistance(1234), '1.2 km');
+  assert.equal(describeDistance(152_400), '152 km');
+});
+
+test('coordinates have five decimals, about a metre', () => {
+  assert.equal(formatCoordinates([77.896512, 29.864923]), '29.86492° N, 77.89651° E');
+});
