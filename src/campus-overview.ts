@@ -88,12 +88,12 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
     draw();
   }
 
-  function control(label: string, text: string, action: () => void) {
+  function control(label: string, content: string | SVGSVGElement, action: () => void) {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-label', label);
     button.title = label;
-    button.textContent = text;
+    button.append(content);
     button.addEventListener('click', action);
     panel.append(button);
     return button;
@@ -104,7 +104,18 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
     else draw();
   });
   const minus = control('Zoom out', '−', () => { zoom /= 2; draw(); });
-  control('Show whole campus', '⛶', () => {
+  const fitIcon = document.createElementNS(ns, 'svg');
+  fitIcon.setAttribute('viewBox', '0 0 24 24');
+  fitIcon.setAttribute('width', '20');
+  fitIcon.setAttribute('height', '20');
+  fitIcon.setAttribute('aria-hidden', 'true');
+  const corners = document.createElementNS(ns, 'path');
+  corners.setAttribute('d', 'M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5');
+  corners.setAttribute('fill', 'none');
+  corners.setAttribute('stroke', 'currentColor');
+  corners.setAttribute('stroke-width', '2');
+  fitIcon.append(corners);
+  control('Show whole campus', fitIcon, () => {
     zoom = 1;
     draw();
   });

@@ -90,7 +90,7 @@
   cursor: default;
 }
 
-.campus-overview svg {
+.campus-overview > svg {
   grid-column: 1 / -1;
   width: 100%;
   height: 100%;
@@ -100,7 +100,8 @@
   cursor: grab;
 }
 
-.campus-overview svg:active { cursor: grabbing; }
+.campus-overview > svg:active { cursor: grabbing; }
+.campus-overview button svg { vertical-align: middle; }
 .campus-boundary { fill: #edf3e6; stroke: #748865; }
 .campus-roads { fill: none; stroke: #bac1bd; stroke-width: 5; }
 .campus-paths { fill: none; stroke: #9c9386; stroke-width: 2; }
