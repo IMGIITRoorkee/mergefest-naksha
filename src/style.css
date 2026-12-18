@@ -812,6 +812,9 @@ body {
     overflow-y: auto;
     padding: 8px 12px;
   }
+  .maplibregl-ctrl-bottom-left {
+    bottom: 44px;
+  }
 }
 
 .place-hours {
