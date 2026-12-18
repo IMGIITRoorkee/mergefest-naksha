@@ -5,7 +5,6 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { checkEvents } from '../src/events.ts';
 import { checkPhotos } from '../src/photos.ts';
-
 import { checkHolidays } from '../src/holidays.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
