@@ -263,6 +263,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   let usingRemoteStyle = false;
+  map.on('idle', () => {
+    if (usingRemoteStyle && map.isStyleLoaded() && map.areTilesLoaded()) {
+      document.documentElement.dataset.mapIdle = 'true';
+    }
+  });
+
   function loadCategoryIcons(): void {
     const stroke = isDark ? '#0c0c0c' : '#ffffff';
     for (const [key, { icon }] of Object.entries(CATEGORIES)) {

@@ -35,54 +35,16 @@ jobs:
           path: .place-image-cache
           key: place-images-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: place-images-${{ runner.os }}-
-      - name: Find the last checked basemap
-        id: map
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""'); then
-            echo "Could not list checked basemaps; rebuilding the tiles." >&2
-            tag=""
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [[ -z "$tag" || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "rebuild=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.map.outputs.rebuild != 'true'
-        name: Restore checked tiles
-        id: restore
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.map.outputs.tag }}
-        run: |
-          if gh release download "$TAG" -p map.tar.gz && mkdir -p public && tar -xzf map.tar.gz -C public && npm run check:map; then
-            echo "Restored checked basemap $TAG."
-          else
-            echo "Could not restore a valid checked basemap; rebuilding the tiles." >&2
-            echo "rebuild=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.map.outputs.rebuild == 'true' || steps.restore.outputs.rebuild == 'true'
-        uses: ./.github/actions/build-map
       - name: Build the site
         env:
           PLACE_BASE: /${{ github.event.repository.name }}/
           SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
-          PLACE_TILE_CACHE_VERSION: ${{ steps.map.outputs.tag || github.run_id }}
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
       - name: Run tests
         env:
           PLACE_BASE: /${{ github.event.repository.name }}/
           SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
-          PLACE_TILE_CACHE_VERSION: ${{ steps.map.outputs.tag || github.run_id }}
         run: npm test
-      - if: steps.map.outputs.rebuild == 'true' || steps.restore.outputs.rebuild == 'true'
-        name: Save the checked basemap
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tar -czf map.tar.gz -C public map
-          gh release create "basemap-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
