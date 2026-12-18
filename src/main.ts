@@ -16,7 +16,6 @@ import './style.css';
 import eventsText from '../data/events.json?raw';
 import photosText from '../data/photos.json?raw';
 import placesText from '../data/places.geojson?raw';
-import type { Photo } from './photos.ts';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
@@ -35,6 +34,8 @@ import {
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
+import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
@@ -51,6 +52,7 @@ import {
   fallbackPlaceNames,
   supportsWebGL2,
 } from './map-fallback.ts';
+
 const photos = JSON.parse(photosText) as Photo[];
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -137,6 +139,7 @@ const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 let fallbackHoursTimer: number | undefined;
@@ -210,7 +213,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
 
   if (initialPlace) {
     openFallbackPlace(initialPlace, false);
@@ -250,13 +253,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-renderLegend(() => {
-  if (openedPopup?.isOpen()) {
-    requestAnimationFrame(() => {
-      if (openedPopup?.isOpen()) keepPopupClear(openedPopup);
-    });
-  }
-});
+  const legend = renderLegend();
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -502,7 +499,8 @@ renderLegend(() => {
     },
     { capture: true },
   );
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 
@@ -597,156 +595,83 @@ renderLegend(() => {
 
   const GAP = 8;
 
-  /** The shortest move that puts the popup on screen, clear of the blockers, or nothing if there is none. */
-  function bestShift(box: DOMRect, width: number, height: number, blockers: DOMRect[]): [number, number] | undefined {
-    const xs = [0, GAP - box.left, width - GAP - box.right, ...blockers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
-    const ys = [0, GAP - box.top, height - GAP - box.bottom, ...blockers.flatMap((c) => [c.bottom + GAP - box.top, c.top - GAP - box.bottom])];
-
-    let best: [number, number] | undefined;
-    for (const x of xs) {
-      for (const y of ys) {
-        const left = box.left + x;
-        const right = box.right + x;
-        const top = box.top + y;
-        const bottom = box.bottom + y;
-        // One pixel of slack, because MapLibre rounds the popup's position.
-        if (left < GAP - 1 || right > width - GAP + 1 || top < GAP - 1 || bottom > height - GAP + 1) continue;
-        if (blockers.some((c) => right > c.left && left < c.right && bottom > c.top && top < c.bottom)) continue;
-        if (!best || Math.abs(x) + Math.abs(y) < Math.abs(best[0]) + Math.abs(best[1])) best = [x, y];
-      }
-    }
-    return best;
+  /** How far the popup must move to be on screen and clear of the map overlays. */
+  function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
+    const element = popup.getElement();
+    const box = element.getBoundingClientRect();
+    const title = element.querySelector('.place h2')!.getBoundingClientRect();
+    const close = element.querySelector('.maplibregl-popup-close-button')!.getBoundingClientRect();
+    const essential = {
+      left: Math.min(title.left, close.left),
+      top: Math.min(title.top, close.top),
+      right: Math.max(title.right, close.right),
+      bottom: Math.max(title.bottom, close.bottom),
+    };
+    const { clientWidth: width, clientHeight: height } = map.getContainer();
+    const covers = [titleCard, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+      .map((element) => element.getBoundingClientRect())
+      .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+    return fullOnly
+      ? fullPopupShift(box, covers, { width, height }, GAP)
+      : popupShift(box, essential, covers, { width, height }, GAP);
   }
-
-
-/** How far the popup must move to be on screen and not covered by UI cards or map buttons. */
-function popupShift(popup: Popup): [number, number] {
-  const box = popup.getElement().getBoundingClientRect();
-  const { clientWidth: width, clientHeight: height } = map.getContainer();
-
-  const card = titleCard.getBoundingClientRect();
-  const legend = document.querySelector<HTMLElement>('.legend-card');
-  const legendBox = legend?.getBoundingClientRect();
-
-  const uiBlockers = [
-    card,
-    ...(legendBox &&
-    legendBox.width &&
-    legendBox.height &&
-    legend?.dataset.open === 'true'
-      ? [legendBox]
-      : []),
-  ];
-
-  const buttons = [
-    ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl'),
-  ]
-    .map((element) => element.getBoundingClientRect())
-    .filter((c) => c.width && c.height);
-
-  // First avoid all UI elements. If necessary, allow overlap with map buttons,
-  // but never allow the title card or legend to cover the popup.
-  return (
-    bestShift(box, width, height, [...uiBlockers, ...buttons]) ??
-    bestShift(box, width, height, uiBlockers) ??
-    [0, 0]
-  );
-}
-
 
   /** Moves the map just enough to show the whole popup. */
+  function keepPopupClear(popup: Popup): void {
+    // An already clear full-width popup needs no camera or anchor adjustment.
+    // A narrower popup must recheck the normal width when the overlays change.
+    if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
+      const shift = measurePopupShift(popup, true);
+      if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
+    }
 
-function keepPopupClear(popup: Popup): void {
-  const content = popup.getElement().querySelector<HTMLElement>(
-    '.maplibregl-popup-content',
-  );
+    const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
+    popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+    // Start from the popup's natural height.
+    const content = popup.getElement().querySelector<HTMLElement>('.maplibregl-popup-content');
+    if (content) content.style.maxHeight = '';
 
-  // Always start with the popup's natural height.
-  if (content) content.style.maxHeight = '';
+    const fit = () =>
+      fitPopupWidth(
+        (width) => {
+          const maxWidth = `${width}px`;
+          if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
+        },
+        (fullOnly) => measurePopupShift(popup, fullOnly),
+      );
+    let shift = fit();
+    if (content && !measurePopupShift(popup, true)) {
+      // If the whole popup can't clear everything, it scrolls inside so that it fits below the title card.
+      // The 12 px is the popup's tip.
+      const room = map.getContainer().clientHeight - top - GAP - 12;
+      content.style.maxHeight = `${Math.max(room, 100)}px`;
+      shift = fit();
+    }
+    if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
 
-  const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
-  const { clientWidth, clientHeight } = map.getContainer();
+    // The popup can flip to another side of its dot as the map moves, so measure again after each step.
+    const from = map.getCenter();
 
-  // A tall popup on a sideways phone may need to sit beside the title card.
-  const fitsBelow =
-    top + popup.getElement().offsetHeight + GAP <= clientHeight;
-
-  popup.setPadding({
-    top: fitsBelow ? top : 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-  });
-
-  const from = map.getCenter();
-
-  // Bring the dot out from under the title card when possible.
-  const card = titleCard.getBoundingClientRect();
-  const dot = map.project(popup.getLngLat());
-
-  if (fitsBelow && dot.x < card.right + GAP && dot.y < top) {
-    map.panBy([0, dot.y - top], { duration: 0 });
-  }
-
-  // First try positioning the popup at its full natural height.
-  const positionPopup = (): void => {
+    // Bring the dot out from under the card too.
+    const card = titleCard.getBoundingClientRect();
+    const dot = map.project(popup.getLngLat());
+    if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
     for (let step = 0; step < 6; step++) {
-      const [x, y] = popupShift(popup);
-
+      const shift = measurePopupShift(popup);
+      if (!shift) break;
+      const [x, y] = shift;
       if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
-
       map.panBy([-x, -y], { duration: 0 });
+      // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
       popup.setLngLat(popup.getLngLat());
     }
-  };
 
-  positionPopup();
-
-  // Only restrict the height if the full popup still cannot avoid the UI.
-  if (content) {
-    const cardBox = titleCard.getBoundingClientRect();
-    const legend = document.querySelector<HTMLElement>('.legend-card');
-    const legendBox = legend?.getBoundingClientRect();
-
-    const uiBlockers = [
-  cardBox,
-  ...(legendBox &&
-  legendBox.width &&
-  legendBox.height &&
-  legend?.dataset.open === 'true'
-    ? [legendBox]
-    : []),
-];
-
-    const box = popup.getElement().getBoundingClientRect();
-
-    if (!bestShift(box, clientWidth, clientHeight, uiBlockers)) {
-      const availableBelow =
-        clientHeight - cardBox.bottom - 2 * GAP - 12;
-      const availableAbove =
-        cardBox.top - 2 * GAP - 12;
-
-      const availableHeight = Math.max(
-        availableBelow,
-        availableAbove,
-      );
-
-      content.style.maxHeight = `${Math.max(100, availableHeight)}px`;
-
-      // Reposition using the newly restricted dimensions.
-      positionPopup();
-    }
+    // Go back and glide there, so the move is easy to follow.
+    const to = map.getCenter();
+    if (from.lng === to.lng && from.lat === to.lat) return;
+    map.jumpTo({ center: from });
+    map.easeTo({ center: to, duration: 300 });
   }
-
-  // Animate the map to its final position.
-  const to = map.getCenter();
-
-  if (from.lng === to.lng && from.lat === to.lat) return;
-
-  map.jumpTo({ center: from });
-  map.easeTo({ center: to, duration: 300 });
-}
-
 
   function openPopup(
     place: Place,
@@ -766,7 +691,7 @@ function keepPopupClear(popup: Popup): void {
 
     const { element: content, cleanup } = popupContent(place);
     // MapLibre would focus the close button, skipping the place details for screen readers.
-    const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
+    const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
       .setLngLat(place.geometry.coordinates)
       .setDOMContent(content)
       .addTo(map);
@@ -774,10 +699,35 @@ function keepPopupClear(popup: Popup): void {
     openedPlace = place;
 
     keepPopupClear(popup);
-    // Turning the phone changes the card's size, so check again.
-    const onResize = () => keepPopupClear(popup);
+    // Opening the legend or changing the title card can move either overlay
+    // without a map resize. Recheck after their new layout has been applied.
+    let frame: number | undefined;
+    const onResize = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        if (openedPopup === popup) keepPopupClear(popup);
+      });
+    };
+    const watched = [legend, titleCard, popup.getElement()];
+    const dimensions = () => watched.map((element) => {
+      const box = element.getBoundingClientRect();
+      return `${box.width}/${box.height}`;
+    }).join(';');
+    let previousDimensions = dimensions();
+    const overlayObserver = new ResizeObserver(() => {
+      const next = dimensions();
+      if (previousDimensions === next) return;
+      previousDimensions = next;
+      onResize();
+    });
+    for (const element of watched) overlayObserver.observe(element);
     map.on('resize', onResize);
-    popup.on('close', () => map.off('resize', onResize));
+    popup.on('close', () => {
+      overlayObserver.disconnect();
+      map.off('resize', onResize);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    });
 
     popup.getElement().addEventListener('keydown', (event) => {
       if (event.key === 'Escape') popup.remove();
@@ -925,7 +875,6 @@ function createReportLink(place: Place): HTMLAnchorElement {
   return link;
 }
 
-
 /** The place's photo with its credit. It downloads only now, and disappears if it can't load. */
 function placePhoto(id: string): HTMLElement | null {
   const photo = photos.find((p) => p.place === id);
@@ -991,7 +940,7 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(onLegendToggle: () => void): void {
+function renderLegend(): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
   aside.setAttribute('aria-label', 'Map legend');
@@ -1027,12 +976,8 @@ function renderLegend(onLegendToggle: () => void): void {
   if (titleCard) new ResizeObserver(positionLegend).observe(titleCard);
 
   toggle.addEventListener('click', () => {
-  setOpen(aside.dataset.open !== 'true');
-
-  requestAnimationFrame(() => {
-    requestAnimationFrame(onLegendToggle);
+    setOpen(aside.dataset.open !== 'true');
   });
-});
 
   const list = document.createElement('ul');
   list.className = 'legend-list';
@@ -1049,4 +994,5 @@ function renderLegend(onLegendToggle: () => void): void {
 
   aside.append(toggle, list);
   document.body.append(aside);
+  return aside;
 }
