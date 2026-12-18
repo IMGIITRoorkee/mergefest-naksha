@@ -4,19 +4,21 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { escapeHtml } from '../scripts/place-page-html.ts';
+import { CATEGORIES } from '../src/categories.ts';
+import { buildFixture, removeFixture } from './build-fixture.ts';
 
-const root='dist/place';
-test('built static pages cover every current place with escaped metadata, canonical URLs and valid previews', () => {
-  assert.ok(existsSync(root),'run npm run build before generated-page tests');
+test('built static pages cover every current place with escaped metadata, canonical URLs and valid previews', (t) => {
+  const dist = buildFixture();
+  t.after(() => removeFixture(dist));
+  const root=join(dist,'dist/place');
   const places=JSON.parse(readFileSync('data/places.geojson','utf8')) as {features:{properties:{id:string,name:string,category:string}}[]};
   const retired=JSON.parse(readFileSync('data/retired-place-ids.json','utf8')) as Record<string,unknown>;
-  const categoryLabels:Record<string,string>={academic:'Academic',bhawan:'Bhawan','student-life':'Student life',sports:'Sports',health:'Health',services:'Services',landmark:'Landmark'};
-  const sitemap=readFileSync('dist/sitemap.xml','utf8');
+  const sitemap=readFileSync(join(dist,'dist/sitemap.xml'),'utf8');
   const ids=new Set<string>();
   for(const place of places.features){
     const {id,name}=place.properties;ids.add(id);
     const html=readFileSync(join(root,id,'index.html'),'utf8');
-    const label=categoryLabels[place.properties.category]!;
+    const label=CATEGORIES[place.properties.category as keyof typeof CATEGORIES].label;
     const description=`Find ${name} (${label}) at IIT Roorkee on Naksha's campus map.`;
     assert.ok(html.includes(`<h1>${name}</h1>`),`${id} static no-script name/category missing`);
     assert.ok(html.includes(`>${label}</p>`),`${id} static category missing`);

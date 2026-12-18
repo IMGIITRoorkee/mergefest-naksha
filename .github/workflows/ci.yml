@@ -41,16 +41,13 @@ jobs:
         # Checkout uses GitHub's PR merge commit. Its first parent is the base snapshot.
         run: npm run check-data -- --base 'HEAD^1'
       - run: npm run typecheck
+      - name: Run tests
+        run: npm test
       - name: Build the site
         env:
           SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
           PLACE_TILE_CACHE_VERSION: ${{ github.sha }}
         run: npm run build
-      - name: Run tests
-        env:
-          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
-          PLACE_TILE_CACHE_VERSION: ${{ github.sha }}
-        run: npm test
 
   secrets:
     name: No secrets committed

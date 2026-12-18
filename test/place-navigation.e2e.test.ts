@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import test from 'node:test';
+import { buildFixture, removeFixture } from './build-fixture.ts';
 
-const inferredBase=readFileSync('dist/index.html','utf8').match(/(?:src|href)="([^"]+\/assets\/[^"/]+)/)?.[1]?.replace(/assets\/[^/]+$/,'')??'/';
-const base=(process.env.TEST_BASE??inferredBase).replace(/\/?$/,'/');
+const base='/';
 const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.geojson':'application/geo+json','.png':'image/png','.mjs':'text/javascript','.pbf':'application/x-protobuf'};
-test('static place navigation, map return, browser back/forward, refresh and hash links',async()=>{
-  const root=resolve('dist');
+test('static place navigation, map return, browser back/forward, refresh and hash links',async(t)=>{
+  const fixture=buildFixture();
+  t.after(()=>removeFixture(fixture));
+  const root=resolve(fixture,'dist');
   const server=createServer((req,res)=>{
     let pathname:string;
     try{pathname=decodeURIComponent(new URL(req.url??'/', 'http://localhost').pathname)}catch{res.statusCode=400;res.end();return;}
-    if(base!=='/'&&pathname.startsWith(base)) pathname='/'+pathname.slice(base.length);
     if(pathname.endsWith('/')) pathname+='index.html';
     const file=resolve(root,`.${pathname}`);
     if(file!==root&&!file.startsWith(root+sep)){res.statusCode=404;res.end();return;}

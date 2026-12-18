@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, readdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { buildFixture, removeFixture } from './build-fixture.ts';
 
 const repo=process.cwd();
-const base=readFileSync(join(repo,'dist/index.html'),'utf8').match(/(?:src|href)="([^"]+\/assets\/[^"/]+)/)?.[1]?.replace(/assets\/[^/]+$/,'')??'/';
+const base='/';
 function fixture():string {
-  const dir=mkdtempSync(join(tmpdir(),'naksha-place-pages-'));
-  for(const name of ['dist','scripts','src','data','index.html','vite.config.ts']) cpSync(join(repo,name),join(dir,name),{recursive:true});
-  if(existsSync(join(repo,'public/map'))) cpSync(join(repo,'public/map'),join(dir,'public/map'),{recursive:true});
-  if(existsSync(join(repo,'.place-image-cache'))) cpSync(join(repo,'.place-image-cache'),join(dir,'.place-image-cache'),{recursive:true});
-  symlinkSync(join(repo,'node_modules'),join(dir,'node_modules'),'dir');
-  return dir;
+  return buildFixture();
 }
 function build(dir:string,env:Record<string,string>={}) {
   return spawnSync(process.execPath,['scripts/build-place-pages.ts'],{cwd:dir,env:{...process.env,PLACE_BASE:base,SITE_ORIGIN:'https://example.test',...env},encoding:'utf8',timeout:90000});
@@ -36,7 +31,7 @@ test('one failed image is logged and isolated while all other pages and images a
       assert.equal(image.readUInt32BE(16),1200);assert.equal(image.readUInt32BE(20),630);
     }
     assert.equal(readdirSync(join(dir,'dist/place')).length,placeCount);
-  } finally {rmSync(dir,{recursive:true,force:true});}
+  } finally {removeFixture(dir);}
 });
 
 test('temporary renamed and removed ids generate redirect/removal pages without polluting sitemap',()=>{
@@ -56,7 +51,7 @@ test('temporary renamed and removed ids generate redirect/removal pages without 
     assert.match(removed,/Permanently closed/);assert.match(removed,/<meta name="robots" content="noindex,follow">/);assert.ok(removed.includes(`href="${base}"`));
     assert.doesNotMatch(readFileSync(join(dir,'dist/sitemap.xml'),'utf8'),/old-library|closed-cafe/);
     assert.ok(existsSync(join(dir,'dist/place',target,'index.html')));
-  } finally {rmSync(dir,{recursive:true,force:true});}
+  } finally {removeFixture(dir);}
 });
 
 test('invalid retirement targets fail the page build before publishing a broken redirect',()=>{
@@ -68,5 +63,5 @@ test('invalid retirement targets fail the page build before publishing a broken 
     assert.notEqual(result.status,0);
     assert.match(result.stderr,/points to missing place id "missing-place"/);
     assert.ok(existsSync(join(dir,'dist/place/central-library/index.html')));
-  } finally {rmSync(dir,{recursive:true,force:true});}
+  } finally {removeFixture(dir);}
 });
