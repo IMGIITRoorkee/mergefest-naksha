@@ -1,12 +1,15 @@
 import './style.css';
 import eventsText from '../data/events.json?raw';
+import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { CATEGORIES } from './categories.ts';
 import { previewDayFrom, type CampusEvent } from './events.ts';
+import type { Holiday } from './holidays.ts';
 import { fallbackPlaceNames, supportsWebGL2 } from './map-fallback.ts';
-import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
@@ -67,6 +70,7 @@ const places = JSON.parse(rawPlacesText) as PlaceCollection;
 const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
+const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
 // What's on, by place id. refreshEvents() keeps it up to date.
@@ -89,7 +93,11 @@ const mapElement = document.querySelector<HTMLDivElement>('#map')!;
 const mapLoading = document.querySelector<HTMLDivElement>('#map-loading')!;
 const loadError = document.querySelector<HTMLDivElement>('#map-load-error')!;
 const retryLoadButton = document.querySelector<HTMLButtonElement>('#retry-map-load')!;
+const mapTools = document.querySelector<HTMLElement>('.map-tools')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
+const moreButton = document.querySelector<HTMLButtonElement>('#more-button')!;
+const titlePanel = document.querySelector<HTMLElement>('#title-panel')!;
+const compact = window.matchMedia('(max-width: 640px), (max-width: 1024px) and (max-height: 500px)');
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
@@ -99,9 +107,34 @@ const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 let fallbackHoursTimer: number | undefined;
+
+function showActions(open: boolean): void {
+  titlePanel.hidden = compact.matches && !open;
+  moreButton.setAttribute('aria-expanded', String(!titlePanel.hidden));
+}
+
+function syncTitleCard(): void {
+  if (!compact.matches && document.activeElement === moreButton) searchInput.focus();
+  mapTools.classList.toggle('compact', compact.matches);
+  moreButton.hidden = !compact.matches;
+  searchInput.placeholder = compact.matches ? 'Search places' : 'Name or nickname';
+  showActions(titlePanel.contains(document.activeElement));
+}
+
+syncTitleCard();
+compact.addEventListener('change', syncTitleCard);
+moreButton.addEventListener('click', () => showActions(titlePanel.hidden === true));
+searchInput.addEventListener('focus', () => showActions(false));
+titleCard.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
+    showActions(false);
+    moreButton.focus();
+  }
+});
 
 function showPlaceNotFound(id: string): void {
   placeNotice.replaceChildren();
@@ -128,13 +161,12 @@ function prefersReducedMotion(): boolean {
 }
 
 function positionBelowTitleCard(): void {
-  const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
-  noWebgl.style.top = top;
-  noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
+  const top = `${mapTools.getBoundingClientRect().bottom + 8}px`;
+  document.body.style.setProperty('--below-tools', top);
 }
 
 const titleObserver = new ResizeObserver(positionBelowTitleCard);
-titleObserver.observe(titleCard);
+titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
 
@@ -173,7 +205,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
 
   if (initialPlace) {
     openFallbackPlace(initialPlace, false);
@@ -224,6 +256,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         placeNotice,
         printButton,
         searchInput,
+        searchClear,
         searchResults,
         searchStatus,
         showPlaceNotFound,
@@ -253,6 +286,63 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   void loadMap();
 }
 
+function appendHours(root: HTMLElement, raw?: string): number | undefined {
+  const schedule = raw && parseOpeningHours(raw);
+  if (!schedule) return;
+
+  const hours = document.createElement('p');
+  hours.className = 'place-hours';
+  root.append(hours);
+
+  const details = document.createElement('details');
+  details.className = 'weekly-hours';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Weekly hours';
+  if (root === placeDetails) {
+    details.addEventListener('toggle', () => {
+      if (details.open) {
+        const target = root.offsetHeight <= noWebgl.clientHeight ? root : details;
+        target.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+  const table = document.createElement('table');
+  table.setAttribute('aria-label', 'Next seven days in Indian Standard Time');
+  details.append(summary, table);
+
+  let displayedDate = '';
+  const updateStatus = () => {
+    const now = new Date();
+    const status = getOpeningStatus(schedule, now, holidays);
+    if (hours.textContent !== status.text) hours.textContent = status.text;
+    hours.dataset.state = status.isOpen ? 'open' : 'closed';
+
+    const today = dateInIst(now);
+    if (today === displayedDate) return;
+    displayedDate = today;
+    const week = formatWeeklyHours(schedule, now, holidays);
+    if (!week.length) {
+      details.remove();
+      return;
+    }
+
+    // Keep the disclosure open and focused when the dates roll over at midnight.
+    if (!details.parentElement) hours.after(details);
+    table.replaceChildren();
+    for (const { day, hours } of week) {
+      const row = table.insertRow();
+      if (row.rowIndex === 0) row.setAttribute('aria-current', 'date');
+      const label = document.createElement('th');
+      label.scope = 'row';
+      label.textContent = day;
+      row.append(label);
+      row.insertCell().textContent = hours;
+    }
+  };
+  updateStatus();
+  return window.setInterval(updateStatus, 15_000);
+}
+
 function createReportLink(place: Place): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'place-report';
@@ -266,10 +356,7 @@ function createReportLink(place: Place): HTMLAnchorElement {
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
   placeDetails.replaceChildren();
-  if (fallbackHoursTimer !== undefined) {
-    window.clearInterval(fallbackHoursTimer);
-    fallbackHoursTimer = undefined;
-  }
+  window.clearInterval(fallbackHoursTimer);
   const title = document.createElement('h2');
   title.tabIndex = -1;
   title.textContent = place.properties.name;
@@ -287,25 +374,12 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
-  const openingHours = place.properties.opening_hours;
-  const schedule = openingHours ? parseOpeningHours(openingHours) : null;
-  if (schedule) {
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    placeDetails.append(hours);
-    fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
-  }
-
+  fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
   placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
   title.focus({ preventScroll: true });
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
+
 

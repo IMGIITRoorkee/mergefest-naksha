@@ -61,6 +61,7 @@ export interface MapAppContext {
   placeNotice: HTMLElement;
   printButton: HTMLButtonElement;
   searchInput: HTMLInputElement;
+  searchClear: HTMLButtonElement;
   searchResults: HTMLUListElement;
   searchStatus: HTMLParagraphElement;
   showPlaceNotFound: (id: string) => void;
@@ -90,6 +91,7 @@ export function startMapApp(ctx: MapAppContext): void {
     placeNotice,
     printButton,
     searchInput,
+    searchClear,
     searchResults,
     searchStatus,
     showPlaceNotFound,
@@ -364,7 +366,7 @@ export function startMapApp(ctx: MapAppContext): void {
     },
     { capture: true },
   );
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 
