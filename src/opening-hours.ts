@@ -198,6 +198,61 @@ function formatClockTime(totalMinutes: number): string {
     : `${hours12}:${String(minutes).padStart(2, '0')} ${suffix}`;
 }
 
+function inIst(now: Date): Date {
+  return new Date(now.getTime() + 330 * 60_000);
+}
+
+export function dateInIst(now: Date): string {
+  return inIst(now).toISOString().slice(0, 10);
+}
+
+function dayAt(schedule: Schedule, istTime: Date, offset: number, holidays: Holiday[]) {
+  const date = new Date(istTime.getTime() + offset * DAY_MS);
+  const key = date.toISOString().slice(0, 10);
+  const holiday = holidays.find((h) => h.date === key)?.name;
+  return { date, holiday, shifts: shiftsOn(schedule, date, holiday !== undefined) };
+}
+
+/** The next seven dates in India, starting today. */
+export function formatWeeklyHours(schedule: Schedule, now: Date, holidays: Holiday[] = []) {
+  const istTime = inIst(now);
+  let previous = dayAt(schedule, istTime, -1, holidays).shifts;
+  const week = Array.from({ length: 7 }, (_, offset) => {
+    const { date, shifts: today } = dayAt(schedule, istTime, offset, holidays);
+    const ranges: Shift[] = [];
+
+    // Split overnight shifts at midnight so the following morning isn't marked closed.
+    for (const { openMinute, closeMinute } of previous) {
+      if (closeMinute <= openMinute && closeMinute > 0) {
+        ranges.push({ openMinute: 0, closeMinute });
+      }
+    }
+    for (const { openMinute, closeMinute } of today) {
+      ranges.push({ openMinute, closeMinute: closeMinute <= openMinute ? 1440 : closeMinute });
+    }
+
+    previous = today;
+
+    const shifts: Shift[] = [];
+    for (const range of ranges) {
+      const last = shifts.at(-1);
+      if (last && range.openMinute <= last.closeMinute) {
+        last.closeMinute = Math.max(last.closeMinute, range.closeMinute);
+      } else {
+        shifts.push(range);
+      }
+    }
+    const hours = shifts.map(({ openMinute, closeMinute }) => {
+      if (openMinute === 0 && closeMinute === 1440) return 'Open 24 hours';
+      const start = openMinute === 0 ? 'Midnight' : formatClockTime(openMinute);
+      const end = closeMinute === 1440 ? 'midnight' : formatClockTime(closeMinute);
+      return `${start}–${end}`;
+    });
+    return { day: DAY_NAMES[date.getUTCDay()]!, hours: hours.join(', ') || 'Closed' };
+  });
+  return week.every((row) => row.hours === 'Open 24 hours') ? [] : week;
+}
+
 export interface OpeningStatus {
   isOpen: boolean;
   text: string;
@@ -211,19 +266,7 @@ export function getOpeningStatus(
   now: Date = new Date(),
   holidays: Holiday[] = [],
 ): OpeningStatus {
-  // Convert UTC time to IST by adding 5 hours 30 minutes (330 minutes).
-  const istTime = new Date(now.getTime() + 330 * 60_000);
-  const dateAfter = (days: number) => new Date(istTime.getTime() + days * DAY_MS);
-
-  // Dates include the year, so an out-of-date list matches nothing.
-  const holidayName = (date: Date) =>
-    holidays.find((h) => h.date === date.toISOString().slice(0, 10))?.name;
-
-  const shiftsAfter = (days: number) => {
-    const date = dateAfter(days);
-    return shiftsOn(schedule, date, holidayName(date) !== undefined);
-  };
-
+  const istTime = inIst(now);
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
   let openUntil = currentMinute;
   // When the shift that is open right now started.
@@ -232,8 +275,7 @@ export function getOpeningStatus(
   // Count from yesterday's midnight, including overnight shifts.
   // Continue far enough to support monthly rules such as Sa[5].
   for (let offset = -1; offset <= 100; offset++) {
-    const date = dateAfter(offset);
-    const shifts = shiftsAfter(offset);
+    const { date, holiday, shifts } = dayAt(schedule, istTime, offset, holidays);
     const midnight = offset * 1440;
 
     for (const { openMinute, closeMinute } of shifts) {
@@ -298,8 +340,6 @@ export function getOpeningStatus(
 
     // Preserve the holiday-specific closure message.
     if (offset === 0) {
-      const holiday = holidayName(date);
-
       if (
         holiday !== undefined &&
         shifts.length === 0 &&
