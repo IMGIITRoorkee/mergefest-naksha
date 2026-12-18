@@ -532,6 +532,55 @@ body {
   color: var(--navy);
 }
 
+.place-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.place-share-button {
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.place-share-button:hover {
+  background: var(--hover);
+}
+
+.place-share-button:focus-visible,
+.place-share-manual:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.place-share-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.place-share-status:empty {
+  display: none;
+}
+
+.place-share-manual {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
 .fallback-label {
   color: var(--ink);
   font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
