@@ -18,6 +18,31 @@
     </script>
   </head>
   <body>
+
+
+    <!-- Reset map button -->
+    <button
+      id="reset-view"
+      class="reset-view"
+      type="button"
+      aria-label="Reset map view"
+      title="Reset map view"
+    >
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M20 7v5h-5" />
+        <path d="M20 12a8 8 0 1 0 2 5" />
+      </svg>
+    </button>
+
     <div id="map"></div>
     <div class="map-tools">
       <header class="title-card" aria-label="Naksha">
@@ -72,7 +97,9 @@
       <ul id="places-list"></ul>
       <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
+
     <dialog id="place-list" class="place-list"></dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

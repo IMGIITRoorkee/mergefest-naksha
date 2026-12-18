@@ -94,6 +94,7 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
 }
 
 #map {
@@ -507,6 +508,49 @@ body {
   background: var(--dot-light);
 }
 
+
+/* Reset map control */
+.reset-view {
+  position: fixed;
+  z-index: 5;
+  right: 12px;
+  bottom: 125px;
+  top: auto;
+
+  width: 40px;
+  height: 40px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+  border: 1px solid #ddd;
+  border-radius: 7px;
+
+  background: var(--surface);
+  color: var(--ink);
+
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+
+  transition: background 0.2s, transform 0.2s;
+}
+
+.reset-view:hover {
+  background: var(--hover);
+}
+
+.reset-view:active {
+  transform: scale(0.94);
+}
+
+.reset-view svg {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
 .place-icon {
   display: inline-flex;
   align-items: center;
@@ -530,6 +574,14 @@ body {
   margin-top: 6px;
   font-size: 13px;
   color: var(--navy);
+}
+
+
+@media (max-width: 600px) {
+  .reset-view {
+    top: 110px;
+    right: 12px;
+  }
 }
 
 .fallback-label {
@@ -940,3 +992,4 @@ body {
 .preview-note a {
   color: inherit;
 }
+
