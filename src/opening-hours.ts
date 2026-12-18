@@ -126,6 +126,50 @@ function formatClockTime(totalMinutes: number): string {
   return minutes === 0 ? `${hours12} ${suffix}` : `${hours12}:${String(minutes).padStart(2, '0')} ${suffix}`;
 }
 
+function inIst(now: Date): Date {
+  return new Date(now.getTime() + 330 * 60_000);
+}
+
+export function weekdayInIst(now: Date) {
+  return DAY_NAMES[inIst(now).getUTCDay()];
+}
+
+export function formatWeeklyHours(schedule: WeeklySchedule) {
+  const week = DAY_NAMES.map((_, index) => {
+    const day = ((index + 1) % 7) as DayNumber;
+    const previous = schedule[((day + 6) % 7) as DayNumber];
+    const ranges: Shift[] = [];
+
+    // Split overnight shifts at midnight so the following morning isn't marked closed.
+    for (const { openMinute, closeMinute } of previous) {
+      if (closeMinute <= openMinute && closeMinute > 0) {
+        ranges.push({ openMinute: 0, closeMinute });
+      }
+    }
+    for (const { openMinute, closeMinute } of schedule[day]) {
+      ranges.push({ openMinute, closeMinute: closeMinute <= openMinute ? 1440 : closeMinute });
+    }
+
+    const shifts: Shift[] = [];
+    for (const range of ranges) {
+      const last = shifts.at(-1);
+      if (last && range.openMinute <= last.closeMinute) {
+        last.closeMinute = Math.max(last.closeMinute, range.closeMinute);
+      } else {
+        shifts.push(range);
+      }
+    }
+    const hours = shifts.map(({ openMinute, closeMinute }) => {
+      if (openMinute === 0 && closeMinute === 1440) return 'Open 24 hours';
+      const start = openMinute === 0 ? 'Midnight' : formatClockTime(openMinute);
+      const end = closeMinute === 1440 ? 'midnight' : formatClockTime(closeMinute);
+      return `${start}–${end}`;
+    });
+    return { day: DAY_NAMES[day], hours: hours.join(', ') || 'Closed' };
+  });
+  return week.every((row) => row.hours === 'Open 24 hours') ? [] : week;
+}
+
 export interface OpeningStatus {
   isOpen: boolean;
   text: string;
@@ -135,8 +179,7 @@ export interface OpeningStatus {
  * Checks whether a place is open at `now`, always using Indian Standard Time (UTC+5:30).
  */
 export function getOpeningStatus(schedule: WeeklySchedule, now: Date = new Date()): OpeningStatus {
-  // Convert UTC time to IST by adding 5 hours 30 minutes (330 minutes).
-  const istTime = new Date(now.getTime() + 330 * 60_000);
+  const istTime = inIst(now);
   const today = istTime.getUTCDay();
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
   let openUntil = currentMinute;

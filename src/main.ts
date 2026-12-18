@@ -31,7 +31,7 @@ import {
   type CampusEvent,
 } from './events.ts';
 import { moveMap } from './move-map.ts';
-import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import { formatWeeklyHours, getOpeningStatus, parseOpeningHours, weekdayInIst } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
@@ -164,6 +164,7 @@ function prefersReducedMotion(): boolean {
 
 function positionBelowTitleCard(): void {
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
+  document.body.style.setProperty('--below-card', top);
   noWebgl.style.top = top;
   noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
 }
@@ -247,7 +248,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  renderLegend();
+  const legend = renderLegend();
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -594,7 +595,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const { clientWidth: width, clientHeight: height } = map.getContainer();
 
     // Find the shortest move that keeps it on screen and clear of everything drawn over it.
-    const covers = [titleCard, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+    const covers = [titleCard, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
     const xs = [0, GAP - box.left, width - GAP - box.right, ...covers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
@@ -671,6 +672,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     keepPopupClear(popup);
     // Turning the phone changes the card's size, so check again.
     const onResize = () => keepPopupClear(popup);
+    content.querySelector('.weekly-hours')?.addEventListener('toggle', onResize);
     map.on('resize', onResize);
     popup.on('close', () => map.off('resize', onResize));
 
@@ -784,28 +786,64 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-    const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
-    let cleanup: (() => void) | undefined;
-
-    if (schedule) {
-      const hours = document.createElement('p');
-      hours.className = 'place-hours';
-      const updateStatus = () => {
-        const status = getOpeningStatus(schedule, new Date());
-        hours.textContent = status.text;
-        hours.dataset.state = status.isOpen ? 'open' : 'closed';
-      };
-      updateStatus();
-      root.append(hours);
-
-      const intervalId = window.setInterval(updateStatus, 15_000);
-      cleanup = () => window.clearInterval(intervalId);
-    }
-
+    const timer = appendHours(root, opening_hours);
     root.append(createReportLink(place));
 
-    return { element: root, cleanup };
+    return { element: root, cleanup: () => window.clearInterval(timer) };
   }
+}
+
+function appendHours(root: HTMLElement, raw?: string): number | undefined {
+  const schedule = raw && parseOpeningHours(raw);
+  if (!schedule) return;
+
+  const hours = document.createElement('p');
+  hours.className = 'place-hours';
+  root.append(hours);
+
+  const week = formatWeeklyHours(schedule);
+  const table = document.createElement('table');
+  if (week.length) {
+    const details = document.createElement('details');
+    details.className = 'weekly-hours';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Weekly hours';
+    if (root === placeDetails) {
+      details.addEventListener('toggle', () => {
+        if (details.open) {
+          const target = root.offsetHeight <= noWebgl.clientHeight ? root : details;
+          target.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    }
+    table.setAttribute('aria-label', 'Weekly hours in Indian Standard Time');
+    for (const { day, hours } of week) {
+      const row = table.insertRow();
+      const label = document.createElement('th');
+      label.scope = 'row';
+      label.textContent = day;
+      row.append(label);
+      row.insertCell().textContent = hours;
+    }
+    details.append(summary, table);
+    root.append(details);
+  }
+
+  const updateStatus = () => {
+    const now = new Date();
+    const status = getOpeningStatus(schedule, now);
+    if (hours.textContent !== status.text) hours.textContent = status.text;
+    hours.dataset.state = status.isOpen ? 'open' : 'closed';
+    if (!week.length) return;
+    const today = weekdayInIst(now);
+    const current = table.rows[week.findIndex((row) => row.day === today)]!;
+    if (!current.hasAttribute('aria-current')) {
+      table.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      current.setAttribute('aria-current', 'date');
+    }
+  };
+  updateStatus();
+  return window.setInterval(updateStatus, 15_000);
 }
 
 function createReportLink(place: Place): HTMLAnchorElement {
@@ -821,10 +859,7 @@ function createReportLink(place: Place): HTMLAnchorElement {
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
   placeDetails.replaceChildren();
-  if (fallbackHoursTimer !== undefined) {
-    window.clearInterval(fallbackHoursTimer);
-    fallbackHoursTimer = undefined;
-  }
+  window.clearInterval(fallbackHoursTimer);
   const title = document.createElement('h2');
   title.tabIndex = -1;
   title.textContent = place.properties.name;
@@ -842,21 +877,7 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
-  const openingHours = place.properties.opening_hours;
-  const schedule = openingHours ? parseOpeningHours(openingHours) : null;
-  if (schedule) {
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    placeDetails.append(hours);
-    fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
-  }
-
+  fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
   placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
@@ -864,7 +885,7 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(): void {
+function renderLegend(): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
   aside.setAttribute('aria-label', 'Map legend');
@@ -874,7 +895,7 @@ function renderLegend(): void {
   toggle.className = 'legend-toggle';
   toggle.textContent = 'Legend';
 
-  const narrowQuery = window.matchMedia('(max-width: 640px)');
+  const narrowQuery = window.matchMedia('(max-width: 640px), (max-width: 800px) and (max-height: 500px)');
   const titleCard = document.querySelector<HTMLElement>('.title-card');
 
   const setOpen = (next: boolean): void => {
@@ -918,4 +939,5 @@ function renderLegend(): void {
 
   aside.append(toggle, list);
   document.body.append(aside);
+  return aside;
 }
