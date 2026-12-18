@@ -1,3 +1,4 @@
+
 import {
   Map as MapLibreMap,
   Marker,
@@ -16,8 +17,9 @@ import './style.css';
 import eventsText from '../data/events.json?raw';
 import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
+import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
-import { basemap } from './basemap.ts';
+import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { eventList } from './event-list.ts';
@@ -34,15 +36,17 @@ import type { Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
-  BASEMAP_TIMEOUT,
   BasemapLoader,
+  checkTileAvailability,
   ensurePlaceLayers,
   FALLBACK_STYLE,
   fallbackPlaceNames,
@@ -50,7 +54,45 @@ import {
 } from './map-fallback.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-let isDark = darkQuery.matches;
+let isDark =
+  document.documentElement.dataset.theme === 'dark' ||
+  (!document.documentElement.dataset.theme && darkQuery.matches);
+
+const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+let onThemeChange: (() => void) | undefined;
+
+function hasSavedTheme(): boolean {
+  try {
+    const saved = localStorage.getItem('theme');
+    return saved === 'dark' || saved === 'light';
+  } catch {
+    return false;
+  }
+}
+
+function syncThemeUi(dark: boolean, persist = false): void {
+  isDark = dark;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.textContent = dark ? '☀️ Light' : '🌙 Dark';
+  if (persist) {
+    try {
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+    } catch {}
+  }
+}
+
+syncThemeUi(isDark);
+themeToggle.addEventListener('click', () => {
+  syncThemeUi(!isDark, true);
+  onThemeChange?.();
+});
+darkQuery.addEventListener('change', (event) => {
+  if (hasSavedTheme()) return;
+  syncThemeUi(event.matches);
+  onThemeChange?.();
+});
+
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
   eager: true,
   query: '?raw',
@@ -62,6 +104,7 @@ const stressText = stressModules['../data/stress-places.geojson'];
 const rawPlacesText = useStress && stressText ? stressText : placesText;
 
 const places = JSON.parse(rawPlacesText) as PlaceCollection;
+const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
@@ -72,7 +115,8 @@ let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
 function findPlace(id: string | undefined): Place | undefined {
-  return id ? places.features.find((p) => p.properties.id === id) : undefined;
+  const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
+  return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
 const initialId = parsePlaceId(window.location.hash);
@@ -96,6 +140,7 @@ const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+let fallbackHoursTimer: number | undefined;
 
 function showPlaceNotFound(id: string): void {
   placeNotice.replaceChildren();
@@ -123,7 +168,6 @@ function prefersReducedMotion(): boolean {
 
 function positionBelowTitleCard(): void {
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
-  status.style.top = top;
   noWebgl.style.top = top;
   noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
 }
@@ -140,6 +184,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
+  const placeButtons = new Map<string, HTMLButtonElement>();
   let lastFallbackHash = window.location.hash;
   const openFallbackPlace = (place: Place, updateHistory = true): void => {
     hidePlaceNotFound();
@@ -150,6 +195,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         lastFallbackHash = window.location.hash;
       }
     }
+    const button = placeButtons.get(place.properties.id)!;
+    button.after(placeDetails);
     showPlaceDetails(place);
   };
 
@@ -158,6 +205,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
+    placeButtons.set(place.properties.id, button);
     button.addEventListener('click', () => openFallbackPlace(place));
     const item = document.createElement('li');
     item.append(button);
@@ -341,39 +389,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     addPlaces();
     syncFallbackLabels();
+    if (usingRemoteStyle) updateBasemapTheme();
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
-    async fetchStyle() {
+    async fetchStyle(signal) {
+      await checkTileAvailability(campusTileUrls(mapRoot), signal);
       return basemap(mapRoot, isDark, places.features);
     },
-    applyStyle(style) {
+    async applyStyle(style) {
       usingRemoteStyle = true;
-      return new Promise<void>((resolve, reject) => {
-        const onLoad = () => {
-          if (!usingRemoteStyle || !map.getSource('openmaptiles')) return;
-          map.off('idle', onLoad);
-          clearTimeout(timer);
-          const hasData = ['road', 'building', 'path', 'gate', 'landcover', 'poi'].some(
-            (sourceLayer) => map.querySourceFeatures('openmaptiles', { sourceLayer }).length > 0,
-          );
-          if (hasData) resolve();
-          else reject(new Error('No campus tiles loaded'));
-        };
-        const timer = setTimeout(() => {
-          map.off('idle', onLoad);
-          reject(new Error('Background style application timed out'));
-        }, BASEMAP_TIMEOUT);
-        map.on('idle', onLoad);
-        try {
-          map.setStyle(style, { diff: false });
-        } catch (error) {
-          clearTimeout(timer);
-          map.off('idle', onLoad);
-          reject(error);
-        }
-      });
+      // The tile requests have already proved the service is available. Do
+      // not wait for a render frame (which can pause in a background tab).
+      // The style.load listener installs the places when MapLibre is ready.
+      map.setStyle(style, { diff: false });
     },
     restoreFallback() {
       if (usingRemoteStyle) {
@@ -382,8 +412,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       }
     },
     setError(visible) {
-      positionBelowTitleCard();
+      if (status.hidden === !visible) return;
       status.hidden = !visible;
+      if (openedPopup?.isOpen()) keepPopupClear(openedPopup);
     },
     setBusy(busy) {
       retryButton.disabled = busy;
@@ -394,7 +425,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.on('click', 'places', (event) => {
     if (titleCard.hidden) return;
     const id = event.features?.[0]?.properties.id;
-    const place = places.features.find((candidate) => candidate.properties.id === id);
+    const place = findPlace(typeof id === 'string' ? id : undefined);
     if (place) openPopup(place, map.getCanvas());
   });
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
@@ -470,8 +501,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     selectPlace(place, searchInput),
   );
 
-  darkQuery.addEventListener('change', (event) => {
-    isDark = event.matches;
+  // Repaint the existing style instead of replacing the vector source on every theme change.
+  function updateBasemapTheme(): void {
+    for (const layer of basemap(mapRoot, isDark, places.features).layers) {
+      if (!map.getLayer(layer.id) || !('paint' in layer) || !layer.paint) continue;
+      for (const [name, value] of Object.entries(layer.paint)) {
+        map.setPaintProperty(layer.id, name as Parameters<MapLibreMap['setPaintProperty']>[1], value);
+      }
+    }
+  }
+
+  onThemeChange = () => {
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -486,8 +526,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (map.getLayer('event-rings')) {
       map.setPaintProperty('event-rings', 'circle-stroke-color', isDark ? '#ffa94d' : '#c2410c');
     }
-    void basemapLoader.load();
-  });
+    loadCategoryIcons();
+    if (usingRemoteStyle) updateBasemapTheme();
+  };
 
   /** The places that have something on. */
   function eventPlaces(): PlaceCollection {
@@ -546,7 +587,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     back.href = location.pathname;
     back.textContent = 'Back to today';
     note.append(back);
-    listButton.after(note);
+    document.querySelector('.title-card-actions')?.after(note);
   }
 
   const GAP = 8;
@@ -747,25 +788,42 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
+
     const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
-    if (!schedule) return { element: root };
+    let cleanup: (() => void) | undefined;
 
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date(), holidays);
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    root.append(hours);
+    if (schedule) {
+      const hours = document.createElement('p');
+      hours.className = 'place-hours';
 
-    const intervalId = window.setInterval(updateStatus, 15_000);
-    return { element: root, cleanup: () => window.clearInterval(intervalId) };
+      const updateStatus = () => {
+        const status = getOpeningStatus(schedule, new Date(), holidays);
+        hours.textContent = status.text;
+        hours.dataset.state = status.isOpen ? 'open' : 'closed';
+      };
+
+      updateStatus();
+      root.append(hours);
+
+      const intervalId = window.setInterval(updateStatus, 15_000);
+      cleanup = () => window.clearInterval(intervalId);
+    }
+
+    root.append(createReportLink(place));
+
+    return { element: root, cleanup };
   }
 }
 
-let fallbackHoursTimer: number | undefined;
+function createReportLink(place: Place): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'place-report';
+  link.href = buildReportIssueUrl(place);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Something wrong here? (GitHub ↗)';
+  return link;
+}
 
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
@@ -775,6 +833,7 @@ function showPlaceDetails(place: Place): void {
     fallbackHoursTimer = undefined;
   }
   const title = document.createElement('h2');
+  title.tabIndex = -1;
   title.textContent = place.properties.name;
   const category = document.createElement('p');
   category.textContent = label;
@@ -804,7 +863,12 @@ function showPlaceDetails(place: Place): void {
     placeDetails.append(hours);
     fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
   }
+
+  placeDetails.append(createReportLink(place));
+
   placeDetails.hidden = false;
+  title.focus({ preventScroll: true });
+  placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
 function renderLegend(): void {
@@ -857,7 +921,6 @@ function renderLegend(): void {
     item.textContent = label;
     list.append(item);
   }
-
 
   aside.append(toggle, list);
   document.body.append(aside);
