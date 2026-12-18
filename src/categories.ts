@@ -63,7 +63,7 @@ export const CATEGORIES = {
   },
   food: {
     label: 'Food',
-    color: '#9800f8',
+    color: '#0049f5',
     darkColor: '#30f0f0',
     // Fork and knife
     icon: '<path d="M5 3v7a3 3 0 0 0 6 0V3"/><path d="M8 3v18"/><path d="M17 3v18"/><path d="M17 3c2 1.5 2.5 5 2.5 7H17"/>',
@@ -75,4 +75,3 @@ export type Category = keyof typeof CATEGORIES;
 export function isCategory(value: unknown): value is Category {
   return typeof value === 'string' && Object.hasOwn(CATEGORIES, value);
 }
-  
