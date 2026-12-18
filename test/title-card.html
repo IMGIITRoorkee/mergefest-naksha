@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Title card layout test</title>
+  <h1>Title card layout test</h1>
+  <p>Run <code>npm run dev</code> and open <code>/test/title-card.html</code>.</p>
+  <pre role="status"></pre>
+  <script type="module">
+    const results = document.querySelector('pre');
+
+    for (const [width, height] of [[360, 740], [740, 360], [1280, 800]]) {
+      const frame = document.createElement('iframe');
+      frame.width = width;
+      frame.height = height;
+      frame.src = '/';
+      await new Promise((resolve) => {
+        frame.onload = resolve;
+        document.body.append(frame);
+      });
+
+      const doc = frame.contentDocument;
+      const card = doc.querySelector('.title-card');
+      const search = doc.querySelector('#place-search');
+      const clear = doc.querySelector('#place-search-clear');
+      const more = doc.querySelector('#more-button');
+      const actions = doc.querySelector('.title-card-actions');
+      const theme = doc.querySelector('#theme-toggle');
+      const size = `${width} × ${height}`;
+
+      function check(condition, message) {
+        if (!condition) {
+          results.textContent += `FAIL ${size} — ${message}\n`;
+          throw new Error(message);
+        }
+      }
+
+      check(search.offsetWidth > 0, 'Search is hidden');
+      check(clear.hidden, 'Clear search should be hidden for an empty query');
+      search.value = 'MGCL';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      check(clear.offsetWidth >= 44 && clear.offsetHeight >= 44, 'Clear search is missing or too small');
+      check(clear.getBoundingClientRect().right <= search.getBoundingClientRect().right, 'Clear search extends past the field');
+      clear.click();
+      check(!search.value && clear.hidden && doc.activeElement === search, 'Clearing did not reset and focus search');
+      if (width === 1280) {
+        check(!more.offsetWidth && actions.offsetWidth > 0, 'Laptop actions should be visible without More');
+      } else {
+        const closedHeight = card.offsetHeight;
+        check(card.offsetWidth * closedHeight <= width * height * 0.12, 'Closed card covers more than 12% of the map');
+        check(more.offsetWidth && !actions.offsetWidth, 'Only search and More should be visible');
+        more.click();
+        check(actions.offsetWidth && more.getAttribute('aria-expanded') === 'true', 'More did not expand');
+        theme.focus();
+        check(doc.activeElement === theme, 'Cannot focus an action in More');
+        theme.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        check(!actions.offsetWidth && more.getAttribute('aria-expanded') === 'false', 'Escape did not close More');
+        check(doc.activeElement === more, 'Escape did not return focus to More');
+        actions.append(doc.createElement('button'));
+        check(card.offsetHeight === closedHeight, 'An extra action changed the closed card height');
+      }
+      results.textContent += `PASS ${size}\n`;
+      frame.remove();
+    }
+  </script>
+</html>

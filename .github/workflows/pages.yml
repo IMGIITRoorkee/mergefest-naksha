@@ -3,27 +3,65 @@ name: Publish site
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 3 * * 0'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
+# Shared with PR preview deploy, because both push to gh-pages.
 concurrency:
   group: gh-pages
   cancel-in-progress: false
 
 jobs:
   publish:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Find the last checked basemap
+        id: map
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ -z "$tag" || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.map.outputs.rebuild == 'true'
+        uses: ./.github/actions/build-map
+      - if: steps.map.outputs.rebuild != 'true'
+        name: Restore checked tiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.map.outputs.tag }}
+        run: |
+          gh release download "$TAG" -p map.tar.gz
+          mkdir -p public
+          tar -xzf map.tar.gz -C public
+          npm run check:map
+      - run: npm test
       - name: Build the site
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
+      - if: steps.map.outputs.rebuild == 'true'
+        name: Save the checked basemap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf map.tar.gz -C public map
+          gh release create "basemap-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
