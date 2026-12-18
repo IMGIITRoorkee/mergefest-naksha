@@ -226,6 +226,8 @@ export function getOpeningStatus(
 
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
   let openUntil = currentMinute;
+  // When the shift that is open right now started.
+  let openSince = currentMinute;
 
   // Count from yesterday's midnight, including overnight shifts.
   // Continue far enough to support monthly rules such as Sa[5].
@@ -240,13 +242,18 @@ export function getOpeningStatus(
       // A gap means the previous continuous opening period has ended.
       if (start > openUntil) {
         if (openUntil > currentMinute) {
-          const closingDay =
-            (istTime.getUTCDay() + Math.floor(openUntil / 1440) + 7) % 7;
+          const daysAhead = Math.floor(openUntil / 1440);
+          const closingDay = (istTime.getUTCDay() + daysAhead + 7) % 7;
 
+          // No day if it closes today (midnight tonight counts as today), or if
+          // it has been open less than a day in all, like a night shift that
+          // closes at 2 am. Otherwise "closes at 9 am" could read as a time
+          // that has already passed today.
+          const closesToday = Math.floor((openUntil - 1) / 1440) === 0;
           const when =
-            openUntil - currentMinute > 1440
-              ? ` ${DAY_NAMES[closingDay]}`
-              : '';
+            closesToday || openUntil - openSince < 1440
+              ? ''
+              : ` ${daysAhead === 7 ? 'next ' : ''}${DAY_NAMES[closingDay]}`;
 
           return {
             isOpen: true,
@@ -258,7 +265,8 @@ export function getOpeningStatus(
           offset === 0
             ? ''
             : offset <= 7
-              ? ` ${DAY_NAMES[date.getUTCDay()]}`
+              ? // A week from today is the same weekday as today.
+                ` ${offset === 7 ? 'next ' : ''}${DAY_NAMES[date.getUTCDay()]}`
               : ` ${date.toLocaleDateString('en-GB', {
                   day: 'numeric',
                   month: 'short',
@@ -278,6 +286,9 @@ export function getOpeningStatus(
         closeMinute +
         (closeMinute <= openMinute ? 1440 : 0);
 
+      if (openUntil === currentMinute && start <= currentMinute && end > currentMinute) {
+        openSince = start;
+      }
       openUntil = Math.max(openUntil, end);
 
       if (openUntil >= currentMinute + 7 * 1440) {
