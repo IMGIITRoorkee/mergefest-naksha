@@ -10,7 +10,12 @@ export function buildFixture(): string {
     if (existsSync(join(repo, name))) cpSync(join(repo, name), join(dir, name), { recursive: true });
   }
   symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
-  const env = { ...process.env, SITE_ORIGIN: 'https://example.test' };
+  const env = {
+    ...process.env,
+    PLACE_BASE: '/',
+    SITE_ORIGIN: 'https://example.test',
+    VITE_MAP_BASE: '/map/',
+  };
   try {
     for (const [script, args] of [
       ['node_modules/vite/bin/vite.js', ['build']],
