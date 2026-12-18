@@ -6,35 +6,21 @@
   background: var(--surface);
 }
 
-.has-overview .title-card {
+.has-overview .map-tools {
   position: relative;
   inset: auto;
+  width: auto;
+  min-width: 0;
   max-width: none;
-  border-radius: 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  padding: 10px 16px;
 }
 
-.has-overview .title-card > p,
+.has-overview .title-card {
+  border-radius: 0;
+}
+
 .has-overview .no-webgl > h1,
 .has-overview .no-webgl > p {
   display: none;
-}
-
-.has-overview .title-card-actions {
-  grid-area: 1 / 2;
-  margin: 0;
-}
-
-.has-overview .place-search,
-.has-overview .place-notice {
-  grid-column: 1 / -1;
-}
-
-.has-overview .place-search {
-  margin-top: 4px;
 }
 
 .has-overview .no-webgl {
@@ -137,13 +123,5 @@
   .campus-overview {
     grid-area: 2 / 1;
     border-left: none;
-  }
-}
-
-@media (max-height: 500px) {
-  .has-overview .title-card { padding: 4px 10px; }
-  .has-overview .place-search label {
-    position: absolute;
-    clip-path: inset(50%);
   }
 }
