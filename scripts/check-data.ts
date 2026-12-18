@@ -1,7 +1,8 @@
-// Checks data/places.geojson and data/events.json. Run with `npm run check-data`.
+// Checks data/places.geojson, data/events.json and data/holidays.json. Run with `npm run check-data`.
 // With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { checkEvents } from '../src/events.ts';
+import { checkHolidays } from '../src/holidays.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
 const file = new URL('../data/places.geojson', import.meta.url);
@@ -52,3 +53,19 @@ if (eventErrors.length > 0) {
   process.exit(1);
 }
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
+
+let holidays: unknown;
+try {
+  holidays = JSON.parse(readFileSync(new URL('../data/holidays.json', import.meta.url), 'utf8'));
+} catch (error) {
+  console.error(`data/holidays.json is not valid JSON: ${(error as Error).message}`);
+  process.exit(1);
+}
+
+const holidayErrors = checkHolidays(holidays);
+if (holidayErrors.length > 0) {
+  console.error(`data/holidays.json has ${holidayErrors.length} problem(s):`);
+  for (const message of holidayErrors) console.error(`  - ${message}`);
+  process.exit(1);
+}
+console.log(`data/holidays.json is fine: ${(holidays as unknown[]).length} holidays.`);
