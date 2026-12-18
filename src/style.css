@@ -333,12 +333,20 @@ body {
 
 .place-search li {
   display: flex;
+  justify-content: space-between;
+  gap: 8px;
   min-height: 44px;
   align-items: center;
   padding: 0 8px;
   border-radius: 4px;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+.place-search li span {
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .place-search li:hover,
@@ -530,6 +538,55 @@ body {
   margin-top: 6px;
   font-size: 13px;
   color: var(--navy);
+}
+
+.place-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.place-share-button {
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.place-share-button:hover {
+  background: var(--hover);
+}
+
+.place-share-button:focus-visible,
+.place-share-manual:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.place-share-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.place-share-status:empty {
+  display: none;
+}
+
+.place-share-manual {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
 }
 
 .fallback-label {
@@ -759,6 +816,9 @@ body {
     box-sizing: border-box;
     overflow-y: auto;
     padding: 8px 12px;
+  }
+  .maplibregl-ctrl-bottom-left {
+    bottom: 44px;
   }
 }
 

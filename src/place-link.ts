@@ -32,6 +32,16 @@ export function formatPlaceHash(id: string): string {
   return `#${encodeURIComponent(id)}`;
 }
 
+/**
+ * Builds the full link to a place, keeping the path (e.g. PR previews) and query (e.g. `?date=`).
+ */
+export function placeShareUrl(
+  location: Pick<Location, 'origin' | 'pathname' | 'search'>,
+  id: string,
+): string {
+  return `${location.origin}${location.pathname}${location.search}${formatPlaceHash(id)}`;
+}
+
 /** Builds a relative URL with the hash cleared, preserving pathname (e.g. PR preview paths) and query. */
 export function clearedPlaceUrl(location: Pick<Location, 'pathname' | 'search'>): string {
   return `${location.pathname}${location.search}`;
