@@ -16,8 +16,8 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-120/assets/index-NdBz_pQV.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-120/assets/index-CUfYY5iy.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-120/assets/index-CMfNeMdB.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-120/assets/index-BBcLThSl.css">
   <link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/convocation-hall/"><meta property="og:type" content="website"><meta property="og:title" content="Convocation Hall · Landmark | Naksha"><meta property="og:description" content="Find Convocation Hall (Landmark) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/convocation-hall/"><meta name="twitter:title" content="Convocation Hall · Landmark | Naksha"><meta name="twitter:description" content="Find Convocation Hall (Landmark) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/convocation-hall/preview.png?v=2ecf8534b20a57d7"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/convocation-hall/preview.png?v=2ecf8534b20a57d7"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Convocation Hall</h1><p>Landmark</p><p>Find Convocation Hall (Landmark) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
@@ -30,17 +30,28 @@
       </div>
       <div class="place-search">
         <label for="place-search">Search places</label>
-        <input
-          id="place-search"
-          type="text"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls="place-search-results"
-          aria-expanded="false"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="Name or nickname"
-        />
+        <div class="place-search-field">
+          <input
+            id="place-search"
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="place-search-results"
+            aria-expanded="false"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Name or nickname"
+          />
+          <button
+            type="button"
+            id="place-search-clear"
+            class="place-search-clear"
+            aria-label="Clear search"
+            hidden
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
         <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
         <p id="place-search-status" role="status"></p>
       </div>
