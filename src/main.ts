@@ -1,4 +1,3 @@
-
 import {
   Map as MapLibreMap,
   Marker,
@@ -788,20 +787,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-
     const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
     let cleanup: (() => void) | undefined;
 
     if (schedule) {
       const hours = document.createElement('p');
       hours.className = 'place-hours';
-
       const updateStatus = () => {
         const status = getOpeningStatus(schedule, new Date(), holidays);
         hours.textContent = status.text;
         hours.dataset.state = status.isOpen ? 'open' : 'closed';
       };
-
       updateStatus();
       root.append(hours);
 
@@ -921,6 +917,7 @@ function renderLegend(): void {
     item.textContent = label;
     list.append(item);
   }
+
 
   aside.append(toggle, list);
   document.body.append(aside);

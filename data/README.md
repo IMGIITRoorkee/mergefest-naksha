@@ -1,4 +1,3 @@
-
 # Map data
 
 `places.geojson` lists the places shown on the map, one per line:
@@ -28,10 +27,9 @@ When adding a new line, the order doesn't matter — `npm run check-data` tells 
 
 Keep the `id` when you change a place's name or coordinates. If you need to correct an id or remove a place, record the old id in [`retired-place-ids.json`](retired-place-ids.json) in the same pull request. Use a replacement id for a correction and a `reason` for a removal.
 
-For example, a correction can map an old id to its replacement, while a removal can record a reason:
 ```json
 {
-  "old-library-annex": "library-annex",
+  "libary-annex": "library-annex",
   "old-bus-stop": { "reason": "The stop was permanently closed." }
 }
 ```
