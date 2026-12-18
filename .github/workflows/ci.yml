@@ -27,6 +27,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: .place-image-cache
+          key: place-images-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: place-images-${{ runner.os }}-
       - name: Check the map data
         if: github.event_name != 'pull_request'
         run: npm run check-data
@@ -34,9 +40,17 @@ jobs:
         if: github.event_name == 'pull_request'
         # Checkout uses GitHub's PR merge commit. Its first parent is the base snapshot.
         run: npm run check-data -- --base 'HEAD^1'
-      - run: npm test
       - run: npm run typecheck
-      - run: npm run build
+      - name: Build the site
+        env:
+          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
+          PLACE_TILE_CACHE_VERSION: ${{ github.sha }}
+        run: npm run build
+      - name: Run tests
+        env:
+          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
+          PLACE_TILE_CACHE_VERSION: ${{ github.sha }}
+        run: npm test
 
   secrets:
     name: No secrets committed

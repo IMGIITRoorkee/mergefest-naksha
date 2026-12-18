@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.place-image-cache/
 public/map/
 *.log
 .DS_Store

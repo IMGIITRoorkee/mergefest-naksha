@@ -34,7 +34,7 @@ import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, selectedPlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { setUpPlaceSearch } from './place-search.ts';
@@ -115,7 +115,7 @@ function findPlace(id: string | undefined): Place | undefined {
   return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
-const initialId = parsePlaceId(window.location.hash);
+const initialId = selectedPlaceId(window.location.pathname, window.location.hash);
 const initialPlace = findPlace(initialId);
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
@@ -218,7 +218,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const syncFallbackFromLocation = (): void => {
     if (window.location.hash === lastFallbackHash) return;
     lastFallbackHash = window.location.hash;
-    const id = parsePlaceId(window.location.hash);
+    const id = selectedPlaceId(window.location.pathname, window.location.hash);
     if (id === undefined) {
       hidePlaceNotFound();
       placeDetails.hidden = true;
@@ -718,7 +718,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
 
-    const id = parsePlaceId(window.location.hash);
+    const id = selectedPlaceId(window.location.pathname, window.location.hash);
     if (id === undefined) {
       hidePlaceNotFound();
       cancelMove?.();

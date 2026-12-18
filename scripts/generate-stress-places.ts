@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { CAMPUS_BOUNDS } from '../src/campus.ts';
+import { CAMPUS_BOUNDS, distanceMeters, isOnCampus } from '../src/campus.ts';
 import { CATEGORIES, type Category } from '../src/categories.ts';
 import { formatPlaces, validatePlaces, type Importance, type Place, type PlaceCollection } from '../src/places.ts';
 
@@ -54,8 +54,12 @@ for (let i = 1; i <= COUNT; i++) {
   const category = categories[Math.floor(rng() * categories.length)]!;
   const prefix = PREFIXES[Math.floor(rng() * PREFIXES.length)]!;
   const subject = SUBJECTS[Math.floor(rng() * SUBJECTS.length)]!;
-  const lng = CAMPUS_BOUNDS.west + rng() * (CAMPUS_BOUNDS.east - CAMPUS_BOUNDS.west);
-  const lat = CAMPUS_BOUNDS.south + rng() * (CAMPUS_BOUNDS.north - CAMPUS_BOUNDS.south);
+  let lng: number;
+  let lat: number;
+  do {
+    lng = CAMPUS_BOUNDS.west + rng() * (CAMPUS_BOUNDS.east - CAMPUS_BOUNDS.west);
+    lat = CAMPUS_BOUNDS.south + rng() * (CAMPUS_BOUNDS.north - CAMPUS_BOUNDS.south);
+  } while (!isOnCampus([lng, lat]) || features.some((feature) => distanceMeters(feature.geometry.coordinates, [lng, lat]) < 5));
   const roll = rng();
   const importance: Importance = roll < 0.08 ? 1 : roll < 0.45 ? 2 : 3;
 
