@@ -7,6 +7,7 @@ import type { PlaceCollection } from '../src/places.ts';
 import { TILE_BOUNDS } from '../src/campus.ts';
 import { tilePaths, toTileFeature } from './map-data.ts';
 import { checkMap } from './check-map.ts';
+import { sportsMarkings } from './sports-fields.ts';
 
 const region = 'https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf';
 const fonts = 'https://raw.githubusercontent.com/protomaps/basemaps-assets/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts';
@@ -28,7 +29,9 @@ try {
   execFileSync('osmium', ['export', '-a', 'type,id', campus, '-o', geojson], { stdio: 'inherit' });
   const data: FeatureCollection = JSON.parse(readFileSync(geojson, 'utf8'));
   const features = data.features.map(toTileFeature).filter((f) => f !== undefined);
-  writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features }));
+  const { markings, skipped } = sportsMarkings(data.features);
+  for (const { osm, what, reason } of skipped) console.warn(`Left plain: ${osm} (${what}): ${reason}`);
+  writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features: [...features, ...markings] }));
 
   execFileSync('tippecanoe', [
     '-q', '-Z14', '-z17', '-r1', '--no-tile-compression', '--no-tiny-polygon-reduction',
