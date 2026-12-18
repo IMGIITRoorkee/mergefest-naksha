@@ -36,6 +36,19 @@ test('extracts only mapped doors on the outline and keeps gate data separate', (
   }]);
 });
 
+test('keeps distinct entrance IDs at one vertex and emits each ID once per building', () => {
+  const data = toTileFeatures([
+    building({ type: 'Polygon', coordinates: [outer] }),
+    node(1, [0, 0], { entrance: 'main' }),
+    node(2, [0, 0], { access: 'private' }),
+    node(1, [0, 0], { entrance: 'main' }),
+  ]);
+  const doors = data.filter(f => f.tippecanoe.layer === 'entrance');
+  assert.deepEqual(doors.map(d => d.properties.osm), ['node/1', 'node/2']);
+  assert.deepEqual(entrancesFor('way/42', doors).map(d => d.label),
+    ['Main entrance', 'Mapped entrance · Private access']);
+});
+
 test('matches courtyard and separate outer rings of a building relation before tiling', () => {
   const data = toTileFeatures([
     node(1, [1, 1]), node(2, [5, 0]), node(3, [0, 0]),

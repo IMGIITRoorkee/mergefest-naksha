@@ -53,11 +53,14 @@ export function toTileFeature(feature: Feature) {
 /** Match doors to outline vertices before tiling rounds coordinates and cuts buildings apart. */
 export function toTileFeatures(data: Feature[]) {
   const features = data.map(toTileFeature).filter((f) => f !== undefined);
-  const doors = new Map<string, Feature>();
+  const doors = new Map<string, Feature[]>();
   for (const node of data) {
     const tags = node.properties;
     if (node.geometry.type !== 'Point' || !tags?.entrance || tags.entrance === 'no') continue;
-    doors.set(node.geometry.coordinates.join(','), node);
+    const key = node.geometry.coordinates.join(',');
+    const atPoint = doors.get(key);
+    if (atPoint) atPoint.push(node);
+    else doors.set(key, [node]);
   }
 
   const entrances = [];
@@ -66,10 +69,11 @@ export function toTileFeatures(data: Feature[]) {
     const rings = geometry.type === 'MultiPolygon' ? geometry.coordinates.flat()
       : geometry.type === 'Polygon' ? geometry.coordinates : [];
     const seen = new Set<string>();
-    for (const ring of rings) {
-      for (const point of ring) {
-        const door = doors.get(point.join(','));
-        if (!door?.properties) continue;
+    for (const point of rings.flat()) {
+      const atPoint = doors.get(point.join(','));
+      if (!atPoint) continue;
+      for (const door of atPoint) {
+        if (!door.properties) continue;
         const tags = door.properties;
         const osm = `node/${tags['@id']}`;
         if (seen.has(osm)) continue;
