@@ -94,7 +94,10 @@ finally {await browser?.close();if(server.listening)server.close();}
 for(const place of places.features){
   const id=place.properties.id,dir=join(output,id),file=join(dir,'index.html');
   if(!existsSync(join(dir,'preview.png'))) continue;
-  const image=new URL(`${base}place/${id}/preview.png`,origin).href;
+  const imageVersion=createHash('sha256').update(readFileSync(join(dir,'preview.png'))).digest('hex').slice(0,16);
+  const imageUrl=new URL(`${base}place/${id}/preview.png`,origin);
+  imageUrl.searchParams.set('v',imageVersion);
+  const image=imageUrl.href;
   const html=readFileSync(file,'utf8').replace('</head>',`<meta property="og:image" content="${escapeHtml(image)}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="${escapeHtml(image)}"><meta name="twitter:card" content="summary_large_image"></head>`);
   writeFileSync(file,html);
 }

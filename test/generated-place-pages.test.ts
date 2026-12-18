@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { escapeHtml } from '../scripts/place-page-html.ts';
 
 const root='dist/place';
@@ -28,15 +29,19 @@ test('built static pages cover every current place with escaped metadata, canoni
     assert.equal(html.match(/<meta property="og:url" content="([^"]+)"/)?.[1],canonical);
     assert.equal(html.match(/<meta property="og:title" content="([^"]+)"/)?.[1],`${escapeHtml(name)} · ${escapeHtml(label)} | Naksha`);
     assert.equal(html.match(/<meta property="og:description" content="([^"]+)"/)?.[1],escapeHtml(description));
-    assert.equal(html.match(/<meta property="og:image" content="([^"]+)"/)?.[1],new URL('preview.png',canonical).href);
+    const image=readFileSync(join(root,id,'preview.png'));
+    const imageUrl=new URL('preview.png',canonical);
+    imageUrl.searchParams.set('v',createHash('sha256').update(image).digest('hex').slice(0,16));
+    assert.equal(html.match(/<meta property="og:image" content="([^"]+)"/)?.[1],imageUrl.href);
     assert.match(html,/<meta property="og:image:type" content="image\/png">/);
     assert.match(html,/<meta property="og:image:width" content="1200">/);
     assert.match(html,/<meta property="og:image:height" content="630">/);
-    assert.match(html,/<meta name="twitter:image" content="https:\/\//);
+    assert.equal(html.match(/<meta name="twitter:image" content="([^"]+)"/)?.[1],imageUrl.href);
     assert.match(html,/<meta name="twitter:card" content="summary_large_image">/);
+    assert.ok(html.indexOf('property="og:image"') < 300 * 1024,`${id} OG metadata must be near the start of the document`);
     assert.ok(sitemap.includes(`<loc>${canonical}</loc>`),`${id} missing from sitemap`);
-    const image=readFileSync(join(root,id,'preview.png'));
     assert.equal(image.readUInt32BE(16),1200);assert.equal(image.readUInt32BE(20),630);
+    assert.ok(image.length < 600 * 1024,`${id} image exceeds WhatsApp's documented size limit`);
   }
   const entries=[...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]);
   assert.equal(entries.length,ids.size);assert.equal(new Set(entries).size,entries.length);
