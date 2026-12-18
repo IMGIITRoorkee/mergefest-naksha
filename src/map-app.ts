@@ -1,4 +1,4 @@
-import {
+﻿import {
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -25,27 +25,27 @@ import {
   nextChange,
   type CampusEvent,
 } from './events.ts';
-import { moveMap } from './move-map.ts';
-import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
-import { osmUrl } from './osm.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
-import { setUpPlaceList } from './place-list.ts';
-import { setUpPlaceSearch } from './place-search.ts';
-import { setUpPrint } from './print.ts';
-import type { Place, PlaceCollection } from './places.ts';
-import { ResetNorthControl } from './reset-north-control.ts';
 import {
   BasemapLoader,
   checkTileAvailability,
   ensurePlaceLayers,
   FALLBACK_STYLE,
-  fallbackPlaceNames,
-  supportsWebGL2,
 } from './map-fallback.ts';
+import { moveMap } from './move-map.ts';
+import { osmUrl } from './osm.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { setUpPlaceList } from './place-list.ts';
+import { setUpPlaceSearch } from './place-search.ts';
+import type { Place, PlaceCollection } from './places.ts';
+import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
+import { setUpPrint } from './print.ts';
+import { ResetNorthControl } from './reset-north-control.ts';
+import { createShareControl } from './share-place.ts';
 
+// MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
-export interface MapAppContext {
+export interface MapAppOptions {
   places: PlaceCollection;
   rankedPlaces: PlaceCollection;
   events: CampusEvent[];
@@ -54,7 +54,11 @@ export interface MapAppContext {
   initialId: string | undefined;
   initialPlace: Place | undefined;
   findPlace: (id: string | undefined) => Place | undefined;
+  mapTools: HTMLElement;
   titleCard: HTMLElement;
+  moreButton: HTMLButtonElement;
+  titlePanel: HTMLElement;
+  compact: MediaQueryList;
   status: HTMLDivElement;
   listButton: HTMLButtonElement;
   listDialog: HTMLDialogElement;
@@ -64,47 +68,51 @@ export interface MapAppContext {
   searchClear: HTMLButtonElement;
   searchResults: HTMLUListElement;
   searchStatus: HTMLParagraphElement;
+  showActions: (open: boolean) => void;
   showPlaceNotFound: (id: string) => void;
   hidePlaceNotFound: () => void;
   prefersReducedMotion: () => boolean;
   positionBelowTitleCard: () => void;
+  appendHours: (root: HTMLElement, raw?: string) => number | undefined;
   createReportLink: (place: Place) => HTMLAnchorElement;
   getIsDark: () => boolean;
   setOnThemeChange: (cb: () => void) => void;
   onReady: () => void;
 }
 
-export function startMapApp(ctx: MapAppContext): void {
-  const {
-    places,
-    rankedPlaces,
-    events,
-    previewDay,
-    mapRoot,
-    initialId,
-    initialPlace,
-    findPlace,
-    titleCard,
-    status,
-    listButton,
-    listDialog,
-    placeNotice,
-    printButton,
-    searchInput,
-    searchClear,
-    searchResults,
-    searchStatus,
-    showPlaceNotFound,
-    hidePlaceNotFound,
-    prefersReducedMotion,
-    positionBelowTitleCard,
-    createReportLink,
-    getIsDark,
-    setOnThemeChange,
-    onReady,
-  } = ctx;
-
-  let isDark = getIsDark();
+export function startMapApp({
+  places,
+  rankedPlaces,
+  events,
+  previewDay,
+  mapRoot,
+  initialId,
+  initialPlace,
+  findPlace,
+  mapTools,
+  titleCard,
+  moreButton,
+  titlePanel,
+  compact,
+  status,
+  listButton,
+  listDialog,
+  printButton,
+  searchInput,
+  searchClear,
+  searchResults,
+  searchStatus,
+  showActions,
+  showPlaceNotFound,
+  hidePlaceNotFound,
+  prefersReducedMotion,
+  appendHours,
+  createReportLink,
+  getIsDark,
+  setOnThemeChange,
+  onReady,
+}: MapAppOptions): void {
+  // What's on, by place id. refreshEvents() keeps it up to date.
   let eventsByPlace = new Map<string, CampusEvent[]>();
   let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -120,7 +128,7 @@ export function startMapApp(ctx: MapAppContext): void {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  renderLegend();
+  const legend = renderLegend(compact);
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -137,7 +145,7 @@ export function startMapApp(ctx: MapAppContext): void {
 
   let usingRemoteStyle = false;
   function loadCategoryIcons(): void {
-    const stroke = isDark ? '#0c0c0c' : '#ffffff';
+    const stroke = getIsDark() ? '#0c0c0c' : '#ffffff';
     for (const [key, { icon }] of Object.entries(CATEGORIES)) {
       const id = `icon-${key}`;
       const image = new Image(48, 48);
@@ -154,6 +162,7 @@ export function startMapApp(ctx: MapAppContext): void {
 
   function addPlaces(): void {
     if (map.getSource('places')) return;
+    const isDark = getIsDark();
     loadCategoryIcons();
     const layers: LayerSpecification[] = [
       {
@@ -191,7 +200,16 @@ export function startMapApp(ctx: MapAppContext): void {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Medium'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 16, 12],
-          'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+          'text-variable-anchor': [
+            'bottom',
+            'top',
+            'left',
+            'right',
+            'top-left',
+            'top-right',
+            'bottom-left',
+            'bottom-right',
+          ],
           'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 14, 0.7, 16, 0.7, 18, 1.4],
           'text-justify': 'auto',
           'text-max-width': 10,
@@ -250,11 +268,12 @@ export function startMapApp(ctx: MapAppContext): void {
   map.on('load', () => {
     addPlaces();
     syncFallbackLabels();
+    onReady();
     void basemapLoader.load();
   });
   map.on('style.load', () => {
     if (!usingRemoteStyle && map.getLayer('background')) {
-      map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
+      map.setPaintProperty('background', 'background-color', getIsDark() ? '#1b222a' : '#e9e6df');
     }
     addPlaces();
     syncFallbackLabels();
@@ -265,7 +284,7 @@ export function startMapApp(ctx: MapAppContext): void {
   const basemapLoader = new BasemapLoader({
     async fetchStyle(signal) {
       await checkTileAvailability(campusTileUrls(mapRoot), signal);
-      return basemap(mapRoot, isDark, places.features);
+      return basemap(mapRoot, getIsDark(), places.features);
     },
     async applyStyle(style) {
       usingRemoteStyle = true;
@@ -283,7 +302,6 @@ export function startMapApp(ctx: MapAppContext): void {
     setError(visible) {
       if (status.hidden === !visible) return;
       status.hidden = !visible;
-      if (openedPopup?.isOpen()) keepPopupClear(openedPopup);
     },
     setBusy(busy) {
       retryButton.disabled = busy;
@@ -292,7 +310,7 @@ export function startMapApp(ctx: MapAppContext): void {
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
-    if (titleCard.hidden) return;
+    if (mapTools.hidden) return;
     const id = event.features?.[0]?.properties.id;
     const place = findPlace(typeof id === 'string' ? id : undefined);
     if (place) openPopup(place, map.getCanvas());
@@ -316,6 +334,7 @@ export function startMapApp(ctx: MapAppContext): void {
   }
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    showActions(false);
     cancelMove?.();
     closePopupWithoutHistory();
     cancelMove = moveMap(
@@ -337,13 +356,14 @@ export function startMapApp(ctx: MapAppContext): void {
       const { openPlaceEditor } = await import('./place-editor.ts');
       cancelMove?.();
       openedPopup?.remove();
-      titleCard.hidden = true;
+      mapTools.hidden = true;
       openPlaceEditor(map, places.features, () => {
-        titleCard.hidden = false;
+        mapTools.hidden = false;
+        showActions(true);
         addButton.focus();
       });
     } catch {
-      titleCard.hidden = false;
+      mapTools.hidden = false;
       addButton.textContent = 'Retry loading place editor';
     } finally {
       addButton.disabled = false;
@@ -366,13 +386,14 @@ export function startMapApp(ctx: MapAppContext): void {
     },
     { capture: true },
   );
+
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
   function updateBasemapTheme(): void {
-    for (const layer of basemap(mapRoot, isDark, places.features).layers) {
+    for (const layer of basemap(mapRoot, getIsDark(), places.features).layers) {
       if (!map.getLayer(layer.id) || !('paint' in layer) || !layer.paint) continue;
       for (const [name, value] of Object.entries(layer.paint)) {
         map.setPaintProperty(layer.id, name as Parameters<MapLibreMap['setPaintProperty']>[1], value);
@@ -381,6 +402,7 @@ export function startMapApp(ctx: MapAppContext): void {
   }
 
   setOnThemeChange(() => {
+    const isDark = getIsDark();
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -456,53 +478,64 @@ export function startMapApp(ctx: MapAppContext): void {
     back.href = location.pathname;
     back.textContent = 'Back to today';
     note.append(back);
-    document.querySelector('.title-card-actions')?.after(note);
+    titleCard.after(note);
   }
 
   const GAP = 8;
 
-  /** How far the popup must move to be on screen and not covered by the card or a map button. */
-  function popupShift(popup: Popup): [number, number] {
-    const box = popup.getElement().getBoundingClientRect();
+  /** How far the popup must move to be on screen and clear of the map overlays. */
+  function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
+    const element = popup.getElement();
+    const box = element.getBoundingClientRect();
+    const title = element.querySelector('.place h2')!.getBoundingClientRect();
+    const close = element.querySelector('.maplibregl-popup-close-button')!.getBoundingClientRect();
+    const essential = {
+      left: Math.min(title.left, close.left),
+      top: Math.min(title.top, close.top),
+      right: Math.max(title.right, close.right),
+      bottom: Math.max(title.bottom, close.bottom),
+    };
     const { clientWidth: width, clientHeight: height } = map.getContainer();
-
-    // Find the shortest move that keeps it on screen and clear of everything drawn over it.
-    const covers = [titleCard, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+    const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
-    const xs = [0, GAP - box.left, width - GAP - box.right, ...covers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
-    const ys = [0, GAP - box.top, height - GAP - box.bottom, ...covers.flatMap((c) => [c.bottom + GAP - box.top, c.top - GAP - box.bottom])];
-
-    let best: [number, number] | undefined;
-    for (const x of xs) {
-      for (const y of ys) {
-        const left = box.left + x;
-        const right = box.right + x;
-        const top = box.top + y;
-        const bottom = box.bottom + y;
-        // One pixel of slack, because MapLibre rounds the popup's position.
-        if (left < GAP - 1 || right > width - GAP + 1 || top < GAP - 1 || bottom > height - GAP + 1) continue;
-        if (covers.some((c) => right > c.left && left < c.right && bottom > c.top && top < c.bottom)) continue;
-        if (!best || Math.abs(x) + Math.abs(y) < Math.abs(best[0]) + Math.abs(best[1])) best = [x, y];
-      }
-    }
-    return best ?? [0, 0];
+    return fullOnly
+      ? fullPopupShift(box, covers, { width, height }, GAP)
+      : popupShift(box, essential, covers, { width, height }, GAP);
   }
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
-    const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
+    // An already clear full-width popup needs no camera or anchor adjustment.
+    // A narrower popup must recheck the normal width when the overlays change.
+    if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
+      const shift = measurePopupShift(popup, true);
+      if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
+    }
+
+    const card = mapTools.getBoundingClientRect();
+    const top = Math.ceil(card.bottom) + GAP;
     popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+
+    const shift = fitPopupWidth(
+      (width) => {
+        const maxWidth = `${width}px`;
+        if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
+      },
+      (fullOnly) => measurePopupShift(popup, fullOnly),
+    );
+    if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
 
     // The popup can flip to another side of its dot as the map moves, so measure again after each step.
     const from = map.getCenter();
 
     // Bring the dot out from under the card too.
-    const card = titleCard.getBoundingClientRect();
     const dot = map.project(popup.getLngLat());
     if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
     for (let step = 0; step < 6; step++) {
-      const [x, y] = popupShift(popup);
+      const shift = measurePopupShift(popup);
+      if (!shift) break;
+      const [x, y] = shift;
       if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
       map.panBy([-x, -y], { duration: 0 });
       // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
@@ -534,7 +567,7 @@ export function startMapApp(ctx: MapAppContext): void {
 
     const { element: content, cleanup } = popupContent(place);
     // MapLibre would focus the close button, skipping the place details for screen readers.
-    const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
+    const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
       .setLngLat(place.geometry.coordinates)
       .setDOMContent(content)
       .addTo(map);
@@ -542,10 +575,41 @@ export function startMapApp(ctx: MapAppContext): void {
     openedPlace = place;
 
     keepPopupClear(popup);
-    // Turning the phone changes the card's size, so check again.
-    const onResize = () => keepPopupClear(popup);
+    // Opening the legend or changing the title card can move either overlay
+    // without a map resize. Recheck after their new layout has been applied.
+    let frame: number | undefined;
+    const onResize = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        if (openedPopup === popup) keepPopupClear(popup);
+      });
+    };
+    const watched = [legend, mapTools, popup.getElement()];
+    const dimensions = () =>
+      watched
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return `${box.width}/${box.height}`;
+        })
+        .join(';');
+    let previousDimensions = dimensions();
+    const overlayObserver = new ResizeObserver(() => {
+      const next = dimensions();
+      if (previousDimensions === next) return;
+      previousDimensions = next;
+      onResize();
+    });
+    for (const element of watched) overlayObserver.observe(element);
+    const weeklyHours = content.querySelector('.weekly-hours');
+    weeklyHours?.addEventListener('toggle', onResize);
     map.on('resize', onResize);
-    popup.on('close', () => map.off('resize', onResize));
+    popup.on('close', () => {
+      overlayObserver.disconnect();
+      weeklyHours?.removeEventListener('toggle', onResize);
+      map.off('resize', onResize);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    });
 
     popup.getElement().addEventListener('keydown', (event) => {
       if (event.key === 'Escape') popup.remove();
@@ -575,7 +639,8 @@ export function startMapApp(ctx: MapAppContext): void {
       if (document.activeElement !== document.body) return;
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
       const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
-      target.focus();
+      if (target === listButton && titlePanel.hidden) moreButton.focus();
+      else target.focus();
     });
     // Scrolling to an off-screen popup would move the map, so focus without scrolling.
     content.focus({ preventScroll: true });
@@ -621,8 +686,6 @@ export function startMapApp(ctx: MapAppContext): void {
   window.addEventListener('popstate', syncFromLocation);
   window.addEventListener('hashchange', syncFromLocation);
 
-  onReady();
-
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
     const { name, category, opening_hours, osm } = place.properties;
     const { label, color, darkColor, icon } = CATEGORIES[category];
@@ -659,37 +722,15 @@ export function startMapApp(ctx: MapAppContext): void {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-    const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
-    let cleanup: (() => void) | undefined;
-
-    if (schedule) {
-      const hours = document.createElement('p');
-      hours.className = 'place-hours';
-      const updateStatus = () => {
-        const status = getOpeningStatus(schedule, new Date());
-        hours.textContent = status.text;
-        hours.dataset.state = status.isOpen ? 'open' : 'closed';
-      };
-      updateStatus();
-      root.append(hours);
-
-      const intervalId = window.setInterval(updateStatus, 15_000);
-      cleanup = () => window.clearInterval(intervalId);
-    }
-
+    root.append(createShareControl(place));
+    const timer = appendHours(root, opening_hours);
     root.append(createReportLink(place));
 
-    return { element: root, cleanup };
+    return { element: root, cleanup: () => window.clearInterval(timer) };
   }
-
-  setOnThemeChange(() => {
-    isDark = getIsDark();
-    updateBasemapTheme();
-  });
-
 }
 
-function renderLegend(): void {
+function renderLegend(compact: MediaQueryList): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
   aside.setAttribute('aria-label', 'Map legend');
@@ -699,30 +740,13 @@ function renderLegend(): void {
   toggle.className = 'legend-toggle';
   toggle.textContent = 'Legend';
 
-  const narrowQuery = window.matchMedia('(max-width: 640px)');
-  const titleCard = document.querySelector<HTMLElement>('.title-card');
-
   const setOpen = (next: boolean): void => {
     toggle.setAttribute('aria-expanded', String(next));
     aside.dataset.open = String(next);
   };
 
-  const positionLegend = (): void => {
-    aside.style.top = narrowQuery.matches && titleCard
-      ? `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`
-      : '';
-  };
-
-  const syncLayout = (): void => {
-    setOpen(!narrowQuery.matches);
-    positionLegend();
-  };
-
-  syncLayout();
-  narrowQuery.addEventListener('change', syncLayout);
-  window.addEventListener('resize', positionLegend);
-  // A search message can change the title card's height without a window resize.
-  if (titleCard) new ResizeObserver(positionLegend).observe(titleCard);
+  setOpen(!compact.matches);
+  compact.addEventListener('change', () => setOpen(!compact.matches));
 
   toggle.addEventListener('click', () => {
     setOpen(aside.dataset.open !== 'true');
@@ -740,8 +764,7 @@ function renderLegend(): void {
     list.append(item);
   }
 
-
   aside.append(toggle, list);
   document.body.append(aside);
+  return aside;
 }
-

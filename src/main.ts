@@ -9,12 +9,12 @@ import type { Holiday } from './holidays.ts';
 import { fallbackPlaceNames, supportsWebGL2 } from './map-fallback.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
-import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
-import { buildReportIssueUrl } from './report-issue.ts';
+import { formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
+import { createShareControl } from './share-place.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark =
@@ -73,9 +73,6 @@ const events = JSON.parse(eventsText) as CampusEvent[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
-// What's on, by place id. refreshEvents() keeps it up to date.
-let eventsByPlace = new Map<string, CampusEvent[]>();
-let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
 function findPlace(id: string | undefined): Place | undefined {
   const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
@@ -84,8 +81,6 @@ function findPlace(id: string | undefined): Place | undefined {
 
 const initialId = parsePlaceId(window.location.hash);
 const initialPlace = findPlace(initialId);
-
-// MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 
@@ -205,7 +200,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
+    openFallbackPlace(place),
+  );
 
   if (initialPlace) {
     openFallbackPlace(initialPlace, false);
@@ -249,7 +246,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         initialId,
         initialPlace,
         findPlace,
+        mapTools,
         titleCard,
+        moreButton,
+        titlePanel,
+        compact,
         status,
         listButton,
         listDialog,
@@ -259,10 +260,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         searchClear,
         searchResults,
         searchStatus,
+        showActions,
         showPlaceNotFound,
         hidePlaceNotFound,
         prefersReducedMotion,
         positionBelowTitleCard,
+        appendHours,
         createReportLink,
         getIsDark: () => isDark,
         setOnThemeChange: (cb) => {
@@ -374,6 +377,7 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
+  placeDetails.append(createShareControl(place));
   fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
   placeDetails.append(createReportLink(place));
 
@@ -381,5 +385,3 @@ function showPlaceDetails(place: Place): void {
   title.focus({ preventScroll: true });
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
-
-

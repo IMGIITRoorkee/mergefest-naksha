@@ -100,6 +100,23 @@ function createSearchFixture() {
   };
 }
 
+test('category results expose their label and count and support keyboard selection', () => {
+  const { input, list, status, chosen, cleanup } = createSearchFixture();
+  try {
+    input.value = 'academic';
+    input.dispatch('input');
+    assert.equal(status.textContent, '1 match');
+    assert.equal(list.children[0]!.children[0]!.textContent, 'Academic');
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(input.attributes.get('aria-activedescendant'), list.children[0]!.id);
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(chosen, samplePlaces);
+    assert.equal(status.textContent, '');
+  } finally {
+    cleanup();
+  }
+});
+
 test('clear button shows only when the search box has text', () => {
   const { input, clearButton, cleanup } = createSearchFixture();
   try {
