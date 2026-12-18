@@ -19,7 +19,7 @@ import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
-import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
+import { CAMPUS_BOUNDS, CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { eventList } from './event-list.ts';
 import {
@@ -274,10 +274,87 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     container: 'map',
     style: FALLBACK_STYLE,
     center: initialPlace ? initialPlace.geometry.coordinates : CAMPUS_CENTER,
-    zoom: initialPlace ? 17 : 15.5,
-    minZoom: 14,
+    zoom: initialPlace ? 17 : 13,
+    minZoom: 10,
     maxBounds: MAP_BOUNDS,
   });
+
+    // Responsive campus map fitting and reset
+  let userHasInteracted = Boolean(initialPlace);
+
+  function fitCampus(duration = 0): void {
+    const mapRect = map.getContainer().getBoundingClientRect();
+
+    const titleBottom = titleCard
+      ? titleCard.getBoundingClientRect().bottom - mapRect.top
+      : 0;
+
+    const isShortLandscape =
+      mapRect.width > mapRect.height && mapRect.height <= 420;
+
+    const padding = {
+      top: Math.max(20, titleBottom + 20),
+      bottom: isShortLandscape ? 90 : 35,
+      left: 30,
+      right: 30,
+    };
+
+    map.fitBounds(
+      [
+        [CAMPUS_BOUNDS.west, CAMPUS_BOUNDS.south],
+        [CAMPUS_BOUNDS.east, CAMPUS_BOUNDS.north],
+      ],
+      {
+        padding,
+        maxZoom: 14,
+        duration: prefersReducedMotion() ? 0 : duration,
+        essential: true,
+      },
+    );
+  }
+
+  // Manual map movement should prevent automatic refitting.
+  map.on('dragstart', () => {
+    userHasInteracted = true;
+  });
+
+  map.on('zoomstart', (event) => {
+    if (event.originalEvent) {
+      userHasInteracted = true;
+    }
+  });
+
+  // Fit the campus after the map loads, unless a place was opened directly.
+  map.once('load', () => {
+    if (!userHasInteracted) {
+      fitCampus();
+    }
+  });
+
+  // Refit automatically when the screen or title card changes size.
+  const resizeObserver = new ResizeObserver(() => {
+    map.resize();
+
+    requestAnimationFrame(() => {
+      if (!userHasInteracted && map.isStyleLoaded()) {
+        fitCampus();
+      }
+    });
+  });
+
+  resizeObserver.observe(map.getContainer());
+
+  if (titleCard) {
+    resizeObserver.observe(titleCard);
+  }
+
+  // Reset button restores the full-campus view.
+  document.querySelector<HTMLButtonElement>('#reset-view')
+    ?.addEventListener('click', () => {
+      userHasInteracted = false;
+      map.resize();
+      fitCampus(350);
+    });
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -347,8 +424,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         id: 'place-labels',
         type: 'symbol',
         source: 'places',
-        minzoom: 14,
-        filter: ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
+        
+        minzoom: 13,
+        filter: ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 13, 3]],
+
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Medium'],
@@ -480,6 +559,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    userHasInteracted = true;
     showActions(false);
     cancelMove?.();
     closePopupWithoutHistory();

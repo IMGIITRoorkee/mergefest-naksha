@@ -1,9 +1,0 @@
-* [33mb323570[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfix/responsive-campus-map[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/fix/responsive-campus-map[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m)[m Outline the selected place's building (#38)
-* [33ma2892b0[m Add Rajiv Bhawan (#29)
-* [33m136801d[m Add Ravindra Bhawan Loc (#28)
-* [33m8142b10[m Bring the repo setup to the MergeFest standard (#26)
-* [33m8dbfea4[m Add README, contributing guide and templates
-* [33mc1ad14a[m Add CI, GitHub Pages and PR previews
-* [33mcec851b[m Add place data checks and tests
-* [33m12c9df5[m Add the first 15 places with category colours and popups
-* [33m7849c64[m Initial map scaffold
