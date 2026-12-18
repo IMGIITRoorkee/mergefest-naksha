@@ -1,3 +1,4 @@
+import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findPlaces, normalizePlaceQuery } from './search.ts';
 
@@ -49,16 +50,21 @@ export function setUpPlaceSearch(
       return;
     }
 
+    status.textContent = matches.length === 1 ? '1 match' : `${matches.length} matches`;
     for (const place of matches) {
       const option = document.createElement('li');
       option.id = `place-result-${place.properties.id}`;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
       option.textContent = place.properties.name;
+      const category = document.createElement('span');
+      category.textContent = CATEGORIES[place.properties.category].label;
+      option.append(category);
       option.addEventListener('click', () => choose(place));
       list.append(option);
     }
     list.hidden = false;
+    list.scrollTop = 0;
     input.setAttribute('aria-expanded', 'true');
   }
 
