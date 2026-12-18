@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
-import { MAX_PHOTO_BYTES, type Photo } from '../src/photos.ts';
+import { isCalendarDate, MAX_PHOTO_BYTES, type Photo } from '../src/photos.ts';
 
 const root = new URL('../', import.meta.url);
 
@@ -32,7 +32,7 @@ if (!places.features.some((f: { properties: { id: string } }) => f.properties.id
 const { exif } = await sharp(input).metadata();
 const found = exif?.toString('latin1').match(/(\d{4}):(\d{2}):(\d{2}) \d{2}:\d{2}:\d{2}/);
 const taken = values.taken ?? (found ? `${found[1]}-${found[2]}-${found[3]}` : undefined);
-if (!taken || !/^\d{4}-\d{2}-\d{2}$/.test(taken)) fail('Add the date with --taken YYYY-MM-DD.');
+if (!isCalendarDate(taken)) fail('Add the date with --taken YYYY-MM-DD.');
 
 // sharp leaves out all metadata unless asked to keep it. rotate() turns the photo upright first.
 async function shrink(size: number, quality: number) {

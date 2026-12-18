@@ -46,10 +46,11 @@ function place(id: string, lng: number, name = id): Place {
 test('checks place id history against the PR base snapshot and works without git history', (t) => {
   const repo = mkdtempSync(join(tmpdir(), 'naksha-ids-'));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
-for (const name of ['package.json', 'src', 'scripts', 'data']) {
-  cpSync(new URL(`../${name}`, import.meta.url), join(repo, name), { recursive: true });
-}
-writeFileSync(join(repo, 'data/photos.json'), '[]\n');
+  for (const name of ['package.json', 'src', 'scripts', 'data']) {
+    cpSync(new URL(`../${name}`, import.meta.url), join(repo, name), { recursive: true });
+  }
+  // The photo files are not copied, so the copy has no photos to check.
+  writeFileSync(join(repo, 'data/photos.json'), '[]\n');
 
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
   const check = (...args: string[]) => spawnSync(process.execPath, ['scripts/check-data.ts', ...args], {

@@ -8,6 +8,13 @@ export interface Photo {
   height: number;
 }
 
+/** True for a real date written as 2026-12-17, so 2026-02-31 is refused. */
+export function isCalendarDate(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export const MAX_PHOTO_BYTES = 100 * 1024;
 
 /** True if a JPEG carries EXIF, XMP, IPTC or a comment, any of which can hold a location or a name. */
@@ -37,7 +44,7 @@ export function checkPhotos(data: unknown, placeIds: Set<string>, files: Map<str
     if (used.has(name)) errors.push(`${label}: a place can have only one photo.`);
     used.add(name);
     if (!photo.by?.trim()) errors.push(`${label}: "by" (who took the photo) is missing.`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(photo.taken ?? '')) errors.push(`${label}: "taken" must be a date like 2026-12-17.`);
+    if (!isCalendarDate(photo.taken)) errors.push(`${label}: "taken" must be a date like 2026-12-17.`);
     if (!photo.alt?.trim()) errors.push(`${label}: "alt" (a short description) is missing.`);
     if (!(Number(photo.width) > 0 && Number(photo.height) > 0)) errors.push(`${label}: "width" and "height" are missing.`);
 

@@ -590,17 +590,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   const GAP = 8;
 
-  /** How far the popup must move to be on screen and not covered by the card or a map button. */
-  function popupShift(popup: Popup): [number, number] {
-    const box = popup.getElement().getBoundingClientRect();
-    const { clientWidth: width, clientHeight: height } = map.getContainer();
-
-    // Find the shortest move that keeps it on screen and clear of everything drawn over it.
-    const covers = [titleCard, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
-      .map((element) => element.getBoundingClientRect())
-      .filter((c) => c.width && c.height); // skips hidden ones, like the north button
-    const xs = [0, GAP - box.left, width - GAP - box.right, ...covers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
-    const ys = [0, GAP - box.top, height - GAP - box.bottom, ...covers.flatMap((c) => [c.bottom + GAP - box.top, c.top - GAP - box.bottom])];
+  /** The shortest move that puts the popup on screen, clear of the blockers, or nothing if there is none. */
+  function bestShift(box: DOMRect, width: number, height: number, blockers: DOMRect[]): [number, number] | undefined {
+    const xs = [0, GAP - box.left, width - GAP - box.right, ...blockers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
+    const ys = [0, GAP - box.top, height - GAP - box.bottom, ...blockers.flatMap((c) => [c.bottom + GAP - box.top, c.top - GAP - box.bottom])];
 
     let best: [number, number] | undefined;
     for (const x of xs) {
@@ -611,16 +604,42 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         const bottom = box.bottom + y;
         // One pixel of slack, because MapLibre rounds the popup's position.
         if (left < GAP - 1 || right > width - GAP + 1 || top < GAP - 1 || bottom > height - GAP + 1) continue;
-        if (covers.some((c) => right > c.left && left < c.right && bottom > c.top && top < c.bottom)) continue;
+        if (blockers.some((c) => right > c.left && left < c.right && bottom > c.top && top < c.bottom)) continue;
         if (!best || Math.abs(x) + Math.abs(y) < Math.abs(best[0]) + Math.abs(best[1])) best = [x, y];
       }
     }
-    return best ?? [0, 0];
+    return best;
+  }
+
+  /** How far the popup must move to be on screen and not covered by the card or a map button. */
+  function popupShift(popup: Popup): [number, number] {
+    const box = popup.getElement().getBoundingClientRect();
+    const { clientWidth: width, clientHeight: height } = map.getContainer();
+    const card = titleCard.getBoundingClientRect();
+    // On a short screen there may be no room below or beside the title card, so the popup may go over it.
+    const roomForPopup = box.height + 2 * GAP <= height - card.bottom || box.width + 2 * GAP <= width - card.right;
+    const buttons = [...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+      .map((element) => element.getBoundingClientRect())
+      .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+
+    // If nothing is free of every blocker, at least keep the whole popup on screen.
+    return bestShift(box, width, height, roomForPopup ? [card, ...buttons] : buttons) ?? bestShift(box, width, height, []) ?? [0, 0];
   }
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
     const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
+    // If the popup fits neither below nor beside the title card, it scrolls instead of being cut off or hidden.
+    const content = popup.getElement().querySelector<HTMLElement>('.maplibregl-popup-content');
+    if (content) {
+      const cardBox = titleCard.getBoundingClientRect();
+      const { clientWidth, clientHeight } = map.getContainer();
+      content.style.maxHeight = '';
+      const tooTall = top + popup.getElement().offsetHeight + GAP > clientHeight;
+      const roomBeside = cardBox.right + GAP + popup.getElement().offsetWidth + GAP <= clientWidth;
+      if (tooTall && !roomBeside) content.style.maxHeight = `${Math.max(clientHeight - top - GAP - 12, 120)}px`;
+    }
+
     // A tall popup on a sideways phone can't fit below the card, so let it sit beside the card.
     const fitsBelow = top + popup.getElement().offsetHeight + GAP <= map.getContainer().clientHeight;
     popup.setPadding({ top: fitsBelow ? top : 0, bottom: 0, left: 0, right: 0 });
@@ -631,7 +650,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     // Bring the dot out from under the card too.
     const card = titleCard.getBoundingClientRect();
     const dot = map.project(popup.getLngLat());
-    if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
+    if (fitsBelow && dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
     for (let step = 0; step < 6; step++) {
       const [x, y] = popupShift(popup);
       if (Math.abs(x) < 1 && Math.abs(y) < 1) break;

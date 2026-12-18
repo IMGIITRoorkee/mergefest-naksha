@@ -688,6 +688,20 @@ body {
   color: var(--muted);
 }
 
+/* If a popup is taller than the screen, it scrolls instead of being cut off. */
+.maplibregl-popup-content {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 26px);
+  overflow-y: auto;
+}
+
+/* A short screen has little height, so the photo is a strip. */
+@media (max-height: 700px) {
+  .place-photo img {
+    aspect-ratio: 5 / 2;
+  }
+}
+
 /* A phone held sideways has little height, so the popup is narrower to fit beside the title card. */
 @media (max-height: 500px) {
   .place-photo,

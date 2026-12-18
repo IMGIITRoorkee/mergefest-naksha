@@ -21,4 +21,6 @@ test('rejects a missing, big, tagged, uncredited or unused photo', () => {
   assert.match(errors([photo], [['a.jpg', tagged]]), /hidden data/);
   assert.match(errors([{ ...photo, by: '' }], [['a.jpg', clean]]), /who took/);
   assert.match(errors([], [['a.jpg', clean]]), /no place uses/);
+  assert.match(errors([{ ...photo, taken: '2026-02-31' }], [['a.jpg', clean]]), /date/);
+  assert.equal(errors([{ ...photo, taken: '2028-02-29' }], [['a.jpg', clean]]), '');
 });
