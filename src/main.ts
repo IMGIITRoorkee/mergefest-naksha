@@ -724,6 +724,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     map.easeTo({ center: to, duration: 300 });
   }
 
+  // Pin state comes before openPopup, which closes the pin card: a place
+  // link opened on load calls it before the pin code below has run.
+  let pin: DroppedPin | undefined;
+  let pinMarker: Marker | undefined;
+  let pinCard: Popup | undefined;
+
   function openPopup(
     place: Place,
     returnFocusTo: HTMLElement,
@@ -880,10 +886,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     right: [-16, -22],
     center: [0, 0],
   } satisfies Record<string, [number, number]>;
-  let pin: DroppedPin | undefined;
-  let pinMarker: Marker | undefined;
-  let pinCard: Popup | undefined;
-
   function closePinCard(): void {
     const card = pinCard;
     pinCard = undefined;
@@ -1065,8 +1067,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (lastInputWasTouch || isOnPlaceDot(event.point)) return;
     dropPinAt(event.point);
   });
-  map.getCanvas().addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && pin) removePin();
+  // Escape removes the pin wherever focus is, e.g. back on the toolbar after
+  // closing the card with ×, unless a popup, form field or dialog has it.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !pin || event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : undefined;
+    if (target?.closest('.maplibregl-popup, input, textarea, select, dialog, [contenteditable="true"]')) return;
+    removePin();
   });
 
   pinButton.hidden = false;

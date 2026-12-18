@@ -10,6 +10,7 @@ import {
   pinHashCode,
   pinShareUrl,
 } from '../src/dropped-pin.ts';
+import { MAP_BOUNDS } from '../src/campus.ts';
 import { parsePlaceId } from '../src/place-link.ts';
 import type { Place } from '../src/places.ts';
 
@@ -79,4 +80,28 @@ test('distances round to what someone would say', () => {
 
 test('coordinates have five decimals, about a metre', () => {
   assert.equal(formatCoordinates([77.896512, 29.864923]), '29.86492° N, 77.89651° E');
+});
+
+test('every pin dropped near the edge of the map opens from its own link', () => {
+  const [[west, south], [east, north]] = MAP_BOUNDS;
+  // Walk just inside all four edges, finer than a DIGIPIN cell (about 4 m).
+  const step = 0.00002;
+  const edges: [number, number][] = [];
+  for (let lng = west; lng <= east; lng += step) edges.push([lng, south + step / 4], [lng, north - step / 4]);
+  for (let lat = south; lat <= north; lat += step) edges.push([west + step / 4, lat], [east - step / 4, lat]);
+  let pins = 0;
+  for (const point of edges) {
+    const pin = pinAt(point);
+    if (!pin) continue;
+    pins++;
+    assert.deepEqual(lookUpPin(pin.code), { pin }, `pin ${pin.code} dropped at ${point}`);
+  }
+  assert.ok(pins > edges.length * 0.25, `${pins} of ${edges.length}`);
+});
+
+test('cells whose centre is off the map give no pin, from a tap or a link', () => {
+  // Reported in review: these used to make links the app then refused.
+  for (const code of ['CPM2K874JT', 'CPM22FFM6L']) {
+    assert.ok('error' in lookUpPin(code), code);
+  }
 });

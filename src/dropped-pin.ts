@@ -20,7 +20,11 @@ function isOnMap([lng, lat]: LngLat): boolean {
 export function pinAt(point: LngLat): DroppedPin | undefined {
   if (!isOnMap(point)) return undefined;
   const code = encodeDigipin(point[1], point[0]);
-  return code ? pinFromCode(code) : undefined;
+  if (!code) return undefined;
+  // The pin sits at its cell's centre, and that is what lookUpPin checks, so
+  // check it here too: near the edge, the centre can be off the map.
+  const pin = pinFromCode(code);
+  return isOnMap(pin.point) ? pin : undefined;
 }
 
 function pinFromCode(code: string): DroppedPin {

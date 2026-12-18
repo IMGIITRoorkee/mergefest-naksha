@@ -165,3 +165,13 @@ test('fallback labels use local system fonts and missing tile events are not glo
   assert.equal((main.match(/map\.on\('mouseenter', 'places'/g) ?? []).length, 1);
   assert.equal((main.match(/map\.on\('mouseleave', 'places'/g) ?? []).length, 1);
 });
+
+test('pin state is declared before a place link opens on load', () => {
+  // openPopup closes the pin card, and a place link in the URL calls it while
+  // main.ts is still running, so the pin variables have to exist by then.
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const declared = main.indexOf('let pinCard: Popup | undefined;');
+  assert.ok(declared > 0);
+  assert.ok(declared < main.indexOf('function openPopup('));
+  assert.ok(declared < main.indexOf('openPopup(initialPlace'));
+});
