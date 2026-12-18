@@ -9,6 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "stress-data": "node scripts/generate-stress-places.ts",
     "dev": "vite",
     "build": "node scripts/build.ts",
     "build:map": "node scripts/build-map.ts",
