@@ -12,6 +12,7 @@
 | `name` | yes | The full name, as written on the building or the institute website. |
 | `category` | yes | One of the keys in [`src/categories.ts`](../src/categories.ts). |
 | `aliases` | no | Campus nicknames such as `["MGCL"]`. Different places cannot share an alias, even if the spelling uses different case, spaces or dots. |
+| `keywords` | no | Search terms for a particular place, such as `["study space"]` for a library. Places can share keywords. Each must have at least three characters after ignoring dots and spaces. Put terms that describe a whole category in `src/categories.ts` instead. |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
 | `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. |
 | `importance` | no | Optional label priority from `1` (most prominent, shown from zoom 14) to `3` (shown from zoom 15). When omitted, the category default is used. |

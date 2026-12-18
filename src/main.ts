@@ -40,6 +40,7 @@ import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
+import { createShareControl } from './share-place.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
@@ -884,6 +885,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
+    root.append(createShareControl(place));
     const timer = appendHours(root, opening_hours);
     root.append(createReportLink(place));
 
@@ -979,6 +981,7 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
+  placeDetails.append(createShareControl(place));
   fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
   placeDetails.append(createReportLink(place));
 

@@ -22,6 +22,20 @@ function collection(...features: unknown[]) {
 
 const library = { id: 'central-library', name: 'Mahatma Gandhi Central Library', category: 'academic' };
 
+test('keywords can be shared, survive formatting and must be searchable', () => {
+  const keywords = ['study space'];
+  const data = collection(
+    place({ ...library, keywords }),
+    place({ id: 'hall', name: 'Hall', category: 'academic', keywords }, [77.896, 29.865]),
+  );
+  assert.deepEqual(validatePlaces(data), []);
+  assert.deepEqual(JSON.parse(formatPlaces(data as PlaceCollection)), data);
+  for (const invalid of ['study', [42], [''], [' . '], ['a. b']]) {
+    const errors = validatePlaces(collection(place({ ...library, keywords: invalid })));
+    assert.match(errors.join(' '), /keywords/);
+  }
+});
+
 test('the real data file is valid and in the standard layout', () => {
   const text = readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8');
   const data = JSON.parse(text);
