@@ -997,3 +997,20 @@ body {
 .preview-note a {
   color: inherit;
 }
+
+#open-now-toggle[aria-pressed='true'] {
+  background: var(--accent, #1a73e8);
+  color: #ffffff;
+  border-color: var(--accent, #1a73e8);
+}
+
+.open-now-note {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
