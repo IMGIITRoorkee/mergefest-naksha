@@ -41,10 +41,8 @@ function git(...args: string[]) {
 
 const data = parseJson(text, placesPath);
 reportErrors(placesPath, validatePlaces(data));
-
 const collection = data as PlaceCollection;
 const active = placeIds(collection);
-
 const retired = parseJson(readFileSync(new URL(retiredPath, root), 'utf8'), retiredPath);
 reportErrors(retiredPath, validateRetiredPlaceIds(retired, active));
 
@@ -55,7 +53,6 @@ if (base !== undefined) {
     const previousRetired = git('ls-tree', '--name-only', commit, '--', retiredPath)
       ? parseJson(git('show', `${commit}:${retiredPath}`), `${base}:${retiredPath}`) as RetiredPlaceIds
       : {};
-
     reportErrors('Place id history', checkPlaceIdHistory(placeIds(previousPlaces), previousRetired, active, retired as RetiredPlaceIds));
   } catch (error) {
     console.error(`Could not compare place ids with ${base}: ${(error as Error).message}`);
@@ -64,7 +61,6 @@ if (base !== undefined) {
 }
 
 const formatted = formatPlaces(collection);
-
 if (formatted !== text) {
   if (fix) {
     writeFileSync(file, formatted);
@@ -83,23 +79,7 @@ const events = parseJson(readFileSync(new URL(eventsPath, root), 'utf8'), events
 reportErrors(eventsPath, checkEvents(events, active));
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
 
-let holidays: unknown;
-
-try {
-  holidays = JSON.parse(
-    readFileSync(new URL('../data/holidays.json', import.meta.url), 'utf8'),
-  );
-} catch (error) {
-  console.error(`data/holidays.json is not valid JSON: ${(error as Error).message}`);
-  process.exit(1);
-}
-
-const holidayErrors = checkHolidays(holidays);
-
-if (holidayErrors.length > 0) {
-  console.error(`data/holidays.json has ${holidayErrors.length} problem(s):`);
-  for (const message of holidayErrors) console.error(`  - ${message}`);
-  process.exit(1);
-}
-
+const holidaysPath = 'data/holidays.json';
+const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);
+reportErrors(holidaysPath, checkHolidays(holidays));
 console.log(`data/holidays.json is fine: ${(holidays as unknown[]).length} holidays.`);
