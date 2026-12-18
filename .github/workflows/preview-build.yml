@@ -34,7 +34,7 @@ jobs:
         run: |
           map_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/"
           if grep -q 'SIL OPEN FONT LICENSE' <(curl -fsSL "$map_url/fonts/OFL.txt") && \
-            PUBLISHED_MAP_URL="$map_url" node --input-type=module -e '
+            PUBLISHED_MAP_URL="$map_url" node --input-type=module <<'NODE'
               import { campusTileUrls } from "./src/basemap.ts";
               const urls = campusTileUrls(new URL(process.env.PUBLISHED_MAP_URL), [14, 15, 17]);
               const failures = [];
@@ -54,7 +54,8 @@ jobs:
                 console.error(`Published map tiles unavailable:\n${failures.join("\n")}`);
                 process.exitCode = 1;
               }
-            '; then
+          NODE
+          then
             echo "VITE_MAP_BASE=$map_url" >> "$GITHUB_ENV"
             tag="$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""' || true)"
             echo "tile_version=${tag:-published-map}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
