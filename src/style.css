@@ -672,10 +672,8 @@ body {
   background: #e9e6df;
 }
 
-@media (prefers-color-scheme: dark) {
-  #map {
-    background: #1b222a;
-  }
+:root[data-theme='dark'] #map {
+  background: #1b222a;
 }
 
 .map-loading {
