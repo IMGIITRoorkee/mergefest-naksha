@@ -10,11 +10,14 @@ export function buildFixture(): string {
     if (existsSync(join(repo, name))) cpSync(join(repo, name), join(dir, name), { recursive: true });
   }
   symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
+  const mapBase = existsSync(join(dir, 'public/map/fonts/OFL.txt'))
+    ? '/map/'
+    : 'https://imgiitroorkee.github.io/mergefest-naksha/map/';
   const env = {
     ...process.env,
     PLACE_BASE: '/',
     SITE_ORIGIN: 'https://example.test',
-    VITE_MAP_BASE: '/map/',
+    VITE_MAP_BASE: mapBase,
   };
   try {
     for (const [script, args] of [
