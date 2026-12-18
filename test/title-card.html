@@ -21,6 +21,7 @@
       const doc = frame.contentDocument;
       const card = doc.querySelector('.title-card');
       const search = doc.querySelector('#place-search');
+      const clear = doc.querySelector('#place-search-clear');
       const more = doc.querySelector('#more-button');
       const actions = doc.querySelector('.title-card-actions');
       const theme = doc.querySelector('#theme-toggle');
@@ -34,6 +35,13 @@
       }
 
       check(search.offsetWidth > 0, 'Search is hidden');
+      check(clear.hidden, 'Clear search should be hidden for an empty query');
+      search.value = 'MGCL';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      check(clear.offsetWidth >= 44 && clear.offsetHeight >= 44, 'Clear search is missing or too small');
+      check(clear.getBoundingClientRect().right <= search.getBoundingClientRect().right, 'Clear search extends past the field');
+      clear.click();
+      check(!search.value && clear.hidden && doc.activeElement === search, 'Clearing did not reset and focus search');
       if (width === 1280) {
         check(!more.offsetWidth && actions.offsetWidth > 0, 'Laptop actions should be visible without More');
       } else {
