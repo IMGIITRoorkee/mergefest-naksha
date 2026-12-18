@@ -50,6 +50,45 @@ export function toTileFeature(feature: Feature) {
   };
 }
 
+/** Match doors to outline vertices before tiling rounds coordinates and cuts buildings apart. */
+export function toTileFeatures(data: Feature[]) {
+  const features = data.map(toTileFeature).filter((f) => f !== undefined);
+  const doors = new Map<string, Feature>();
+  for (const node of data) {
+    const tags = node.properties;
+    if (node.geometry.type !== 'Point' || !tags?.entrance || tags.entrance === 'no') continue;
+    doors.set(node.geometry.coordinates.join(','), node);
+  }
+
+  const entrances = [];
+  for (const { geometry, properties } of features) {
+    if (properties.kind !== 'building') continue;
+    const rings = geometry.type === 'MultiPolygon' ? geometry.coordinates.flat()
+      : geometry.type === 'Polygon' ? geometry.coordinates : [];
+    const seen = new Set<string>();
+    for (const ring of rings) {
+      for (const point of ring) {
+        const door = doors.get(point.join(','));
+        if (!door?.properties) continue;
+        const tags = door.properties;
+        const osm = `node/${tags['@id']}`;
+        if (seen.has(osm)) continue;
+        seen.add(osm);
+        entrances.push({
+          type: 'Feature',
+          tippecanoe: { layer: 'entrance' },
+          geometry: door.geometry,
+          properties: {
+            osm, building: properties.osm,
+            entrance: tags.entrance, access: tags.access, wheelchair: tags.wheelchair,
+          },
+        });
+      }
+    }
+  }
+  return [...features, ...entrances];
+}
+
 export function* tilePaths() {
   const [west, south, east, north] = TILE_BOUNDS;
   for (let z = 14; z <= 17; z++) {

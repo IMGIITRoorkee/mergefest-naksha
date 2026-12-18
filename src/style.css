@@ -533,6 +533,54 @@ body {
   color: #0c0c0c;
 }
 
+.entrance-badge {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #00675e;
+  color: white;
+  font: bold 13px system-ui, sans-serif;
+}
+
+:root[data-theme='dark'] .entrance-badge {
+  background: #64e1c5;
+  color: #092e30;
+}
+
+.maplibregl-marker.entrance-badge {
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 5px #0006;
+  pointer-events: none;
+}
+
+.place-entrances:not(:empty) {
+  margin-top: 6px;
+  max-height: 88px;
+  overflow-y: auto;
+}
+
+.place-entrances a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.place-entrances .entrance-badge {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
 .place-osm {
   display: inline-block;
   margin-top: 6px;
