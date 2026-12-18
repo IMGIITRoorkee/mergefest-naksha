@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
+    "test:browser": "playwright test --config test/browser/playwright.config.ts",
     "check-data": "node scripts/check-data.ts",
     "check-osm": "node scripts/check-osm.ts",
     "fix-data": "node scripts/check-data.ts --fix",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@mapbox/vector-tile": "3.0.0",
     "@maplibre/maplibre-gl-style-spec": "27.2.0",
+    "@playwright/test": "1.66.1",
     "@types/geojson": "7946.0.16",
     "@types/node": "^24.19.4",
     "pbf": "5.2.1",
