@@ -14,6 +14,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import eventsText from '../data/events.json?raw';
+import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
@@ -30,6 +31,7 @@ import {
   previewDayFrom,
   type CampusEvent,
 } from './events.ts';
+import type { Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
@@ -105,6 +107,7 @@ const places = JSON.parse(rawPlacesText) as PlaceCollection;
 const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
+const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
 // What's on, by place id. refreshEvents() keeps it up to date.
@@ -859,7 +862,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const hours = document.createElement('p');
       hours.className = 'place-hours';
       const updateStatus = () => {
-        const status = getOpeningStatus(schedule, new Date());
+        const status = getOpeningStatus(schedule, new Date(), holidays);
         hours.textContent = status.text;
         hours.dataset.state = status.isOpen ? 'open' : 'closed';
       };
@@ -916,7 +919,7 @@ function showPlaceDetails(place: Place): void {
     const hours = document.createElement('p');
     hours.className = 'place-hours';
     const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
+      const status = getOpeningStatus(schedule, new Date(), holidays);
       hours.textContent = status.text;
       hours.dataset.state = status.isOpen ? 'open' : 'closed';
     };

@@ -12,13 +12,14 @@
   {"type":"Feature","properties":{"id":"lecture-hall-complex","name":"New Lecture Hall Complex","category":"academic","osm":"way/309750616","aliases":["LHC"]},"geometry":{"type":"Point","coordinates":[77.893855,29.86481]}},
   {"type":"Feature","properties":{"id":"main-building","name":"James Thomason Building","category":"academic","osm":"relation/8255183","aliases":["MB"]},"geometry":{"type":"Point","coordinates":[77.896574,29.864672]}},
   {"type":"Feature","properties":{"id":"main-gate","name":"Main Gate","category":"landmark","osm":"node/2696640220"},"geometry":{"type":"Point","coordinates":[77.889353,29.865426]}},
+  {"type":"Feature","properties":{"id":"mechanical-engineering","name":"Department of Mechanical and Industrial Engineering","category":"academic","osm":"way/289746872","aliases":["MIED"]},"geometry":{"type":"Point","coordinates":[77.897326,29.862602]}},
   {"type":"Feature","properties":{"id":"multi-activity-centre","name":"Multi Activity Centre","category":"student-life","osm":"relation/6110367","aliases":["MAC"]},"geometry":{"type":"Point","coordinates":[77.896346,29.870026]}},
   {"type":"Feature","properties":{"id":"physics","name":"Department of Physics","category":"academic","osm":"way/239708033"},"geometry":{"type":"Point","coordinates":[77.896137,29.862263]}},
   {"type":"Feature","properties":{"id":"post-office","name":"Post Office","category":"services","osm":"node/2932748672","opening_hours":"Mo-Fr 09:00-17:00; Sa 09:00-14:00"},"geometry":{"type":"Point","coordinates":[77.894051,29.863784]}},
   {"type":"Feature","properties":{"id":"rajendra-bhawan","name":"Rajendra Bhawan","category":"bhawan","osm":"way/408251231"},"geometry":{"type":"Point","coordinates":[77.894032,29.871003]}},
   {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}},
   {"type":"Feature","properties":{"id":"ravindra-bhawan","name":"Ravindra Bhawan","category":"bhawan","osm":"relation/14382136"},"geometry":{"type":"Point","coordinates":[77.892826,29.865028]}},
-  {"type":"Feature","properties":{"id":"sbi","name":"State Bank of India","category":"services","osm":"node/2932822246"},"geometry":{"type":"Point","coordinates":[77.89595,29.864516]}},
+  {"type":"Feature","properties":{"id":"sbi","name":"State Bank of India","category":"services","osm":"node/2932822246","opening_hours":"Mo-Sa 10:00-16:00; Sa[2,4] off; PH off"},"geometry":{"type":"Point","coordinates":[77.89595,29.864516]}},
   {"type":"Feature","properties":{"id":"student-activity-centre","name":"Student Activity Centre","category":"student-life","osm":"way/1080933915","aliases":["SAC"]},"geometry":{"type":"Point","coordinates":[77.899749,29.866513]}},
   {"type":"Feature","properties":{"id":"swimming-pool","name":"Swimming Pool","category":"sports","osm":"node/3150787598"},"geometry":{"type":"Point","coordinates":[77.897393,29.866348]}}
 ]}

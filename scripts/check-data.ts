@@ -1,9 +1,10 @@
-// Checks data/places.geojson, retired place IDs and data/events.json. Run with `npm run check-data`.
+// Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
 // With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { checkEvents } from '../src/events.ts';
+import { checkHolidays } from '../src/holidays.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
@@ -77,3 +78,8 @@ const eventsPath = 'data/events.json';
 const events = parseJson(readFileSync(new URL(eventsPath, root), 'utf8'), eventsPath);
 reportErrors(eventsPath, checkEvents(events, active));
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
+
+const holidaysPath = 'data/holidays.json';
+const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);
+reportErrors(holidaysPath, checkHolidays(holidays));
+console.log(`data/holidays.json is fine: ${(holidays as unknown[]).length} holidays.`);
