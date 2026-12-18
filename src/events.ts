@@ -98,7 +98,10 @@ const DATE = new Intl.DateTimeFormat('en-IN', {
 
 /** "6:00 pm" */
 export function formatTime(iso: string): string {
-  return TIME.format(Date.parse(iso));
+  return TIME.format(Date.parse(iso)).replace(
+    /\s(AM|PM)$/i,
+    (_, period: string) => ` ${period.toLowerCase()}`,
+  );
 }
 
 /** "Sun, 20 Dec" */
