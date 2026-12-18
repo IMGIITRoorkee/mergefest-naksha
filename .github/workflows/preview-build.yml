@@ -32,8 +32,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if grep -q 'SIL OPEN FONT LICENSE' <(curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/fonts/OFL.txt"); then
-            echo "VITE_MAP_BASE=/${{ github.event.repository.name }}/map/" >> "$GITHUB_ENV"
+          map_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/"
+          if grep -q 'SIL OPEN FONT LICENSE' <(curl -fsSL "$map_url/fonts/OFL.txt") && \
+            PUBLISHED_MAP_URL="$map_url" node --input-type=module -e '
+              import { campusTileUrls } from "./src/basemap.ts";
+              const urls = campusTileUrls(new URL(process.env.PUBLISHED_MAP_URL), [14, 15, 17]);
+              const failures = [];
+              for (const url of urls) {
+                try {
+                  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+                  const isHtml = response.headers.get("content-type")?.includes("text/html");
+                  const bytes = await response.arrayBuffer();
+                  if (!response.ok || isHtml || bytes.byteLength === 0) {
+                    failures.push(`${url}: HTTP ${response.status}, ${bytes.byteLength} bytes`);
+                  }
+                } catch (error) {
+                  failures.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
+                }
+              }
+              if (failures.length) {
+                console.error(`Published map tiles unavailable:\n${failures.join("\n")}`);
+                process.exitCode = 1;
+              }
+            '; then
+            echo "VITE_MAP_BASE=$map_url" >> "$GITHUB_ENV"
             tag="$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""' || true)"
             echo "tile_version=${tag:-published-map}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           else
@@ -50,6 +72,12 @@ jobs:
         run: |
           npm run build -- \
             --base "/${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/"
+
+      - name: Verify generated pages and map previews
+        env:
+          PLACE_BASE: /${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/
+          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
+        run: npm test
 
       - name: Package the preview
         run: |

@@ -63,6 +63,10 @@ test('the availability samples are distinct campus tiles in the generated tile g
   const samples = campusTileUrls(root).map((url) => url.href.slice(root.href.length));
   assert.equal(new Set(samples).size, 2);
   assert.ok(samples.every((path) => paths.has(path)));
+
+  const previewSamples = campusTileUrls(root, [14, 15, 17]).map((url) => url.href.slice(root.href.length));
+  assert.equal(previewSamples.length, 3);
+  assert.ok(previewSamples.every((path) => paths.has(path)));
 });
 
 test('both themes use local tiles and glyphs under the configured Pages path', () => {

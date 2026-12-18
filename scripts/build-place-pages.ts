@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { escapeHtml, retiredPageHtml } from './place-page-html.ts';
+import { placePreviewReadinessError } from './place-preview-readiness.ts';
 import { validateRetiredPlaceIds } from '../src/place-ids.ts';
 
 const base = (process.env.PLACE_BASE ?? '/').replace(/\/?$/, '/');
@@ -227,22 +228,65 @@ try {
     }
     if (existsSync(cached)) rmSync(cached, { force: true });
 
+    const vectorTileErrors: string[] = [];
+    let vectorTileResponses = 0;
+    const onVectorTileResponse = (response: import('playwright').Response) => {
+      if (!/\.pbf(?:[?#]|$)/i.test(response.url())) return;
+      if (response.ok()) vectorTileResponses++;
+      else vectorTileErrors.push(`${response.status()} ${response.url()}`);
+    };
+    const onVectorTileFailure = (request: import('playwright').Request) => {
+      if (/\.pbf(?:[?#]|$)/i.test(request.url())) {
+        vectorTileErrors.push(`${request.failure()?.errorText ?? 'request failed'} ${request.url()}`);
+      }
+    };
+
     try {
       if (simulatedFailure) {
         throw new Error(
           process.env.PLACE_IMAGE_FAIL_REASON ?? 'Injected image rendering failure for verification',
         );
       }
+      page.on('response', onVectorTileResponse);
+      page.on('requestfailed', onVectorTileFailure);
       await page.goto(
-        `http://127.0.0.1:${address.port}${base}place/${encodeURIComponent(id)}/`,
+        `http://127.0.0.1:${address.port}${base}place/${encodeURIComponent(id)}/?preview-place=${encodeURIComponent(id)}`,
         { waitUntil: 'domcontentloaded', timeout: 15000 },
       );
       await page.waitForSelector('.maplibregl-canvas', { timeout: 10000 });
       await page.evaluate(() => document.fonts.ready);
-      await page.waitForFunction(
-        () => document.documentElement.dataset.mapIdle === 'true',
-        { timeout: 30000 },
-      );
+
+      let readinessTimedOut = false;
+      try {
+        await page.waitForFunction(
+          () => {
+            const state = document.documentElement.dataset;
+            return state.mapIdle === 'true' || Boolean(state.mapError || state.mapLoadError);
+          },
+          { timeout: 30000 },
+        );
+      } catch {
+        readinessTimedOut = true;
+      }
+      const readiness = await page.evaluate(() => {
+        const state = document.documentElement.dataset;
+        return {
+          idle: state.mapIdle === 'true',
+          styleLoaded: state.mapStyleLoaded === 'true',
+          tilesLoaded: state.mapTilesLoaded === 'true',
+          sourceLoaded: state.mapSourceLoaded === 'true',
+          roadFeatureCount: Number(state.mapRoadFeatures ?? 0),
+          buildingFeatureCount: Number(state.mapBuildingFeatures ?? 0),
+          error: state.mapError || state.mapLoadError || undefined,
+        };
+      });
+      const readinessError = placePreviewReadinessError(readiness, vectorTileResponses);
+      if (readinessError) {
+        const timeout = readinessTimedOut ? 'Timed out after 30000 ms. ' : '';
+        const tileErrors = vectorTileErrors.length ? ` Tile errors: ${vectorTileErrors.join('; ')}` : '';
+        throw new Error(`${timeout}${readinessError}.${tileErrors}`);
+      }
+
       await page.evaluate(() => {
         document
           .querySelectorAll(
@@ -251,11 +295,16 @@ try {
           )
           .forEach((node) => node.remove());
         const pin = document.createElement('div');
+        pin.setAttribute('aria-hidden', 'true');
         pin.style.cssText =
-          'position:fixed;left:calc(50% + 110px);top:calc(50% - 24px);' +
-          'transform:translate(-50%,-100%);width:24px;height:24px;' +
-          'border-radius:50% 50% 50% 0;background:#b3364e;border:3px solid white;' +
-          'box-shadow:0 1px 5px #333;rotate:-45deg;z-index:9999';
+          'position:fixed;left:50%;top:50%;width:28px;height:40px;' +
+          'transform:translate(-50%,-100%);z-index:9999;' +
+          'filter:drop-shadow(0 1px 3px #333)';
+        pin.innerHTML =
+          '<svg viewBox="0 0 28 40" width="28" height="40" aria-hidden="true">' +
+          '<path d="M14 1C6.82 1 1 6.82 1 14c0 9.2 13 24.5 13 24.5S27 23.2 27 14C27 6.82 21.18 1 14 1Z" ' +
+          'fill="#b3364e" stroke="#fff" stroke-width="2"/>' +
+          '<circle cx="14" cy="14" r="4" fill="#fff"/></svg>';
         document.body.append(pin);
         const label = document.createElement('div');
         label.textContent = '© OpenStreetMap contributors';
@@ -271,6 +320,9 @@ try {
       console.error(
         `Preview image failed for ${id} (${name}): ${error instanceof Error ? error.message : String(error)}`,
       );
+    } finally {
+      page.off('response', onVectorTileResponse);
+      page.off('requestfailed', onVectorTileFailure);
     }
   }
 } catch (error) {
