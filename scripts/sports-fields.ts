@@ -269,6 +269,49 @@ function place(lines: Line[], box: FittedRectangle): Position[][] {
 
 const round = (n: number) => n.toFixed(1);
 
+/** How far a court marking may sit outside its outline: lines drawn on its edge. */
+const EDGE_TOLERANCE = 0.2;
+
+/**
+ * How far a track's lanes may sit outside its outline. Tracks are usually
+ * mapped as a line traced along the track, with few points on the bends, not
+ * around its outer edge, so the outer lanes can be a few metres out.
+ */
+const TRACK_TOLERANCE = 3;
+
+function distanceToSegment([x, y]: Point, [x1, y1]: Point, [x2, y2]: Point): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+}
+
+/**
+ * The first point of [lines] that is outside [ring] by more than
+ * [tolerance] metres, as its distance, or undefined if all are inside.
+ * The fitted rectangle only says the outline is roughly a rectangle, so this
+ * checks the outline itself, e.g. a court with a corner cut off.
+ */
+export function pointOutside(lines: Position[][], ring: Position[], tolerance = EDGE_TOLERANCE): number | undefined {
+  const frame = localFrame(ring[0]!);
+  const outline = ring.map(frame.toLocal);
+  for (const line of lines) {
+    for (const position of line) {
+      const point = frame.toLocal(position);
+      let inside = false;
+      let nearest = Infinity;
+      for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+        const [xi, yi] = outline[i]!;
+        const [xj, yj] = outline[j]!;
+        if ((yi > point[1]) !== (yj > point[1]) && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside;
+        nearest = Math.min(nearest, distanceToSegment(point, outline[j]!, outline[i]!));
+      }
+      if (!inside && nearest > tolerance) return nearest;
+    }
+  }
+  return undefined;
+}
+
 /**
  * How much to shrink [sport]'s markings to fit [box]: 1 when they fit as they
  * are. Outlines traced from aerial photos are often a little off, so a field
@@ -319,8 +362,14 @@ export function sportsMarkings(features: Feature[]): { markings: MarkingFeature[
     const box = ring && fitRectangle(ring);
     if (!box) continue;
     seen.add(osm);
-    const add = (kind: string, lines: Line[]) => {
-      for (const coordinates of place(lines, box)) {
+    const add = (kind: string, what: string, lines: Line[], tolerance?: number) => {
+      const placed = place(lines, box);
+      const outside = pointOutside(placed, ring, tolerance);
+      if (outside !== undefined) {
+        skipped.push({ osm, what, reason: `markings would cross the outline (${round(outside)} m outside it)` });
+        return;
+      }
+      for (const coordinates of placed) {
         markings.push({ type: 'Feature', tippecanoe: { layer: 'marking' }, geometry: { type: 'LineString', coordinates }, properties: { kind, osm } });
       }
     };
@@ -333,7 +382,7 @@ export function sportsMarkings(features: Feature[]): { markings: MarkingFeature[
         skipped.push({ osm, what: 'running track', reason: `outline doesn't look like a track (${round(box.length)} × ${round(box.width)} m, fills ${Math.round(box.fill * 100)}% of its box)` });
         continue;
       }
-      add('lane', trackLanes(box, lanes));
+      add('lane', 'running track', trackLanes(box, lanes), TRACK_TOLERANCE);
       continue;
     }
 
@@ -352,7 +401,7 @@ export function sportsMarkings(features: Feature[]): { markings: MarkingFeature[
     const scale = markingScale(sport, box);
     const lines = sport.lines().map((line) => line.map(([x, y]) => [x * scale, y * scale] as Point));
     if (sportName === 'cricket' && box.width >= 2 * 27.43 + 4 && box.length >= 2 * (27.43 + 10.06) + 4) lines.push(...cricketCircle());
-    add(sportName, lines);
+    add(sportName, sportName, lines);
   }
   return { markings, skipped };
 }

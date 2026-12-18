@@ -113,6 +113,19 @@ test('a field whose outline isn\'t a rectangle is left plain', () => {
   assert.match(skipped[0]!.reason, /isn't a rectangle/);
 });
 
+test('a field with a corner cut off is left plain if the markings would cross it', () => {
+  // Reported in review: a 28 × 15 m basketball court with a 3 × 2 m corner
+  // missing fills over 90% of its box, but the court's own corner is outside.
+  const cut = outline([[-14, -7.5], [14, -7.5], [14, 5.5], [11, 7.5], [-14, 7.5]]);
+  const { markings, skipped } = sportsMarkings([pitch(cut, { leisure: 'pitch', sport: 'basketball' })]);
+  assert.deepEqual(markings, []);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0]!.reason, /markings would cross the outline \(\d+\.\d m outside it\)/);
+  // With room around the court, the same cut misses the markings.
+  const roomy = outline([[-16, -9.5], [16, -9.5], [16, 7.5], [13, 9.5], [-16, 9.5]]);
+  assert.deepEqual(sportsMarkings([pitch(roomy, { leisure: 'pitch', sport: 'basketball' })]).skipped, []);
+});
+
 test('a pitch with no sport tag is reported; unknown sports are skipped quietly', () => {
   const { skipped } = sportsMarkings([
     pitch(rectangle(30, 18), { leisure: 'pitch' }, 1),
