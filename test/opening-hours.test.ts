@@ -1,12 +1,86 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getOpeningStatus, parseOpeningHours } from '../src/opening-hours.ts';
+import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from '../src/opening-hours.ts';
 import { validatePlaces } from '../src/places.ts';
 
 function atIst(year: number, month: number, day: number, hour: number, minute: number): Date {
   const utcMs = Date.UTC(year, month - 1, day, hour, minute) - 330 * 60_000;
   return new Date(utcMs);
 }
+
+const monday = atIst(2026, 12, 14, 10, 0);
+
+test('shows the Post Office week from Monday to Sunday, including the shorter Saturday', () => {
+  const schedule = parseOpeningHours('Mo-Fr 09:00-17:00; Sa 09:00-14:00');
+  assert.ok(schedule);
+  const week = formatWeeklyHours(schedule, monday);
+  assert.equal(week.length, 7);
+  assert.deepEqual(week[0], { day: 'Monday', hours: '9 am–5 pm' });
+  assert.deepEqual(week[5], { day: 'Saturday', hours: '9 am–2 pm' });
+  assert.deepEqual(week[6], { day: 'Sunday', hours: 'Closed' });
+});
+
+test('keeps a lunch break but combines touching and overlapping shifts', () => {
+  const schedule = parseOpeningHours('Mo 09:00-12:00,11:30-13:00,14:30-16:00,16:00-17:00');
+  assert.ok(schedule);
+  assert.equal(formatWeeklyHours(schedule, monday)[0]?.hours, '9 am–1 pm, 2:30 pm–5 pm');
+});
+
+test('shows both parts of an overnight shift across the week boundary', () => {
+  const schedule = parseOpeningHours('Su 22:00-02:00; Mo 01:00-03:00');
+  assert.ok(schedule);
+  const week = formatWeeklyHours(schedule, monday);
+  assert.equal(week[6]?.hours, '10 pm–midnight');
+  assert.equal(week[0]?.hours, 'Midnight–3 am');
+  assert.equal(schedule[1]?.shifts[0]?.openMinute, 60);
+});
+
+test('keeps a full day distinct from a full week and handles a midnight close', () => {
+  const schedule = parseOpeningHours('Mo 00:00-24:00; Tu 08:30-00:00');
+  assert.ok(schedule);
+  const week = formatWeeklyHours(schedule, monday);
+  assert.equal(week[0]?.hours, 'Open 24 hours');
+  assert.equal(week[1]?.hours, '8:30 am–midnight');
+  assert.equal(week[2]?.hours, 'Closed');
+  for (const raw of ['24/7', 'Mo-Su 00:00-12:00,12:00-24:00']) {
+    const fullWeek = parseOpeningHours(raw);
+    assert.ok(fullWeek);
+    assert.deepEqual(formatWeeklyHours(fullWeek, monday), []);
+  }
+});
+
+test('starts the list on the new day at midnight in India', () => {
+  const schedule = parseOpeningHours('Mo 09:00-12:00')!;
+  const before = new Date('2026-12-20T18:29:59Z');
+  const after = new Date('2026-12-20T18:30:00Z');
+  assert.equal(dateInIst(before), '2026-12-20');
+  assert.equal(dateInIst(after), '2026-12-21');
+  assert.deepEqual(formatWeeklyHours(schedule, before)[0], { day: 'Sunday', hours: 'Closed' });
+  assert.deepEqual(formatWeeklyHours(schedule, after)[0], { day: 'Monday', hours: '9 am–12 pm' });
+});
+
+test('SBI closes on second and fourth Saturdays and public holidays', () => {
+  const schedule = parseOpeningHours('Mo-Sa 10:00-16:00; Sa[2,4] off; PH off')!;
+  const holidays = [{ date: '2027-01-26', name: 'Republic Day' }];
+  for (const day of [2, 9, 16, 23, 30]) {
+    const week = formatWeeklyHours(schedule, atIst(2027, 1, day - 1, 11, 0), holidays);
+    const hours = day === 9 || day === 23 ? 'Closed' : '10 am–4 pm';
+    assert.deepEqual(week[1], { day: 'Saturday', hours });
+    assert.deepEqual(week[2], { day: 'Sunday', hours: 'Closed' });
+    if (day === 23) {
+      assert.deepEqual(week[4], { day: 'Tuesday', hours: 'Closed' });
+      assert.deepEqual(week[5], { day: 'Wednesday', hours: '10 am–4 pm' });
+    }
+  }
+});
+
+test('carries a real overnight shift into a holiday but not out of it', () => {
+  const schedule = parseOpeningHours('Mo-Su 22:00-02:00; PH off')!;
+  const holidays = [{ date: '2026-12-25', name: 'Christmas Day' }];
+  const week = formatWeeklyHours(schedule, atIst(2026, 12, 25, 1, 0), holidays);
+  assert.deepEqual(week[0], { day: 'Friday', hours: 'Midnight–2 am' });
+  assert.deepEqual(week[1], { day: 'Saturday', hours: '10 pm–midnight' });
+});
 
 test('parses standard weekday and Saturday schedules', () => {
   const schedule = parseOpeningHours('Mo-Fr 09:00-17:00; Sa 09:00-14:00');
