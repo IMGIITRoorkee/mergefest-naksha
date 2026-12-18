@@ -1,12 +1,23 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { tilePaths } from './map-data.ts';
 
 const minimum = { building: 4000, namedBuildings: 50, gate: 30, path: 60, road: 1000, landcover: 45, poi: 60 };
 
-export function checkMap(directory: string) {
+export function checkCampusSvg(directory: string, allowLegacy = false) {
+  const file = join(directory, 'campus.svg');
+  if (allowLegacy && !existsSync(file)) return;
+  const svg = readFileSync(file);
+  if (!svg.length) throw new Error('Empty campus.svg');
+  const gzipBytes = gzipSync(svg).length;
+  if (gzipBytes >= 100_000) throw new Error(`campus.svg must be under 100 KB gzipped, got ${gzipBytes} bytes`);
+  console.log('campus.svg', { bytes: svg.length, gzipBytes });
+}
+
+export function checkMap(directory: string, allowLegacy = false) {
   let tiles = 0;
   const zooms = new Map<string, Map<string, Set<string>>>();
   for (const path of tilePaths()) {
@@ -49,6 +60,7 @@ export function checkMap(directory: string) {
     const size = statSync(join(directory, 'fonts', file)).size;
     if (!size) throw new Error(`Missing font data: ${file}`);
   }
+  checkCampusSvg(directory, allowLegacy);
   const bytes = readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
     .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
@@ -56,4 +68,4 @@ export function checkMap(directory: string) {
   console.log({ tiles, bytes });
 }
 
-if (import.meta.main) checkMap('public/map');
+if (import.meta.main) checkMap('public/map', process.argv.includes('--allow-legacy'));

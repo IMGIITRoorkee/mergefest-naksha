@@ -163,6 +163,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function positionBelowTitleCard(): void {
+  if (document.body.classList.contains('has-overview')) return;
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
   noWebgl.style.top = top;
   noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
@@ -181,6 +182,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   positionBelowTitleCard();
 
   const placeButtons = new Map<string, HTMLButtonElement>();
+  let highlight: ((place?: Place) => void) | undefined;
   let lastFallbackHash = window.location.hash;
   const openFallbackPlace = (place: Place, updateHistory = true): void => {
     hidePlaceNotFound();
@@ -193,6 +195,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     const button = placeButtons.get(place.properties.id)!;
     button.after(placeDetails);
+    searchInput.value = place.properties.name;
+    highlight?.(place);
     showPlaceDetails(place);
   };
 
@@ -219,21 +223,43 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (window.location.hash === lastFallbackHash) return;
     lastFallbackHash = window.location.hash;
     const id = parsePlaceId(window.location.hash);
-    if (id === undefined) {
-      hidePlaceNotFound();
-      placeDetails.hidden = true;
-      return;
-    }
     const place = findPlace(id);
     if (place) {
       openFallbackPlace(place, false);
     } else {
+      searchInput.value = '';
+      window.clearInterval(fallbackHoursTimer);
       placeDetails.hidden = true;
-      showPlaceNotFound(id);
+      highlight?.();
+      if (id === undefined) hidePlaceNotFound();
+      else showPlaceNotFound(id);
     }
   };
   window.addEventListener('popstate', syncFallbackFromLocation);
   window.addEventListener('hashchange', syncFallbackFromLocation);
+
+  // Older basemap releases have no SVG. Search and the list work independently.
+  void import('./campus-overview.ts')
+    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace))
+    .then(select => {
+      if (!select) return;
+      highlight = select;
+      noWebgl.style.removeProperty('top');
+      noWebgl.style.removeProperty('max-height');
+      // The user may have navigated while the asset was loading.
+      highlight(findPlace(parsePlaceId(location.hash)));
+      // Keep a visible card in view across rotation without losing the user's
+      // place if they have already scrolled away to browse other rows.
+      new ResizeObserver(() => {
+        if (placeDetails.hidden) return;
+        const card = placeDetails.getBoundingClientRect();
+        const list = noWebgl.getBoundingClientRect();
+        if (placeDetails.contains(document.activeElement) ||
+            (card.top < list.bottom && card.bottom > list.top)) scrollToDetails();
+      }).observe(noWebgl);
+      if (!placeDetails.hidden) scrollToDetails();
+    })
+    .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 } else {
   const map = new MapLibreMap({
     container: 'map',
@@ -861,6 +887,10 @@ function showPlaceDetails(place: Place): void {
 
   placeDetails.hidden = false;
   title.focus({ preventScroll: true });
+  scrollToDetails();
+}
+
+function scrollToDetails(): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
