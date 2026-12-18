@@ -1,7 +1,9 @@
 {
   "way/289730185": { "local": "Mahatma Gandhi Central Library", "osm": "Mahatma Gandhi Central Library IIT Roorkee" },
+  "way/408149340": { "local": "Department of Chemistry", "osm": "Chemistry Department" },
   "way/289745340": { "local": "Department of Civil Engineering", "osm": "Civil Department" },
   "way/289739851": { "local": "Department of Computer Science and Engineering", "osm": "Computer Science & Electronics Department" },
+  "way/408149338": { "local": "Department of Electrical Engineering", "osm": "Electrical Engineering Department" },
   "relation/6110956": { "local": "Govind Bhawan", "osm": null },
   "relation/8255183": { "local": "James Thomason Building", "osm": "James Thomsan Building" },
   "node/2696640220": { "local": "Main Gate", "osm": "Main gate" },
