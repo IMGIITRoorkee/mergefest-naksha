@@ -61,10 +61,10 @@ export const CATEGORIES = {
     // Star
     icon: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
   },
-    food: {
+  food: {
     label: 'Food',
-    color: '#00796b',
-    darkColor: '#4dd0e1',
+    color: '#9800f8',
+    darkColor: '#30f0f0',
     // Fork and knife
     icon: '<path d="M5 3v7a3 3 0 0 0 6 0V3"/><path d="M8 3v18"/><path d="M17 3v18"/><path d="M17 3c2 1.5 2.5 5 2.5 7H17"/>',
   },
