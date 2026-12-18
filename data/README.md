@@ -13,11 +13,15 @@
 | `category` | yes | One of the keys in [`src/categories.ts`](../src/categories.ts). |
 | `aliases` | no | Campus nicknames such as `["MGCL"]`. Different places cannot share an alias, even if the spelling uses different case, spaces or dots. |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
-| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00` or `24/7`. |
+| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. |
 | `importance` | no | Optional label priority from `1` (most prominent, shown from zoom 14) to `3` (shown from zoom 15). When omitted, the category default is used. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
 When adding a new line, the order doesn't matter — `npm run check-data` tells you if anything is wrong, and `npm run fix-data` sorts places by `id` and puts the file in its standard layout.
+
+## Holidays
+
+`data/holidays.json` lists the institute's holidays as `{ "date": "YYYY-MM-DD", "name": "…" }`, from the Institute Holiday Calendar on iitr.ac.in. Add next year's when it is published. Dates include the year, so an old list can't make a place look closed: places just show their usual hours.
 
 ## Retiring a place id
 
