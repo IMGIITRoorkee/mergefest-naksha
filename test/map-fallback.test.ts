@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
@@ -9,6 +10,7 @@ import {
   ensurePlaceLayers,
   fallbackPlaceNames,
   supportsWebGL2,
+  watchMapContext,
 } from '../src/map-fallback.ts';
 
 const data = JSON.parse(readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8'));
@@ -37,6 +39,43 @@ test('fallback style is local and every place name is available without WebGL2',
   assert.equal(supportsWebGL2(() => ({ getContext: (type) => type === 'webgl2' ? {} : null })), true);
   assert.equal(supportsWebGL2(() => ({ getContext: () => null })), false);
   assert.equal(BASEMAP_TIMEOUT, 10_000);
+});
+
+test('a brief context loss does not flash the text view', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const map = new EventEmitter();
+  const changes: boolean[] = [];
+  watchMapContext(map, (visible) => changes.push(visible));
+  map.emit('webglcontextlost');
+  t.mock.timers.tick(500);
+  map.emit('webglcontextrestored');
+  map.emit('render');
+  t.mock.timers.tick(12_000);
+  assert.deepEqual(changes, []);
+});
+
+test('the text view stays up until a restored map renders, even across repeated losses', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const map = new EventEmitter();
+  const changes: boolean[] = [];
+  watchMapContext(map, (visible) => changes.push(visible));
+  map.emit('webglcontextlost');
+  t.mock.timers.tick(1500);
+  assert.deepEqual(changes, [true]);
+  map.emit('webglcontextrestored');
+  map.emit('webglcontextlost');
+  map.emit('render');
+  t.mock.timers.tick(12_000);
+  map.emit('webglcontextrestored');
+  assert.deepEqual(changes, [true]);
+  map.emit('render');
+  map.emit('render');
+  assert.deepEqual(changes, [true, false]);
+  map.emit('webglcontextlost');
+  t.mock.timers.tick(1500);
+  map.emit('webglcontextrestored');
+  map.emit('render');
+  assert.deepEqual(changes, [true, false, true, false]);
 });
 
 test('reinstalling map content does not duplicate its source or layers', () => {
