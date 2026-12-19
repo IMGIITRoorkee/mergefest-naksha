@@ -52,6 +52,7 @@ On Mondays at 03:23 UTC, **Check OpenStreetMap** creates, updates or reopens a s
 - `data/places.geojson` holds every place: an id, a name, a category, a point and, where there is one, the matching OpenStreetMap feature.
 - `src/categories.ts` lists the categories and their colours.
 - `src/places.ts` checks the data. CI runs it on every pull request.
+- `src/building-use.ts` lists what buildings are used for and their colours. `scripts/classify-buildings.ts` works out each building's use when the tiles are built: first from a place in `data/places.geojson`, then OpenStreetMap's `building` tag, then the mapped grounds it stands in, then a word like "Hostel" or "Department" in its name. A place you add recolours its building on the next tile build.
 - `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
 
 There's no backend and no database. The site is static files on GitHub Pages.
@@ -77,7 +78,7 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 
 ### Publishing
 
-The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
+The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, that every building has a use, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
 The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
 
