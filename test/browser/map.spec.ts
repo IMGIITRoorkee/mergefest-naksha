@@ -39,7 +39,9 @@ const test = base.extend({
 // The fallback labels sit 10 CSS pixels below the dots. Check the canvas too:
 // the DOM labels still appear if the WebGL circle layer goes missing.
 async function drawnDots(page: Page, places: typeof expected) {
-  const png = (await page.screenshot()).toString('base64');
+  const png = (await page.screenshot({
+    style: '.fallback-label { visibility: hidden; }',
+  })).toString('base64');
   return page.locator('.fallback-label').evaluateAll(async (labels, { png, places }) => {
     const image = new Image();
     image.src = 'data:image/png;base64,' + png;
