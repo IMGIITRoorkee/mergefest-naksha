@@ -1,4 +1,4 @@
-﻿import {
+import {
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -13,6 +13,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { highlightBuilding } from './building-highlight.ts';
+import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
@@ -619,7 +620,8 @@ export function startMapApp({
     const startHighlight = (): void => {
       if (clearHighlight || openedPopup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
       map.off('idle', startHighlight);
-      clearHighlight = highlightBuilding(map, place.geometry.coordinates);
+    const showEntrances = entranceMarkers(map, popup, content, onResize);
+      clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances);
     };
     startHighlight();
     if (!clearHighlight) map.on('idle', startHighlight);
