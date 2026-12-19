@@ -92,6 +92,11 @@ For data, trust only OpenStreetMap and your own eyes.
 An AI tool can't tell you where the library's entrance is.
 Never copy places from Google Maps or another map.
 
+### Adding an event
+
+Use `npm run add-event` with an existing place id and Roorkee local times.
+See [Events](data/README.md#events) for an example, the fields and what belongs on the map.
+
 ### Adding or fixing a place
 
 1. Read [data/README.md](data/README.md), especially where data may and may not come from.
