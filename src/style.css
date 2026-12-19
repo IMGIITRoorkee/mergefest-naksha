@@ -115,6 +115,19 @@ body {
   inset: 0;
 }
 
+/* Keep the canvas sized for recovery, including when the phone rotates. */
+#map[inert],
+#map[inert] * {
+  visibility: hidden;
+}
+
+#map[inert] ~ .map-tools #title-panel > p,
+#map[inert] ~ .map-tools #map-status,
+#place-editor[inert],
+#map[inert] ~ #no-webgl > p {
+  display: none;
+}
+
 .map-tools {
   position: absolute;
   top: 12px;
@@ -140,6 +153,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+#context-status:empty {
+  position: absolute;
+  padding: 0;
+  border: 0;
 }
 
 .map-tools .map-status button {
@@ -710,6 +729,40 @@ body {
   background: var(--hover);
 }
 
+.dropped-pin-nearest {
+  margin: 2px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.dropped-pin-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.dropped-pin-facts dt {
+  color: var(--muted);
+}
+
+.dropped-pin-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.dropped-pin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 8px;
+}
+
+.dropped-pin-actions > .place-share-button {
+  margin-top: 8px;
+}
+
 .place-share-button:focus-visible,
 .place-share-manual:focus-visible {
   outline: 2px solid var(--navy);
@@ -1223,4 +1276,24 @@ body {
 
 .preview-note a {
   color: inherit;
+}
+
+#open-now-toggle[aria-pressed='true'] {
+  background: var(--accent, #1a73e8);
+  color: #ffffff;
+  border-color: var(--accent, #1a73e8);
+}
+
+.open-now-note {
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
 }
