@@ -18,6 +18,7 @@ import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
+import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
@@ -659,6 +660,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+    // Panning moves the popup and doors together. Prefer keeping both visible.
+    const entrances = [...map.getContainer().querySelectorAll('.maplibregl-marker.entrance-badge')]
+      .map(marker => marker.getBoundingClientRect());
+    if (entrances.length) {
+      const shift = fullPopupShift(box, covers, { width, height }, GAP, entrances);
+      if (shift) return shift;
+    }
     return fullOnly
       ? fullPopupShift(box, covers, { width, height }, GAP)
       : popupShift(box, essential, covers, { width, height }, GAP);
@@ -773,12 +781,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     popup.getElement().addEventListener('keydown', (event) => {
       if (event.key === 'Escape') popup.remove();
     });
+    const showEntrances = entranceMarkers(map, popup, content, onResize);
+
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
     let clearHighlight: (() => void) | undefined;
     const startHighlight = (): void => {
       if (clearHighlight || openedPopup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
       map.off('idle', startHighlight);
-      clearHighlight = highlightBuilding(map, place.geometry.coordinates);
+      clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances);
     };
     startHighlight();
     if (!clearHighlight) map.on('idle', startHighlight);
