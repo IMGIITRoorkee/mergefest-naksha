@@ -22,6 +22,7 @@ import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
+import { openCategoryFilters } from './category-filters.ts';
 import { eventList } from './event-list.ts';
 import {
   eventsOnDay,
@@ -34,17 +35,35 @@ import {
 } from './events.ts';
 import type { Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
-import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import {
+  dateInIst,
+  formatWeeklyHours,
+  getOpeningStatus,
+  parseOpeningHours,
+} from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
-import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
+import {
+  fitPopupWidth,
+  fullPopupShift,
+  popupShift,
+  POPUP_WIDTH,
+} from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import {
+  clearedPlaceUrl,
+  formatPlaceHash,
+  parsePlaceId,
+} from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createShareControl } from './share-place.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
-import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
+import {
+  openSavedPlaces,
+  setUpSavedPlaces,
+  type SavedPlacesUi,
+} from './saved-places.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
@@ -62,6 +81,7 @@ let isDark =
   (!document.documentElement.dataset.theme && darkQuery.matches);
 
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+const categoryFilters = openCategoryFilters();
 let onThemeChange: (() => void) | undefined;
 
 function hasSavedTheme(): boolean {
@@ -76,7 +96,10 @@ function hasSavedTheme(): boolean {
 function syncThemeUi(dark: boolean, persist = false): void {
   isDark = dark;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.setAttribute(
+    'aria-label',
+    dark ? 'Switch to light mode' : 'Switch to dark mode',
+  );
   themeToggle.textContent = dark ? '☀️ Light' : '🌙 Dark';
   if (persist) {
     try {
@@ -107,7 +130,9 @@ const stressText = stressModules['../data/stress-places.geojson'];
 const rawPlacesText = useStress && stressText ? stressText : placesText;
 
 const places = JSON.parse(rawPlacesText) as PlaceCollection;
-const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
+const activePlaceIds = new Set(
+  places.features.map((place) => place.properties.id),
+);
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
@@ -118,8 +143,12 @@ let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
 function findPlace(id: string | undefined): Place | undefined {
-  const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
-  return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
+  const currentId = id
+    ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds)
+    : undefined;
+  return currentId
+    ? places.features.find((p) => p.properties.id === currentId)
+    : undefined;
 }
 
 const initialId = parsePlaceId(window.location.hash);
@@ -128,30 +157,46 @@ const initialPlace = findPlace(initialId);
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
 
-const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
+const mapRoot = new URL(
+  import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/',
+  location.href,
+);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
 const mapTools = document.querySelector<HTMLElement>('.map-tools')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
 const moreButton = document.querySelector<HTMLButtonElement>('#more-button')!;
 const titlePanel = document.querySelector<HTMLElement>('#title-panel')!;
-const compact = window.matchMedia('(max-width: 640px), (max-width: 1024px) and (max-height: 500px)');
+const compact = window.matchMedia(
+  '(max-width: 640px), (max-width: 1024px) and (max-height: 500px)',
+);
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
-const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
-const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
+const placeDetails = document.querySelector<HTMLDivElement>(
+  '#no-webgl-place-details',
+)!;
+const listButton =
+  document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
-const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
-const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
-const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+const searchClear = document.querySelector<HTMLButtonElement>(
+  '#place-search-clear',
+)!;
+const searchResults = document.querySelector<HTMLUListElement>(
+  '#place-search-results',
+)!;
+const searchStatus = document.querySelector<HTMLParagraphElement>(
+  '#place-search-status',
+)!;
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 let fallbackHoursTimer: number | undefined;
 
-const savedPlaces = openSavedPlaces((id) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds));
+const savedPlaces = openSavedPlaces((id) =>
+  resolvePlaceId(id, activePlaceIds, retiredPlaceIds),
+);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
 
@@ -166,16 +211,21 @@ function showActions(open: boolean): void {
 }
 
 function syncTitleCard(): void {
-  if (!compact.matches && document.activeElement === moreButton) searchInput.focus();
+  if (!compact.matches && document.activeElement === moreButton)
+    searchInput.focus();
   mapTools.classList.toggle('compact', compact.matches);
   moreButton.hidden = !compact.matches;
-  searchInput.placeholder = compact.matches ? 'Search places' : 'Name or nickname';
+  searchInput.placeholder = compact.matches
+    ? 'Search places'
+    : 'Name or nickname';
   showActions(titlePanel.contains(document.activeElement));
 }
 
 syncTitleCard();
 compact.addEventListener('change', syncTitleCard);
-moreButton.addEventListener('click', () => showActions(titlePanel.hidden === true));
+moreButton.addEventListener('click', () =>
+  showActions(titlePanel.hidden === true),
+);
 searchInput.addEventListener('focus', () => showActions(false));
 titleCard.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
@@ -253,7 +303,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  setUpPlaceSearch(
+    searchInput,
+    searchClear,
+    searchResults,
+    searchStatus,
+    places.features,
+    (place) => openFallbackPlace(place),
+  );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
     savedContainer,
@@ -300,18 +357,25 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  const legend = renderLegend();
+  const legend = renderLegend(applyCategoryFilters, syncFallbackLabels);
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
       'match',
       ['get', 'category'],
-      ...Object.entries(CATEGORIES).flatMap(([key, entry]) => [key, dark ? entry.darkColor : entry.color]),
+      ...Object.entries(CATEGORIES).flatMap(([key, entry]) => [
+        key,
+        dark ? entry.darkColor : entry.color,
+      ]),
       dark ? '#a0aab4' : '#555555',
     ] as unknown as ExpressionSpecification;
   }
 
-  function categoryIconSvg(iconMarkup: string, stroke: string, size = 48): string {
+  function categoryIconSvg(
+    iconMarkup: string,
+    stroke: string,
+    size = 48,
+  ): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${iconMarkup}</svg>`;
   }
 
@@ -354,7 +418,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         minzoom: 15.5,
         layout: {
           'icon-image': ['concat', 'icon-', ['get', 'category']],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.65, 18, 0.95],
+          'icon-size': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            15.5,
+            0.65,
+            18,
+            0.95,
+          ],
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
@@ -371,8 +443,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Medium'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 16, 12],
-          'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
-          'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 14, 0.7, 16, 0.7, 18, 1.4],
+          'text-variable-anchor': [
+            'bottom',
+            'top',
+            'left',
+            'right',
+            'top-left',
+            'top-right',
+            'bottom-left',
+            'bottom-right',
+          ],
+          'text-radial-offset': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14,
+            0.7,
+            16,
+            0.7,
+            18,
+            1.4,
+          ],
           'text-justify': 'auto',
           'text-max-width': 10,
           'text-padding': 0,
@@ -392,7 +483,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       (source) => map.addSource('places', source),
       (id) => Boolean(map.getLayer(id)),
       (layer) => map.addLayer(layer),
-      { type: 'geojson', data: rankedPlaces } satisfies GeoJSONSourceSpecification,
+      {
+        type: 'geojson',
+        data: rankedPlaces,
+      } satisfies GeoJSONSourceSpecification,
       layers,
     );
 
@@ -413,15 +507,48 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       'places',
     );
   }
+  function applyCategoryFilters(): void {
+    const enabled = categoryFilters.enabled();
+
+    const categoryFilter: ExpressionSpecification = [
+      'in',
+      ['get', 'category'],
+      ['literal', enabled],
+    ];
+
+    for (const layerId of ['places', 'place-icons', 'event-rings']) {
+      if (map.getLayer(layerId)) {
+        map.setFilter(layerId, categoryFilter);
+      }
+    }
+
+    if (map.getLayer('place-labels')) {
+      map.setFilter('place-labels', [
+        'all',
+        ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
+        categoryFilter,
+      ]);
+    }
+  }
 
   const labels = places.features.map(({ properties, geometry }) => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
+    element.dataset.category = properties.category;
     element.textContent = properties.name;
-    return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
+
+    return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(
+      geometry.coordinates,
+    );
   });
+
   function syncFallbackLabels(): void {
     labels.forEach((label) => {
+      const element = label.getElement();
+      const category = element.dataset.category as keyof typeof CATEGORIES;
+
+      element.hidden = !categoryFilters.isEnabled(category);
+
       if (usingRemoteStyle) label.remove();
       else label.addTo(map);
     });
@@ -429,14 +556,20 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.on('load', () => {
     addPlaces();
+    applyCategoryFilters();
     syncFallbackLabels();
     void basemapLoader.load();
   });
   map.on('style.load', () => {
     if (!usingRemoteStyle && map.getLayer('background')) {
-      map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
+      map.setPaintProperty(
+        'background',
+        'background-color',
+        isDark ? '#1b222a' : '#e9e6df',
+      );
     }
     addPlaces();
+    applyCategoryFilters();
     syncFallbackLabels();
     if (usingRemoteStyle) updateBasemapTheme();
   });
@@ -505,11 +638,18 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       () => openPopup(place, returnFocusTo),
     );
   }
-  setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+  setUpPlaceList(listButton, listDialog, places.features, (place) =>
+    selectPlace(place, listButton),
+  );
   // Paper is white, so the printed map is always the light one.
-  setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
+  setUpPrint(
+    printButton,
+    places.features,
+    basemap(mapRoot, false, places.features),
+  );
 
-  const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
+  const addButton =
+    document.querySelector<HTMLButtonElement>('#add-place-button')!;
   addButton.hidden = false;
   addButton.addEventListener('click', async () => {
     addButton.disabled = true;
@@ -548,35 +688,71 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     { capture: true },
   );
 
-  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
-    selectPlace(place, searchInput),
+  setUpPlaceSearch(
+    searchInput,
+    searchClear,
+    searchResults,
+    searchStatus,
+    places.features,
+    (place) => selectPlace(place, searchInput),
   );
-  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips);
+  savedPlacesUi = setUpSavedPlaces(
+    savedPlaces,
+    savedContainer,
+    places.features,
+    selectPlace,
+    focusWhenNoChips,
+  );
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
   function updateBasemapTheme(): void {
     for (const layer of basemap(mapRoot, isDark, places.features).layers) {
-      if (!map.getLayer(layer.id) || !('paint' in layer) || !layer.paint) continue;
+      if (!map.getLayer(layer.id) || !('paint' in layer) || !layer.paint)
+        continue;
       for (const [name, value] of Object.entries(layer.paint)) {
-        map.setPaintProperty(layer.id, name as Parameters<MapLibreMap['setPaintProperty']>[1], value);
+        map.setPaintProperty(
+          layer.id,
+          name as Parameters<MapLibreMap['setPaintProperty']>[1],
+          value,
+        );
       }
     }
   }
 
   onThemeChange = () => {
     if (map.getLayer('background')) {
-      map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
+      map.setPaintProperty(
+        'background',
+        'background-color',
+        isDark ? '#1b222a' : '#e9e6df',
+      );
     }
     if (map.getLayer('places')) {
       map.setPaintProperty('places', 'circle-color', categoryColor(isDark));
-      map.setPaintProperty('places', 'circle-stroke-color', isDark ? '#14181d' : '#ffffff');
+      map.setPaintProperty(
+        'places',
+        'circle-stroke-color',
+        isDark ? '#14181d' : '#ffffff',
+      );
     }
     if (map.getLayer('place-labels')) {
-      map.setPaintProperty('place-labels', 'text-color', isDark ? '#e6edf3' : '#1f2a33');
-      map.setPaintProperty('place-labels', 'text-halo-color', isDark ? '#0c0c0c' : '#ffffff');
+      map.setPaintProperty(
+        'place-labels',
+        'text-color',
+        isDark ? '#e6edf3' : '#1f2a33',
+      );
+      map.setPaintProperty(
+        'place-labels',
+        'text-halo-color',
+        isDark ? '#0c0c0c' : '#ffffff',
+      );
     }
     if (map.getLayer('event-rings')) {
-      map.setPaintProperty('event-rings', 'circle-stroke-color', isDark ? '#ffa94d' : '#c2410c');
+      map.setPaintProperty(
+        'event-rings',
+        'circle-stroke-color',
+        isDark ? '#ffa94d' : '#c2410c',
+      );
     }
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
@@ -584,20 +760,29 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   /** The places that have something on. */
   function eventPlaces(): PlaceCollection {
-    return { ...places, features: places.features.filter((place) => eventsByPlace.has(place.properties.id)) };
+    return {
+      ...places,
+      features: places.features.filter((place) =>
+        eventsByPlace.has(place.properties.id),
+      ),
+    };
   }
 
   /** Works out what's on, redraws the rings and waits for the next time that changes. */
   function refreshEvents(): void {
     const now = Date.now();
-    const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
+    const shown = previewDay
+      ? eventsOnDay(events, previewDay)
+      : eventsToShow(events, now);
     eventsByPlace = groupByPlace(shown);
     map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
-    if (openedPopup?.isOpen() && openedPlace) refreshPopupEvents(openedPopup, openedPlace);
+    if (openedPopup?.isOpen() && openedPlace)
+      refreshPopupEvents(openedPopup, openedPlace);
 
     clearTimeout(eventTimer);
     // A preview shows a whole day, so it never changes.
-    if (!previewDay) eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
+    if (!previewDay)
+      eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
   }
 
   /** Swaps the list in an open popup for an up-to-date one, so ended events go and "On now" moves on. */
@@ -645,11 +830,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const GAP = 8;
 
   /** How far the popup must move to be on screen and clear of the map overlays. */
-  function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
+  function measurePopupShift(
+    popup: Popup,
+    fullOnly = false,
+  ): [number, number] | undefined {
     const element = popup.getElement();
     const box = element.getBoundingClientRect();
     const title = element.querySelector('.place h2')!.getBoundingClientRect();
-    const close = element.querySelector('.maplibregl-popup-close-button')!.getBoundingClientRect();
+    const close = element
+      .querySelector('.maplibregl-popup-close-button')!
+      .getBoundingClientRect();
     const essential = {
       left: Math.min(title.left, close.left),
       top: Math.min(title.top, close.top),
@@ -657,14 +847,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       bottom: Math.max(title.bottom, close.bottom),
     };
     const { clientWidth: width, clientHeight: height } = map.getContainer();
-    const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+    const covers = [
+      mapTools,
+      legend,
+      ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl'),
+    ]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
     // Panning moves the popup and doors together. Prefer keeping both visible.
-    const entrances = [...map.getContainer().querySelectorAll('.maplibregl-marker.entrance-badge')]
-      .map(marker => marker.getBoundingClientRect());
+    const entrances = [
+      ...map
+        .getContainer()
+        .querySelectorAll('.maplibregl-marker.entrance-badge'),
+    ].map((marker) => marker.getBoundingClientRect());
     if (entrances.length) {
-      const shift = fullPopupShift(box, covers, { width, height }, GAP, entrances);
+      const shift = fullPopupShift(
+        box,
+        covers,
+        { width, height },
+        GAP,
+        entrances,
+      );
       if (shift) return shift;
     }
     return fullOnly
@@ -699,7 +902,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
     // Bring the dot out from under the card too.
     const dot = map.project(popup.getLngLat());
-    if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
+    if (dot.x < card.right + GAP && dot.y < top)
+      map.panBy([0, dot.y - top], { duration: 0 });
     for (let step = 0; step < 6; step++) {
       const shift = measurePopupShift(popup);
       if (!shift) break;
@@ -737,7 +941,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     savedPlacesUi?.opened(place);
     const { element: content, cleanup } = popupContent(place);
     // MapLibre would focus the close button, skipping the place details for screen readers.
-    const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
+    const popup = new Popup({
+      offset: 12,
+      maxWidth: `${POPUP_WIDTH}px`,
+      focusAfterOpen: false,
+    })
       .setLngLat(place.geometry.coordinates)
       .setDOMContent(content)
       .addTo(map);
@@ -756,10 +964,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       });
     };
     const watched = [legend, mapTools, popup.getElement()];
-    const dimensions = () => watched.map((element) => {
-      const box = element.getBoundingClientRect();
-      return `${box.width}/${box.height}`;
-    }).join(';');
+    const dimensions = () =>
+      watched
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return `${box.width}/${box.height}`;
+        })
+        .join(';');
     let previousDimensions = dimensions();
     const overlayObserver = new ResizeObserver(() => {
       const next = dimensions();
@@ -786,9 +997,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
     let clearHighlight: (() => void) | undefined;
     const startHighlight = (): void => {
-      if (clearHighlight || openedPopup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
+      if (
+        clearHighlight ||
+        openedPopup !== popup ||
+        !usingRemoteStyle ||
+        !map.getSource('openmaptiles')
+      )
+        return;
       map.off('idle', startHighlight);
-      clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances);
+      clearHighlight = highlightBuilding(
+        map,
+        place.geometry.coordinates,
+        showEntrances,
+      );
     };
     startHighlight();
     if (!clearHighlight) map.on('idle', startHighlight);
@@ -799,7 +1020,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       clearHighlight?.();
       if (openedPopup === popup) {
         openedPopup = undefined;
-        if (!suppressCloseHistory && parsePlaceId(window.location.hash) !== undefined) {
+        if (
+          !suppressCloseHistory &&
+          parsePlaceId(window.location.hash) !== undefined
+        ) {
           history.pushState(null, '', clearedPlaceUrl(window.location));
           lastHandledHash = window.location.hash;
         }
@@ -807,7 +1031,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       // Focus falls back to body when popup content was focused.
       if (document.activeElement !== document.body) return;
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
-      const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
+      const target =
+        lastInputWasTouch && returnFocusTo === searchInput
+          ? map.getCanvas()
+          : returnFocusTo;
       if (target === listButton && titlePanel.hidden) moreButton.focus();
       // A chip can be gone by now, cleared or pushed out by newer places.
       else if (!target.isConnected) focusWhenNoChips().focus();
@@ -857,7 +1084,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   window.addEventListener('popstate', syncFromLocation);
   window.addEventListener('hashchange', syncFromLocation);
 
-  function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
+  function popupContent(place: Place): {
+    element: HTMLElement;
+    cleanup?: () => void;
+  } {
     const { name, category, opening_hours, osm } = place.properties;
     const { label, color, darkColor, icon } = CATEGORIES[category];
     const root = document.createElement('div');
@@ -924,7 +1154,8 @@ function appendHours(root: HTMLElement, raw?: string): number | undefined {
   if (root === placeDetails) {
     details.addEventListener('toggle', () => {
       if (details.open) {
-        const target = root.offsetHeight <= noWebgl.clientHeight ? root : details;
+        const target =
+          root.offsetHeight <= noWebgl.clientHeight ? root : details;
         target.scrollIntoView({ block: 'nearest' });
       }
     });
@@ -998,23 +1229,32 @@ function showPlaceDetails(place: Place): void {
     placeDetails.append(link);
   }
   placeDetails.append(createPlaceActions(place));
-  fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
+  fallbackHoursTimer = appendHours(
+    placeDetails,
+    place.properties.opening_hours,
+  );
   placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
   title.focus({ preventScroll: true });
-  placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
+  placeDetails.scrollIntoView({
+    block:
+      placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest',
+  });
 }
 
-function renderLegend(): HTMLElement {
+function renderLegend(
+  applyCategoryFilters: () => void,
+  syncFallbackLabels: () => void,
+): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
-  aside.setAttribute('aria-label', 'Map legend');
+  aside.setAttribute('aria-label', 'Category filters');
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'legend-toggle';
-  toggle.textContent = 'Legend';
+  toggle.textContent = 'Categories';
 
   const setOpen = (next: boolean): void => {
     toggle.setAttribute('aria-expanded', String(next));
@@ -1028,19 +1268,71 @@ function renderLegend(): HTMLElement {
     setOpen(aside.dataset.open !== 'true');
   });
 
+  const checkboxes: HTMLInputElement[] = [];
   const list = document.createElement('ul');
   list.className = 'legend-list';
 
-  for (const { label, color, darkColor } of Object.values(CATEGORIES)) {
+  const emptyMessage = document.createElement('p');
+  emptyMessage.className = 'legend-empty';
+  emptyMessage.textContent = 'No categories shown';
+  emptyMessage.setAttribute('role', 'status');
+
+  for (const [category, { label, color, darkColor }] of Object.entries(
+    CATEGORIES,
+  )) {
     const item = document.createElement('li');
-    item.className = 'legend-item';
-    item.style.setProperty('--dot-light', color);
-    item.style.setProperty('--dot-dark', darkColor);
-    item.textContent = label;
+
+    const categoryLabel = document.createElement('label');
+    categoryLabel.className = 'legend-item';
+    categoryLabel.style.setProperty('--dot-light', color);
+    categoryLabel.style.setProperty('--dot-dark', darkColor);
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'category-filter-checkbox';
+    checkbox.checked = categoryFilters.isEnabled(
+      category as keyof typeof CATEGORIES,
+    );
+    checkboxes.push(checkbox);
+
+    const text = document.createElement('span');
+    text.textContent = label;
+
+    checkbox.addEventListener('change', () => {
+      categoryFilters.setEnabled(
+        category as keyof typeof CATEGORIES,
+        checkbox.checked,
+      );
+      applyCategoryFilters();
+      syncFallbackLabels();
+      emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+    });
+
+    categoryLabel.append(checkbox, text);
+    item.append(categoryLabel);
     list.append(item);
   }
 
-  aside.append(toggle, list);
+  const showAllButton = document.createElement('button');
+  showAllButton.type = 'button';
+  showAllButton.className = 'legend-show-all';
+  showAllButton.textContent = 'Show all';
+
+  showAllButton.addEventListener('click', () => {
+    categoryFilters.showAll();
+
+    checkboxes.forEach((checkbox) => {
+      checkbox.checked = true;
+    });
+
+    applyCategoryFilters();
+    syncFallbackLabels();
+    emptyMessage.hidden = true;
+  });
+
+  emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+
+  aside.append(toggle, list, showAllButton, emptyMessage);
   document.body.append(aside);
   return aside;
 }
