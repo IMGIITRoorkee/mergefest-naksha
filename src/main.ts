@@ -203,11 +203,33 @@ titleCard.addEventListener('keydown', (event) => {
   }
 });
 
-let dismissedHolidayDate: string | null = null;
+const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
+
+function readDismissedHolidayDate(): string | null {
+  try {
+    return sessionStorage.getItem(DISMISSED_HOLIDAY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedHolidayDate(date: string): void {
+  try {
+    sessionStorage.setItem(DISMISSED_HOLIDAY_KEY, date);
+  } catch {}
+}
+
+let dismissedHolidayDate: string | null = readDismissedHolidayDate();
+let renderedHolidayKey: string | null = null;
 
 function syncHolidayNotice(): void {
   const activeDate = previewDay ?? dateInIst(new Date());
-  const message = dismissedHolidayDate === activeDate ? null : formatHolidayNotice(activeDate, holidays);
+  const isDismissed = dismissedHolidayDate === activeDate;
+  const message = isDismissed ? null : formatHolidayNotice(activeDate, holidays);
+  const nextKey = `${activeDate}:${isDismissed ? 'dismissed' : (message ?? 'none')}`;
+  if (nextKey === renderedHolidayKey) return;
+  renderedHolidayKey = nextKey;
+
   if (!message) {
     holidayNotice.hidden = true;
     noWebglHolidayNotice.hidden = true;
@@ -224,6 +246,7 @@ function syncHolidayNotice(): void {
   dismiss.textContent = '×';
   dismiss.addEventListener('click', () => {
     dismissedHolidayDate = activeDate;
+    writeDismissedHolidayDate(activeDate);
     syncHolidayNotice();
   });
   holidayNotice.append(text, dismiss);
