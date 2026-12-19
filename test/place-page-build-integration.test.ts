@@ -11,7 +11,7 @@ let dir: string;
 before(() => { dir = buildFixture(); });
 after(() => removeFixture(dir));
 function build(dir:string,env:Record<string,string>={}) {
-  return spawnSync(process.execPath,['scripts/build-place-pages.ts'],{cwd:dir,env:{...process.env,PLACE_BASE:base,SITE_ORIGIN:'https://example.test',...env},encoding:'utf8',timeout:90000});
+  return spawnSync(process.execPath,['scripts/build-place-pages.ts'],{cwd:dir,env:{...process.env,PLACE_BASE:base,SITE_ORIGIN:'https://example.test',PLACE_IMAGE_CACHE:join(repo,'.place-image-cache'),...env},encoding:'utf8',timeout:90000});
 }
 
 test('one failed image is logged and isolated while all other pages and images are emitted',()=>{
