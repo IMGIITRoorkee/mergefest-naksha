@@ -1,4 +1,5 @@
 import {
+  FullscreenControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -32,14 +33,14 @@ import {
   previewDayFrom,
   type CampusEvent,
 } from './events.ts';
-import type { Holiday } from './holidays.ts';
+import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { getOpenPlaceIds } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
@@ -160,6 +161,8 @@ const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggl
 const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const holidayNotice = document.querySelector<HTMLElement>('#holiday-notice')!;
+const noWebglHolidayNotice = document.querySelector<HTMLElement>('#no-webgl-holiday-notice')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const pinButton = document.querySelector<HTMLButtonElement>('#drop-pin-button')!;
@@ -203,6 +206,60 @@ titleCard.addEventListener('keydown', (event) => {
   }
 });
 
+const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
+
+function readDismissedHolidayDate(): string | null {
+  try {
+    return sessionStorage.getItem(DISMISSED_HOLIDAY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedHolidayDate(date: string): void {
+  try {
+    sessionStorage.setItem(DISMISSED_HOLIDAY_KEY, date);
+  } catch {}
+}
+
+let dismissedHolidayDate: string | null = readDismissedHolidayDate();
+let renderedHolidayKey: string | null = null;
+
+function syncHolidayNotice(): void {
+  const activeDate = previewDay ?? dateInIst(new Date());
+  const isDismissed = dismissedHolidayDate === activeDate;
+  const message = isDismissed ? null : formatHolidayNotice(activeDate, holidays);
+  const nextKey = `${activeDate}:${isDismissed ? 'dismissed' : (message ?? 'none')}`;
+  if (nextKey === renderedHolidayKey) return;
+  renderedHolidayKey = nextKey;
+
+  if (!message) {
+    holidayNotice.hidden = true;
+    noWebglHolidayNotice.hidden = true;
+    positionBelowTitleCard();
+    return;
+  }
+
+  holidayNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = message;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss holiday notice');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', () => {
+    dismissedHolidayDate = activeDate;
+    writeDismissedHolidayDate(activeDate);
+    syncHolidayNotice();
+  });
+  holidayNotice.append(text, dismiss);
+  holidayNotice.hidden = false;
+
+  noWebglHolidayNotice.textContent = message;
+  noWebglHolidayNotice.hidden = false;
+  positionBelowTitleCard();
+}
+
 function showPlaceNotFound(id: string): void {
   showNotice(`Place not found: "${id}"`);
 }
@@ -240,6 +297,8 @@ const titleObserver = new ResizeObserver(positionBelowTitleCard);
 titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
+syncHolidayNotice();
+window.setInterval(syncHolidayNotice, 60_000);
 
 const placeButtons = new Map<string, HTMLButtonElement>();
 let lastHandledHash = window.location.hash;
@@ -340,6 +399,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
+  if (document.fullscreenEnabled) {
+    map.addControl(
+      new FullscreenControl({ container: document.documentElement }),
+      'bottom-right'
+    );
+  }
   const legend = renderLegend();
 
   function categoryColor(dark: boolean): ExpressionSpecification {
@@ -759,7 +824,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const here = eventsByPlace.get(place.properties.id);
     if (!here) return undefined;
     const heading = previewDay ? formatDay(previewDay) : 'Today';
-    return eventList(here, heading, previewDay ? null : Date.now());
+    const link = placeShareUrl(location, place.properties.id);
+    return eventList(here, heading, previewDay ? null : Date.now(), place.properties.name, link);
   }
 
   refreshEvents();
