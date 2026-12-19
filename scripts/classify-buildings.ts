@@ -12,16 +12,16 @@ export interface Classified {
   onCampus: boolean;
 }
 
-// A landmark can be anything, and "student life" isn't one of the uses.
-const USE_OF_CATEGORY: Record<Category, BuildingUse> = {
+// A landmark can be anything, so it leaves the decision to the other rules.
+const USE_OF_CATEGORY: Record<Category, BuildingUse | undefined> = {
   academic: 'academic',
   bhawan: 'bhawan',
   sports: 'sports',
   services: 'services',
   health: 'services',
   food: 'services',
-  'student-life': 'other',
-  landmark: 'other',
+  'student-life': 'services',
+  landmark: undefined,
 };
 
 const USE_OF_TAG: Record<string, BuildingUse> = {
@@ -33,7 +33,7 @@ const USE_OF_TAG: Record<string, BuildingUse> = {
 };
 
 const STUDENT_HOUSING = /\b(hostel|bhawan|bhavan)\b/i;
-const DEPARTMENT = /\b(department|engineering)\b/i;
+const ACADEMIC = /\b(department|engineering|convocation)\b/i;
 
 function allAre(use: BuildingUse, tags: string[]): Record<string, BuildingUse> {
   return Object.fromEntries(tags.map((tag) => [tag, use]));
@@ -93,6 +93,7 @@ function usesFromPlaces(buildings: Feature[], places: readonly Place[]): Map<str
 
   for (const { properties, geometry } of places) {
     const use = USE_OF_CATEGORY[properties.category];
+    if (!use) continue;
     if (properties.osm && refs.has(properties.osm)) {
       add(linked, properties.osm, use);
       continue;
@@ -130,7 +131,7 @@ function classify(
   }
   if (fromGrounds) return { use: fromGrounds, rule: 'grounds' };
   if (isStudentHousing) return { use: 'bhawan', rule: 'name' };
-  if (DEPARTMENT.test(namesOf(tags))) return { use: 'academic', rule: 'name' };
+  if (ACADEMIC.test(namesOf(tags))) return { use: 'academic', rule: 'name' };
   if (fromEatery) return { use: fromEatery, rule: 'place' };
   return { use: 'other', rule: 'none' };
 }

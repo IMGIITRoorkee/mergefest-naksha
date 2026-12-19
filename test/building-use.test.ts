@@ -41,8 +41,15 @@ function classify(feature: Feature, places: Place[] = []) {
 test('a place on the building decides before its tag and name', () => {
   const hostel = building(1, { building: 'university', name: 'Some Hostel' });
   assert.equal(classify(hostel, [place('sports')]), 'sports by place');
-  assert.equal(classify(hostel, [place('landmark')]), 'other by place');
+  assert.equal(classify(hostel, [place('student-life')]), 'services by place');
   assert.equal(classify(hostel, [place('health')]), 'services by place');
+});
+
+test('a landmark leaves the decision to the other rules', () => {
+  const landmark = [place('landmark', 'way/1')];
+  assert.equal(classify(building(1, { building: 'university' }), landmark), 'academic by tag');
+  assert.equal(classify(building(1, { building: 'yes', name: 'Convocation Hall' }), landmark), 'academic by name');
+  assert.equal(classify(building(1, { building: 'yes' }), landmark), 'other by none');
 });
 
 test('a place linked to the building counts even when its point is outside it', () => {
