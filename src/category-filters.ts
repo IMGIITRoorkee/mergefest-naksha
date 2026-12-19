@@ -1,6 +1,6 @@
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 
-const STORAGE_KEY = 'naksha.category-filters.v1';
+const STORAGE_KEY = 'naksha.category-filters.v2';
 
 type CategoryFilterStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -30,9 +30,9 @@ export function openCategoryFilters(
 ): CategoryFilters {
   const allCategories = Object.keys(CATEGORIES) as Category[];
 
-  let enabledCategories = new Set<Category>(allCategories);
+  // Store disabled categories so newly added categories are enabled by default.
+  let disabledCategories = new Set<Category>();
 
-  // Restore previously saved preferences when possible.
   try {
     const saved = storage().getItem(STORAGE_KEY);
 
@@ -40,7 +40,7 @@ export function openCategoryFilters(
       const parsed: unknown = JSON.parse(saved);
 
       if (Array.isArray(parsed)) {
-        enabledCategories = new Set(
+        disabledCategories = new Set(
           parsed.filter((value): value is Category => isCategory(value)),
         );
       }
@@ -52,7 +52,7 @@ export function openCategoryFilters(
 
   function save(): void {
     try {
-      storage().setItem(STORAGE_KEY, JSON.stringify([...enabledCategories]));
+      storage().setItem(STORAGE_KEY, JSON.stringify([...disabledCategories]));
     } catch {
       // Saving may fail, but filtering must continue to work.
     }
@@ -60,20 +60,20 @@ export function openCategoryFilters(
 
   return {
     enabled() {
-      return allCategories.filter((category) =>
-        enabledCategories.has(category),
+      return allCategories.filter(
+        (category) => !disabledCategories.has(category),
       );
     },
 
     isEnabled(category) {
-      return enabledCategories.has(category);
+      return !disabledCategories.has(category);
     },
 
     setEnabled(category, enabled) {
       if (enabled) {
-        enabledCategories.add(category);
+        disabledCategories.delete(category);
       } else {
-        enabledCategories.delete(category);
+        disabledCategories.add(category);
       }
 
       save();
@@ -84,7 +84,7 @@ export function openCategoryFilters(
     },
 
     showAll() {
-      enabledCategories = new Set(allCategories);
+      disabledCategories.clear();
       save();
     },
   };

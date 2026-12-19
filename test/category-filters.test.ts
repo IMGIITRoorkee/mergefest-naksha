@@ -9,7 +9,7 @@ function createStorage(initial?: string) {
   const data = new Map<string, string>();
 
   if (initial !== undefined) {
-    data.set('naksha.category-filters.v1', initial);
+    data.set('naksha.category-filters.v2', initial);
   }
 
   return {
@@ -62,6 +62,15 @@ test('remembers preferences between visits', () => {
   assert.equal(nextVisit.isEnabled('academic'), true);
 });
 
+test('enables newly added categories when restoring saved preferences', () => {
+  const storage = createStorage(JSON.stringify(['academic']));
+
+  const filters = openCategoryFilters(() => storage);
+
+  assert.equal(filters.isEnabled('academic'), false);
+  assert.equal(filters.isEnabled('food'), true);
+});
+
 test('ignores invalid saved category names', () => {
   const storage = createStorage(
     JSON.stringify(['academic', 'invalid-category', 'sports']),
@@ -69,7 +78,12 @@ test('ignores invalid saved category names', () => {
 
   const filters = openCategoryFilters(() => storage);
 
-  assert.deepEqual(filters.enabled(), ['academic', 'sports']);
+  assert.deepEqual(
+    filters.enabled(),
+    allCategories.filter(
+      (category) => !['academic', 'sports'].includes(category),
+    ),
+  );
 });
 
 test('continues working when storage is unavailable', () => {
