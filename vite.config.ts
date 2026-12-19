@@ -44,11 +44,46 @@ function publicData(): Plugin {
   };
 }
 
+
+// Preload the lazy map-app chunk and its CSS without competing with the worker.
+function preloadMapApp(): Plugin {
+  let base = '/';
+  return {
+    name: 'preload-map-app',
+    enforce: 'post',
+    configResolved(config) {
+      base = config.base.endsWith('/') ? config.base : `${config.base}/`;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const tags = [];
+        for (const item of Object.values(ctx.bundle ?? {})) {
+          if (item.type === 'chunk' && item.name === 'map-app') {
+            tags.push({
+              tag: 'link',
+              attrs: { rel: 'modulepreload', crossorigin: true, href: `${base}${item.fileName}` },
+              injectTo: 'head' as const,
+            });
+          } else if (item.fileName.includes('map-app') && item.fileName.endsWith('.css')) {
+            tags.push({
+              tag: 'link',
+              attrs: { rel: 'preload', as: 'style', crossorigin: true, href: `${base}${item.fileName}` },
+              injectTo: 'head' as const,
+            });
+          }
+        }
+        return tags;
+      },
+    },
+  };
+}
+
 const publishedMap = 'https://imgiitroorkee.github.io/mergefest-naksha/map/';
 const mapBase = process.env.VITE_MAP_BASE || (existsSync('public/map/fonts/OFL.txt') ? '' : publishedMap);
 
 export default defineConfig({
-  plugins: [publicData()],
+  plugins: [publicData(), preloadMapApp()],
   define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase) },
   build: {
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.

@@ -1,9 +1,10 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Naksha · IIT Roorkee campus map</title>
+    <link rel="preconnect" href="https://imgiitroorkee.github.io" crossorigin />
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
     <script>
       try {
@@ -18,7 +19,12 @@
     </script>
   </head>
   <body>
-    <div id="map"></div>
+    <div id="map" aria-busy="true">
+      <div id="map-loading" class="map-loading" role="status" aria-live="polite">
+        <span class="map-loading-spinner" aria-hidden="true"></span>
+        <span>Loading map...</span>
+      </div>
+    </div>
     <div class="map-tools">
       <header class="title-card" aria-label="Naksha">
         <div class="place-search">
@@ -69,6 +75,10 @@
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
+      </div>
+      <div id="map-load-error" class="map-status" role="alert" hidden>
+        <span>Could not download the map. Check your connection and try again.</span>
+        <button id="retry-map-load" type="button">Try again</button>
       </div>
     </div>
     <section id="no-webgl" class="no-webgl" hidden>

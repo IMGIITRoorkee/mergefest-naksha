@@ -951,13 +951,13 @@ body {
 }
 
 .legend-toggle::after {
-  content: '▾';
+  content: 'â–¾';
   font-size: 11px;
   color: var(--muted);
 }
 
 .legend-card[data-open='true'] .legend-toggle::after {
-  content: '▴';
+  content: 'â–´';
 }
 
 .legend-list {
@@ -1080,7 +1080,7 @@ body {
 }
 
 .weekly-hours [aria-current] th::after {
-  content: ' · Today';
+  content: ' Â· Today';
   font-size: 11px;
 }
 
@@ -1186,6 +1186,53 @@ body {
 
 .preview-note a {
   color: inherit;
+}
+
+#map {
+  background: #e9e6df;
+}
+
+:root[data-theme='dark'] #map {
+  background: #1b222a;
+}
+
+.map-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.map-loading[hidden] {
+  display: none;
+}
+
+.map-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--navy);
+  border-radius: 50%;
+  animation: map-spin 0.8s linear infinite;
+}
+
+@keyframes map-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-loading-spinner {
+    animation: none;
+  }
 }
 
 #open-now-toggle[aria-pressed='true'] {

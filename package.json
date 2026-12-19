@@ -9,7 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-                    "stress-data":  "node scripts/generate-stress-places.ts",
+    "stress-data": "node scripts/generate-stress-places.ts",
     "dev": "vite",
     "build": "vite build",
     "build:map": "node scripts/build-map.ts",
@@ -21,6 +21,7 @@
     "check-osm": "node scripts/check-osm.ts",
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
+    "check:bundle": "node scripts/check-bundle.ts",
     "add-event": "node scripts/add-event.ts",
     "update-campus-boundary": "node scripts/update-campus-boundary.ts"
   },

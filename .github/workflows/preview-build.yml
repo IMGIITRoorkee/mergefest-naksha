@@ -36,6 +36,7 @@ jobs:
           npm run build -- \
             --base "/${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/"
 
+      - run: npm run check:bundle
       - name: Package the preview
         run: |
           mkdir preview
