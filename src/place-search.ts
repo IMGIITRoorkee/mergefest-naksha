@@ -1,8 +1,10 @@
+import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findPlaces, normalizePlaceQuery } from './search.ts';
 
 export function setUpPlaceSearch(
   input: HTMLInputElement,
+  clearButton: HTMLButtonElement,
   list: HTMLUListElement,
   status: HTMLParagraphElement,
   places: readonly Place[],
@@ -10,6 +12,10 @@ export function setUpPlaceSearch(
 ): void {
   let matches: Place[] = [];
   let activeIndex = -1;
+
+  function syncClearButton(): void {
+    clearButton.hidden = input.value.length === 0;
+  }
 
   function closeResults(): void {
     matches = [];
@@ -21,13 +27,22 @@ export function setUpPlaceSearch(
     status.textContent = '';
   }
 
+  function clear(): void {
+    input.value = '';
+    syncClearButton();
+    closeResults();
+    input.focus();
+  }
+
   function choose(place: Place): void {
     input.value = place.properties.name;
+    syncClearButton();
     closeResults();
     onChoose(place);
   }
 
   function showResults(): void {
+    syncClearButton();
     closeResults();
     matches = findPlaces(places, input.value);
     if (matches.length === 0) {
@@ -35,21 +50,30 @@ export function setUpPlaceSearch(
       return;
     }
 
+    status.textContent = matches.length === 1 ? '1 match' : `${matches.length} matches`;
     for (const place of matches) {
       const option = document.createElement('li');
       option.id = `place-result-${place.properties.id}`;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
       option.textContent = place.properties.name;
+      const category = document.createElement('span');
+      category.textContent = CATEGORIES[place.properties.category].label;
+      option.append(category);
       option.addEventListener('click', () => choose(place));
       list.append(option);
     }
     list.hidden = false;
+    list.scrollTop = 0;
     input.setAttribute('aria-expanded', 'true');
   }
 
-  // Keep focus on the combobox while a pointer selects a result.
+  syncClearButton();
+
+  // Keep focus on the combobox while a pointer interacts with results or the clear button.
   list.addEventListener('mousedown', (event) => event.preventDefault());
+  clearButton.addEventListener('mousedown', (event) => event.preventDefault());
+  clearButton.addEventListener('click', clear);
   input.addEventListener('input', showResults);
   input.addEventListener('blur', closeResults);
   input.addEventListener('keydown', (event) => {

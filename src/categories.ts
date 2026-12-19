@@ -6,6 +6,7 @@
 // All other icons are custom 24x24 inline SVGs written for this repository (MIT License).
 export interface CategoryInfo {
   label: string;
+  searchTerms: readonly [string, ...string[]];
   color: string;
   darkColor: string;
   icon: string;
@@ -14,6 +15,7 @@ export interface CategoryInfo {
 export const CATEGORIES = {
   academic: {
     label: 'Academic',
+    searchTerms: ['academic', 'academics'],
     color: '#1b435e',
     darkColor: '#5ba4cf',
     // Open book
@@ -21,6 +23,7 @@ export const CATEGORIES = {
   },
   bhawan: {
     label: 'Bhawan',
+    searchTerms: ['bhawan', 'hostel', 'dormitory'],
     color: '#8a4b2a',
     darkColor: '#e08b5e',
     // Bed
@@ -28,6 +31,7 @@ export const CATEGORIES = {
   },
   'student-life': {
     label: 'Student life',
+    searchTerms: ['student life', 'activities'],
     color: '#b3366b',
     darkColor: '#eb6b9f',
     // Coffee mug
@@ -35,6 +39,7 @@ export const CATEGORIES = {
   },
   sports: {
     label: 'Sports',
+    searchTerms: ['sports', 'recreation'],
     color: '#2f7d32',
     darkColor: '#57c25b',
     // Trophy
@@ -42,6 +47,7 @@ export const CATEGORIES = {
   },
   health: {
     label: 'Health',
+    searchTerms: ['health', 'medical'],
     color: '#c62828',
     darkColor: '#f26b6b',
     // Medical cross
@@ -49,6 +55,7 @@ export const CATEGORIES = {
   },
   services: {
     label: 'Services',
+    searchTerms: ['services'],
     color: '#5e35b1',
     darkColor: '#a482eb',
     // Wrench
@@ -56,6 +63,7 @@ export const CATEGORIES = {
   },
   landmark: {
     label: 'Landmark',
+    searchTerms: ['landmark'],
     color: '#8f6500',
     darkColor: '#eab638',
     // Star

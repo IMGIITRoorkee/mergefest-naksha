@@ -1,0 +1,39 @@
+name: Check OpenStreetMap
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/check-osm.yml
+      - scripts/*osm*.ts
+      - data/osm-names.json
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: check-osm
+
+jobs:
+  check:
+    # Forks can demonstrate the workflow before it reaches the default branch.
+    if: github.event_name != 'push' || github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Generate report
+        if: github.event_name != 'schedule'
+        run: npm run --silent check-osm >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate report and maintain the tracking issue
+        if: github.event_name == 'schedule'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run --silent check-osm -- --update-issue >> "$GITHUB_STEP_SUMMARY"

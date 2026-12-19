@@ -14,9 +14,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import eventsText from '../data/events.json?raw';
+import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
+import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
-import { basemap } from './basemap.ts';
+import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { eventList } from './event-list.ts';
@@ -29,17 +31,23 @@ import {
   previewDayFrom,
   type CampusEvent,
 } from './events.ts';
+import type { Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
-import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
+import { resolvePlaceId } from './place-ids.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
+import { createShareControl } from './share-place.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
-  BASEMAP_TIMEOUT,
   BasemapLoader,
+  checkTileAvailability,
   ensurePlaceLayers,
   FALLBACK_STYLE,
   fallbackPlaceNames,
@@ -47,7 +55,45 @@ import {
 } from './map-fallback.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-let isDark = darkQuery.matches;
+let isDark =
+  document.documentElement.dataset.theme === 'dark' ||
+  (!document.documentElement.dataset.theme && darkQuery.matches);
+
+const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+let onThemeChange: (() => void) | undefined;
+
+function hasSavedTheme(): boolean {
+  try {
+    const saved = localStorage.getItem('theme');
+    return saved === 'dark' || saved === 'light';
+  } catch {
+    return false;
+  }
+}
+
+function syncThemeUi(dark: boolean, persist = false): void {
+  isDark = dark;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.textContent = dark ? '☀️ Light' : '🌙 Dark';
+  if (persist) {
+    try {
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+    } catch {}
+  }
+}
+
+syncThemeUi(isDark);
+themeToggle.addEventListener('click', () => {
+  syncThemeUi(!isDark, true);
+  onThemeChange?.();
+});
+darkQuery.addEventListener('change', (event) => {
+  if (hasSavedTheme()) return;
+  syncThemeUi(event.matches);
+  onThemeChange?.();
+});
+
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
   eager: true,
   query: '?raw',
@@ -59,13 +105,23 @@ const stressText = stressModules['../data/stress-places.geojson'];
 const rawPlacesText = useStress && stressText ? stressText : placesText;
 
 const places = JSON.parse(rawPlacesText) as PlaceCollection;
+const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
+const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
 // What's on, by place id. refreshEvents() keeps it up to date.
 let eventsByPlace = new Map<string, CampusEvent[]>();
 let eventTimer: ReturnType<typeof setTimeout> | undefined;
+
+function findPlace(id: string | undefined): Place | undefined {
+  const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
+  return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
+}
+
+const initialId = parsePlaceId(window.location.hash);
+const initialPlace = findPlace(initialId);
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
@@ -73,27 +129,80 @@ setWorkerUrl(workerUrl);
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
+const mapTools = document.querySelector<HTMLElement>('.map-tools')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
+const moreButton = document.querySelector<HTMLButtonElement>('#more-button')!;
+const titlePanel = document.querySelector<HTMLElement>('#title-panel')!;
+const compact = window.matchMedia('(max-width: 640px), (max-width: 1024px) and (max-height: 500px)');
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+let fallbackHoursTimer: number | undefined;
+
+function showActions(open: boolean): void {
+  titlePanel.hidden = compact.matches && !open;
+  moreButton.setAttribute('aria-expanded', String(!titlePanel.hidden));
+}
+
+function syncTitleCard(): void {
+  if (!compact.matches && document.activeElement === moreButton) searchInput.focus();
+  mapTools.classList.toggle('compact', compact.matches);
+  moreButton.hidden = !compact.matches;
+  searchInput.placeholder = compact.matches ? 'Search places' : 'Name or nickname';
+  showActions(titlePanel.contains(document.activeElement));
+}
+
+syncTitleCard();
+compact.addEventListener('change', syncTitleCard);
+moreButton.addEventListener('click', () => showActions(titlePanel.hidden === true));
+searchInput.addEventListener('focus', () => showActions(false));
+titleCard.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
+    showActions(false);
+    moreButton.focus();
+  }
+});
+
+function showPlaceNotFound(id: string): void {
+  placeNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = `Place not found: "${id}"`;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss notice');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', hidePlaceNotFound);
+  placeNotice.append(text, dismiss);
+  placeNotice.hidden = false;
+  positionBelowTitleCard();
+}
+
+function hidePlaceNotFound(): void {
+  if (placeNotice.hidden) return;
+  placeNotice.hidden = true;
+  positionBelowTitleCard();
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function positionBelowTitleCard(): void {
-  const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
-  status.style.top = top;
-  noWebgl.style.top = top;
-  noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
+  const top = `${mapTools.getBoundingClientRect().bottom + 8}px`;
+  document.body.style.setProperty('--below-tools', top);
 }
 
 const titleObserver = new ResizeObserver(positionBelowTitleCard);
-titleObserver.observe(titleCard);
+titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
 
@@ -104,23 +213,66 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
+  const placeButtons = new Map<string, HTMLButtonElement>();
+  let lastFallbackHash = window.location.hash;
+  const openFallbackPlace = (place: Place, updateHistory = true): void => {
+    hidePlaceNotFound();
+    if (updateHistory) {
+      const nextHash = formatPlaceHash(place.properties.id);
+      if (window.location.hash !== nextHash) {
+        history.pushState(null, '', nextHash);
+        lastFallbackHash = window.location.hash;
+      }
+    }
+    const button = placeButtons.get(place.properties.id)!;
+    button.after(placeDetails);
+    showPlaceDetails(place);
+  };
+
   fallbackPlaceNames(places).forEach((name, index) => {
     const place = places.features[index]!;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
-    button.addEventListener('click', () => showPlaceDetails(place));
+    placeButtons.set(place.properties.id, button);
+    button.addEventListener('click', () => openFallbackPlace(place));
     const item = document.createElement('li');
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, showPlaceDetails);
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+
+  if (initialPlace) {
+    openFallbackPlace(initialPlace, false);
+  } else if (initialId !== undefined) {
+    showPlaceNotFound(initialId);
+  }
+
+  const syncFallbackFromLocation = (): void => {
+    if (window.location.hash === lastFallbackHash) return;
+    lastFallbackHash = window.location.hash;
+    const id = parsePlaceId(window.location.hash);
+    if (id === undefined) {
+      hidePlaceNotFound();
+      placeDetails.hidden = true;
+      return;
+    }
+    const place = findPlace(id);
+    if (place) {
+      openFallbackPlace(place, false);
+    } else {
+      placeDetails.hidden = true;
+      showPlaceNotFound(id);
+    }
+  };
+  window.addEventListener('popstate', syncFallbackFromLocation);
+  window.addEventListener('hashchange', syncFallbackFromLocation);
 } else {
   const map = new MapLibreMap({
     container: 'map',
     style: FALLBACK_STYLE,
-    center: CAMPUS_CENTER,
-    zoom: 15.5,
+    center: initialPlace ? initialPlace.geometry.coordinates : CAMPUS_CENTER,
+    zoom: initialPlace ? 17 : 15.5,
     minZoom: 14,
     maxBounds: MAP_BOUNDS,
   });
@@ -128,7 +280,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  renderLegend();
+  const legend = renderLegend();
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -266,39 +418,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     addPlaces();
     syncFallbackLabels();
+    if (usingRemoteStyle) updateBasemapTheme();
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
-    async fetchStyle() {
+    async fetchStyle(signal) {
+      await checkTileAvailability(campusTileUrls(mapRoot), signal);
       return basemap(mapRoot, isDark, places.features);
     },
-    applyStyle(style) {
+    async applyStyle(style) {
       usingRemoteStyle = true;
-      return new Promise<void>((resolve, reject) => {
-        const onLoad = () => {
-          if (!usingRemoteStyle || !map.getSource('openmaptiles')) return;
-          map.off('idle', onLoad);
-          clearTimeout(timer);
-          const hasData = ['road', 'building', 'path', 'gate', 'landcover', 'poi'].some(
-            (sourceLayer) => map.querySourceFeatures('openmaptiles', { sourceLayer }).length > 0,
-          );
-          if (hasData) resolve();
-          else reject(new Error('No campus tiles loaded'));
-        };
-        const timer = setTimeout(() => {
-          map.off('idle', onLoad);
-          reject(new Error('Background style application timed out'));
-        }, BASEMAP_TIMEOUT);
-        map.on('idle', onLoad);
-        try {
-          map.setStyle(style, { diff: false });
-        } catch (error) {
-          clearTimeout(timer);
-          map.off('idle', onLoad);
-          reject(error);
-        }
-      });
+      // The tile requests have already proved the service is available. Do
+      // not wait for a render frame (which can pause in a background tab).
+      // The style.load listener installs the places when MapLibre is ready.
+      map.setStyle(style, { diff: false });
     },
     restoreFallback() {
       if (usingRemoteStyle) {
@@ -307,7 +441,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       }
     },
     setError(visible) {
-      positionBelowTitleCard();
+      if (status.hidden === !visible) return;
       status.hidden = !visible;
     },
     setBusy(busy) {
@@ -317,9 +451,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
   map.on('click', 'places', (event) => {
-    if (titleCard.hidden) return;
+    if (mapTools.hidden) return;
     const id = event.features?.[0]?.properties.id;
-    const place = places.features.find((candidate) => candidate.properties.id === id);
+    const place = findPlace(typeof id === 'string' ? id : undefined);
     if (place) openPopup(place, map.getCanvas());
   });
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
@@ -329,13 +463,25 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   // The place whose popup is open, so refreshEvents() can update its list.
   let openedPlace: Place | undefined;
   let cancelMove: (() => void) | undefined;
+  let suppressCloseHistory = false;
+  let lastHandledHash = window.location.hash;
+
+  function closePopupWithoutHistory(): void {
+    const previous = openedPopup;
+    if (!previous) return;
+    suppressCloseHistory = true;
+    previous.remove();
+    suppressCloseHistory = false;
+  }
+
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    showActions(false);
     cancelMove?.();
-    openedPopup?.remove();
+    closePopupWithoutHistory();
     cancelMove = moveMap(
       map,
       { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      prefersReducedMotion(),
       () => openPopup(place, returnFocusTo),
     );
   }
@@ -351,13 +497,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const { openPlaceEditor } = await import('./place-editor.ts');
       cancelMove?.();
       openedPopup?.remove();
-      titleCard.hidden = true;
+      mapTools.hidden = true;
       openPlaceEditor(map, places.features, () => {
-        titleCard.hidden = false;
+        mapTools.hidden = false;
+        showActions(true);
         addButton.focus();
       });
     } catch {
-      titleCard.hidden = false;
+      mapTools.hidden = false;
       addButton.textContent = 'Retry loading place editor';
     } finally {
       addButton.disabled = false;
@@ -380,12 +527,22 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     { capture: true },
   );
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 
-  darkQuery.addEventListener('change', (event) => {
-    isDark = event.matches;
+  // Repaint the existing style instead of replacing the vector source on every theme change.
+  function updateBasemapTheme(): void {
+    for (const layer of basemap(mapRoot, isDark, places.features).layers) {
+      if (!map.getLayer(layer.id) || !('paint' in layer) || !layer.paint) continue;
+      for (const [name, value] of Object.entries(layer.paint)) {
+        map.setPaintProperty(layer.id, name as Parameters<MapLibreMap['setPaintProperty']>[1], value);
+      }
+    }
+  }
+
+  onThemeChange = () => {
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -400,8 +557,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (map.getLayer('event-rings')) {
       map.setPaintProperty('event-rings', 'circle-stroke-color', isDark ? '#ffa94d' : '#c2410c');
     }
-    void basemapLoader.load();
-  });
+    loadCategoryIcons();
+    if (usingRemoteStyle) updateBasemapTheme();
+  };
 
   /** The places that have something on. */
   function eventPlaces(): PlaceCollection {
@@ -460,53 +618,64 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     back.href = location.pathname;
     back.textContent = 'Back to today';
     note.append(back);
-    listButton.after(note);
+    titleCard.after(note);
   }
 
   const GAP = 8;
 
-  /** How far the popup must move to be on screen and not covered by the card or a map button. */
-  function popupShift(popup: Popup): [number, number] {
-    const box = popup.getElement().getBoundingClientRect();
+  /** How far the popup must move to be on screen and clear of the map overlays. */
+  function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
+    const element = popup.getElement();
+    const box = element.getBoundingClientRect();
+    const title = element.querySelector('.place h2')!.getBoundingClientRect();
+    const close = element.querySelector('.maplibregl-popup-close-button')!.getBoundingClientRect();
+    const essential = {
+      left: Math.min(title.left, close.left),
+      top: Math.min(title.top, close.top),
+      right: Math.max(title.right, close.right),
+      bottom: Math.max(title.bottom, close.bottom),
+    };
     const { clientWidth: width, clientHeight: height } = map.getContainer();
-
-    // Find the shortest move that keeps it on screen and clear of everything drawn over it.
-    const covers = [titleCard, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+    const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
-    const xs = [0, GAP - box.left, width - GAP - box.right, ...covers.flatMap((c) => [c.right + GAP - box.left, c.left - GAP - box.right])];
-    const ys = [0, GAP - box.top, height - GAP - box.bottom, ...covers.flatMap((c) => [c.bottom + GAP - box.top, c.top - GAP - box.bottom])];
-
-    let best: [number, number] | undefined;
-    for (const x of xs) {
-      for (const y of ys) {
-        const left = box.left + x;
-        const right = box.right + x;
-        const top = box.top + y;
-        const bottom = box.bottom + y;
-        // One pixel of slack, because MapLibre rounds the popup's position.
-        if (left < GAP - 1 || right > width - GAP + 1 || top < GAP - 1 || bottom > height - GAP + 1) continue;
-        if (covers.some((c) => right > c.left && left < c.right && bottom > c.top && top < c.bottom)) continue;
-        if (!best || Math.abs(x) + Math.abs(y) < Math.abs(best[0]) + Math.abs(best[1])) best = [x, y];
-      }
-    }
-    return best ?? [0, 0];
+    return fullOnly
+      ? fullPopupShift(box, covers, { width, height }, GAP)
+      : popupShift(box, essential, covers, { width, height }, GAP);
   }
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
-    const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
+    // An already clear full-width popup needs no camera or anchor adjustment.
+    // A narrower popup must recheck the normal width when the overlays change.
+    if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
+      const shift = measurePopupShift(popup, true);
+      if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
+    }
+
+    const card = mapTools.getBoundingClientRect();
+    const top = Math.ceil(card.bottom) + GAP;
     popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+
+    const shift = fitPopupWidth(
+      (width) => {
+        const maxWidth = `${width}px`;
+        if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
+      },
+      (fullOnly) => measurePopupShift(popup, fullOnly),
+    );
+    if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
 
     // The popup can flip to another side of its dot as the map moves, so measure again after each step.
     const from = map.getCenter();
 
     // Bring the dot out from under the card too.
-    const card = titleCard.getBoundingClientRect();
     const dot = map.project(popup.getLngLat());
     if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
     for (let step = 0; step < 6; step++) {
-      const [x, y] = popupShift(popup);
+      const shift = measurePopupShift(popup);
+      if (!shift) break;
+      const [x, y] = shift;
       if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
       map.panBy([-x, -y], { duration: 0 });
       // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
@@ -520,11 +689,25 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     map.easeTo({ center: to, duration: 300 });
   }
 
-  function openPopup(place: Place, returnFocusTo: HTMLElement): void {
-    openedPopup?.remove();
+  function openPopup(
+    place: Place,
+    returnFocusTo: HTMLElement,
+    { updateHistory = true }: { updateHistory?: boolean } = {},
+  ): void {
+    hidePlaceNotFound();
+    closePopupWithoutHistory();
+
+    if (updateHistory) {
+      const nextHash = formatPlaceHash(place.properties.id);
+      if (window.location.hash !== nextHash) {
+        history.pushState(null, '', nextHash);
+        lastHandledHash = window.location.hash;
+      }
+    }
+
     const { element: content, cleanup } = popupContent(place);
     // MapLibre would focus the close button, skipping the place details for screen readers.
-    const popup = new Popup({ offset: 12, maxWidth: '260px', focusAfterOpen: false })
+    const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
       .setLngLat(place.geometry.coordinates)
       .setDOMContent(content)
       .addTo(map);
@@ -532,29 +715,113 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     openedPlace = place;
 
     keepPopupClear(popup);
-    // Turning the phone changes the card's size, so check again.
-    const onResize = () => keepPopupClear(popup);
+    // Opening the legend or changing the title card can move either overlay
+    // without a map resize. Recheck after their new layout has been applied.
+    let frame: number | undefined;
+    const onResize = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        if (openedPopup === popup) keepPopupClear(popup);
+      });
+    };
+    const watched = [legend, mapTools, popup.getElement()];
+    const dimensions = () => watched.map((element) => {
+      const box = element.getBoundingClientRect();
+      return `${box.width}/${box.height}`;
+    }).join(';');
+    let previousDimensions = dimensions();
+    const overlayObserver = new ResizeObserver(() => {
+      const next = dimensions();
+      if (previousDimensions === next) return;
+      previousDimensions = next;
+      onResize();
+    });
+    for (const element of watched) overlayObserver.observe(element);
+    const weeklyHours = content.querySelector('.weekly-hours');
+    weeklyHours?.addEventListener('toggle', onResize);
     map.on('resize', onResize);
-    popup.on('close', () => map.off('resize', onResize));
+    popup.on('close', () => {
+      overlayObserver.disconnect();
+      weeklyHours?.removeEventListener('toggle', onResize);
+      map.off('resize', onResize);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    });
 
     popup.getElement().addEventListener('keydown', (event) => {
       if (event.key === 'Escape') popup.remove();
     });
+    // The local fallback style has no building tiles to highlight; wait for it if still loading.
+    let clearHighlight: (() => void) | undefined;
+    const startHighlight = (): void => {
+      if (clearHighlight || openedPopup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
+      map.off('idle', startHighlight);
+      clearHighlight = highlightBuilding(map, place.geometry.coordinates);
+    };
+    startHighlight();
+    if (!clearHighlight) map.on('idle', startHighlight);
+
     popup.on('close', () => {
       cleanup?.();
+      map.off('idle', startHighlight);
+      clearHighlight?.();
+      if (openedPopup === popup) {
+        openedPopup = undefined;
+        if (!suppressCloseHistory && parsePlaceId(window.location.hash) !== undefined) {
+          history.pushState(null, '', clearedPlaceUrl(window.location));
+          lastHandledHash = window.location.hash;
+        }
+      }
       // Focus falls back to body when popup content was focused.
       if (document.activeElement !== document.body) return;
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
       const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
-      target.focus();
+      if (target === listButton && titlePanel.hidden) moreButton.focus();
+      else target.focus();
     });
-    // The local fallback style has no building tiles to highlight.
-    if (usingRemoteStyle && map.getSource('openmaptiles')) {
-      popup.on('close', highlightBuilding(map, place.geometry.coordinates));
-    }
     // Scrolling to an off-screen popup would move the map, so focus without scrolling.
     content.focus({ preventScroll: true });
   }
+
+  if (initialPlace) {
+    openPopup(initialPlace, map.getCanvas(), { updateHistory: false });
+  } else if (initialId !== undefined) {
+    showPlaceNotFound(initialId);
+  }
+
+  function syncFromLocation(): void {
+    if (window.location.hash === lastHandledHash) return;
+    lastHandledHash = window.location.hash;
+
+    const id = parsePlaceId(window.location.hash);
+    if (id === undefined) {
+      hidePlaceNotFound();
+      cancelMove?.();
+      closePopupWithoutHistory();
+      return;
+    }
+
+    const place = findPlace(id);
+    if (!place) {
+      cancelMove?.();
+      closePopupWithoutHistory();
+      showPlaceNotFound(id);
+      return;
+    }
+
+    hidePlaceNotFound();
+    cancelMove?.();
+    closePopupWithoutHistory();
+    cancelMove = moveMap(
+      map,
+      { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
+      prefersReducedMotion(),
+      () => openPopup(place, map.getCanvas(), { updateHistory: false }),
+    );
+  }
+
+  window.addEventListener('popstate', syncFromLocation);
+  window.addEventListener('hashchange', syncFromLocation);
 
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
     const { name, category, opening_hours, osm } = place.properties;
@@ -592,34 +859,87 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-    const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
-    if (!schedule) return { element: root };
+    root.append(createShareControl(place));
+    const timer = appendHours(root, opening_hours);
+    root.append(createReportLink(place));
 
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    root.append(hours);
-
-    const intervalId = window.setInterval(updateStatus, 15_000);
-    return { element: root, cleanup: () => window.clearInterval(intervalId) };
+    return { element: root, cleanup: () => window.clearInterval(timer) };
   }
 }
 
-let fallbackHoursTimer: number | undefined;
+function appendHours(root: HTMLElement, raw?: string): number | undefined {
+  const schedule = raw && parseOpeningHours(raw);
+  if (!schedule) return;
+
+  const hours = document.createElement('p');
+  hours.className = 'place-hours';
+  root.append(hours);
+
+  const details = document.createElement('details');
+  details.className = 'weekly-hours';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Weekly hours';
+  if (root === placeDetails) {
+    details.addEventListener('toggle', () => {
+      if (details.open) {
+        const target = root.offsetHeight <= noWebgl.clientHeight ? root : details;
+        target.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+  const table = document.createElement('table');
+  table.setAttribute('aria-label', 'Next seven days in Indian Standard Time');
+  details.append(summary, table);
+
+  let displayedDate = '';
+  const updateStatus = () => {
+    const now = new Date();
+    const status = getOpeningStatus(schedule, now, holidays);
+    if (hours.textContent !== status.text) hours.textContent = status.text;
+    hours.dataset.state = status.isOpen ? 'open' : 'closed';
+
+    const today = dateInIst(now);
+    if (today === displayedDate) return;
+    displayedDate = today;
+    const week = formatWeeklyHours(schedule, now, holidays);
+    if (!week.length) {
+      details.remove();
+      return;
+    }
+
+    // Keep the disclosure open and focused when the dates roll over at midnight.
+    if (!details.parentElement) hours.after(details);
+    table.replaceChildren();
+    for (const { day, hours } of week) {
+      const row = table.insertRow();
+      if (row.rowIndex === 0) row.setAttribute('aria-current', 'date');
+      const label = document.createElement('th');
+      label.scope = 'row';
+      label.textContent = day;
+      row.append(label);
+      row.insertCell().textContent = hours;
+    }
+  };
+  updateStatus();
+  return window.setInterval(updateStatus, 15_000);
+}
+
+function createReportLink(place: Place): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'place-report';
+  link.href = buildReportIssueUrl(place);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Something wrong here? (GitHub ↗)';
+  return link;
+}
 
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
   placeDetails.replaceChildren();
-  if (fallbackHoursTimer !== undefined) {
-    window.clearInterval(fallbackHoursTimer);
-    fallbackHoursTimer = undefined;
-  }
+  window.clearInterval(fallbackHoursTimer);
   const title = document.createElement('h2');
+  title.tabIndex = -1;
   title.textContent = place.properties.name;
   const category = document.createElement('p');
   category.textContent = label;
@@ -635,24 +955,16 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
-  const openingHours = place.properties.opening_hours;
-  const schedule = openingHours ? parseOpeningHours(openingHours) : null;
-  if (schedule) {
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    placeDetails.append(hours);
-    fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
-  }
+  placeDetails.append(createShareControl(place));
+  fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
+  placeDetails.append(createReportLink(place));
+
   placeDetails.hidden = false;
+  title.focus({ preventScroll: true });
+  placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(): void {
+function renderLegend(): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
   aside.setAttribute('aria-label', 'Map legend');
@@ -662,30 +974,13 @@ function renderLegend(): void {
   toggle.className = 'legend-toggle';
   toggle.textContent = 'Legend';
 
-  const narrowQuery = window.matchMedia('(max-width: 640px)');
-  const titleCard = document.querySelector<HTMLElement>('.title-card');
-
   const setOpen = (next: boolean): void => {
     toggle.setAttribute('aria-expanded', String(next));
     aside.dataset.open = String(next);
   };
 
-  const positionLegend = (): void => {
-    aside.style.top = narrowQuery.matches && titleCard
-      ? `${titleCard.offsetTop + titleCard.offsetHeight + 8}px`
-      : '';
-  };
-
-  const syncLayout = (): void => {
-    setOpen(!narrowQuery.matches);
-    positionLegend();
-  };
-
-  syncLayout();
-  narrowQuery.addEventListener('change', syncLayout);
-  window.addEventListener('resize', positionLegend);
-  // A search message can change the title card's height without a window resize.
-  if (titleCard) new ResizeObserver(positionLegend).observe(titleCard);
+  setOpen(!compact.matches);
+  compact.addEventListener('change', () => setOpen(!compact.matches));
 
   toggle.addEventListener('click', () => {
     setOpen(aside.dataset.open !== 'true');
@@ -703,7 +998,7 @@ function renderLegend(): void {
     list.append(item);
   }
 
-
   aside.append(toggle, list);
   document.body.append(aside);
+  return aside;
 }
