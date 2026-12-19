@@ -16,9 +16,9 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-120/assets/index-BGNl7fuv.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-120/assets/index-p42ruHCY.css">
-  <link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/"><meta property="og:type" content="website"><meta property="og:title" content="Student Activity Centre · Student life | Naksha"><meta property="og:description" content="Find Student Activity Centre (Student life) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/"><meta name="twitter:title" content="Student Activity Centre · Student life | Naksha"><meta name="twitter:description" content="Find Student Activity Centre (Student life) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/preview.png?v=9687deb7a88816f9"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/preview.png?v=9687deb7a88816f9"><meta name="twitter:card" content="summary_large_image"></head>
+    <script type="module" crossorigin src="/mergefest-naksha/pr-120/assets/index-DadWXmDs.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-120/assets/index-PDOyvb-d.css">
+  <link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/"><meta property="og:type" content="website"><meta property="og:title" content="Student Activity Centre · Student life | Naksha"><meta property="og:description" content="Find Student Activity Centre (Student life) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/"><meta name="twitter:title" content="Student Activity Centre · Student life | Naksha"><meta name="twitter:description" content="Find Student Activity Centre (Student life) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/preview.png?v=1d0ad6de22e4f89d"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-120/place/student-activity-centre/preview.png?v=1d0ad6de22e4f89d"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Student Activity Centre</h1><p>Student life</p><p>Find Student Activity Centre (Student life) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
     <div class="map-tools">
@@ -51,18 +51,23 @@
           <p id="place-search-status" role="status"></p>
         </div>
         <button type="button" id="more-button" aria-expanded="false" aria-controls="title-panel" hidden>More</button>
+        <div id="saved-places" class="saved-places" role="group" aria-label="Starred and recent places" hidden></div>
         <div id="title-panel">
           <h1>Naksha</h1>
           <p>IIT Roorkee campus map · tap a dot to see what it is</p>
           <div class="title-card-actions">
+            <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
+            <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button">Print</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
           </div>
         </div>
+        <p id="open-now-note" class="open-now-note" role="status" hidden>Showing only places with known opening hours that are open right now.</p>
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
+      <div id="context-status" class="map-status" role="status"></div>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
