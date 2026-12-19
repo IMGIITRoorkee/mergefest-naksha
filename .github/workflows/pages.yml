@@ -10,10 +10,13 @@ on:
 permissions:
   contents: read
 
-# Shared with PR preview deploy, because both push to gh-pages.
+# Shared with PR preview deploy and PR preview cleanup, because all three push
+# to gh-pages. `queue: max` lets every run wait its turn. Without it only one run
+# can wait, and a newer one cancels it, which could cancel this publish.
 concurrency:
   group: gh-pages
   cancel-in-progress: false
+  queue: max
 
 jobs:
   publish:

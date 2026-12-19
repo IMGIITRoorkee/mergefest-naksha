@@ -58,6 +58,7 @@ Branch from an up-to-date `main`: run `git fetch upstream` and `git switch -c <b
 
 A bot comments a preview link on your pull request a few minutes after you open it.
 It's the map built from your branch, so check that your change shows up there, ideally on your phone too.
+The preview is deleted when the pull request is closed or merged, and built again if you reopen it.
 
 ## Review
 
