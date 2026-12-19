@@ -1,5 +1,6 @@
 {"type": "FeatureCollection", "features": [
   {"type":"Feature","properties":{"id":"architecture-and-planning","name":"Department of Architecture and Planning","category":"academic","osm":"relation/6110955","aliases":["DAP"]},"geometry":{"type":"Point","coordinates":[77.899622,29.863444]}},
+  {"type":"Feature","properties":{"id":"azad-bhawan","name":"Azad Bhawan","category":"bhawan","osm":"way/408281986"},"geometry":{"type":"Point","coordinates":[77.891434,29.865257]}},
   {"type":"Feature","properties":{"id":"cafe-coffee-day","name":"Cafe Coffee Day","category":"food","osm":"node/10155643420"},"geometry":{"type":"Point","coordinates":[77.896446,29.870315]}},
   {"type":"Feature","properties":{"id":"cautley-bhawan","name":"Cautley Bhawan","category":"bhawan","osm":"way/408124364"},"geometry":{"type":"Point","coordinates":[77.896846,29.870584]}},
   {"type":"Feature","properties":{"id":"central-library","name":"Mahatma Gandhi Central Library","category":"academic","osm":"way/289730185","opening_hours":"Mo-Su 08:30-24:00","aliases":["MGCL"]},"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}},
@@ -25,6 +26,7 @@
   {"type":"Feature","properties":{"id":"multi-activity-centre","name":"Multi Activity Centre","category":"student-life","osm":"relation/6110367","aliases":["MAC"]},"geometry":{"type":"Point","coordinates":[77.896346,29.870026]}},
   {"type":"Feature","properties":{"id":"physics","name":"Department of Physics","category":"academic","osm":"way/239708033"},"geometry":{"type":"Point","coordinates":[77.896137,29.862263]}},
   {"type":"Feature","properties":{"id":"post-office","name":"Post Office","category":"services","osm":"node/2932748672","opening_hours":"Mo-Fr 09:00-17:00; Sa 09:00-14:00"},"geometry":{"type":"Point","coordinates":[77.894051,29.863784]}},
+  {"type":"Feature","properties":{"id":"punjab-national-bank","name":"Punjab National Bank","category":"services","osm":"node/2932729189","aliases":["PNB"]},"geometry":{"type":"Point","coordinates":[77.89421,29.863774]}},
   {"type":"Feature","properties":{"id":"radhakrishnan-bhawan","name":"Radhakrishnan Bhawan","category":"bhawan","osm":"relation/6110366","aliases":["RKB"]},"geometry":{"type":"Point","coordinates":[77.895373,29.871155]}},
   {"type":"Feature","properties":{"id":"rajendra-bhawan","name":"Rajendra Bhawan","category":"bhawan","osm":"way/408251231"},"geometry":{"type":"Point","coordinates":[77.894032,29.871003]}},
   {"type":"Feature","properties":{"id":"rajendra-bhawan-canteen","name":"Rajendra Bhawan Canteen","category":"food","osm":"node/10173182546"},"geometry":{"type":"Point","coordinates":[77.89407,29.870343]}},
