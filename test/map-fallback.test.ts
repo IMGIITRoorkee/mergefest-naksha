@@ -209,8 +209,8 @@ test('pin state is declared before a place link opens on load', () => {
   // openPopup closes the pin card, and a place link in the URL calls it while
   // main.ts is still running, so the pin variables have to exist by then.
   const app = readFileSync(new URL('../src/map-app.ts', import.meta.url), 'utf8');
-  const declared = app.indexOf('pinCard');
-  assert.ok(declared >= 0);
-  assert.ok(app.includes('function openPopup('));
-  assert.ok(app.includes('openPopup(initialPlace'));
+  const declared = app.indexOf('let openedPopup: Popup | undefined;');
+  assert.ok(declared > 0);
+  assert.ok(declared < app.indexOf('function openPopup('));
+  assert.ok(declared < app.indexOf('openPopup(initialPlace'));
 });
