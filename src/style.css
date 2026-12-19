@@ -917,13 +917,13 @@ body {
 }
 
 .legend-toggle::after {
-  content: 'â–¾';
+  content: '▾';
   font-size: 11px;
   color: var(--muted);
 }
 
 .legend-card[data-open='true'] .legend-toggle::after {
-  content: 'â–´';
+  content: '▴';
 }
 
 .legend-list {
@@ -1046,7 +1046,7 @@ body {
 }
 
 .weekly-hours [aria-current] th::after {
-  content: ' Â· Today';
+  content: ' · Today';
   font-size: 11px;
 }
 
