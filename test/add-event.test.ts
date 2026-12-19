@@ -40,7 +40,7 @@ test('layout sorts by instant, place and title without mutating the input', () =
   assert.equal(input[0], later);
   assert.equal(text.trim().split('\n').length, 6);
   assert.equal(formatEvents(JSON.parse(text)), text);
-  assert.equal(formatEvents([]), '[]');
+  assert.equal(formatEvents([]), '[]\n');
 });
 
 test('add-event writes only after validation and preserves unrelated entries', t => {

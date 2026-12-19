@@ -32,7 +32,7 @@ function compare(a: string, b: string): number {
 }
 
 export function formatEvents(events: CampusEvent[]): string {
-  if (!events.length) return '[]';
+  if (!events.length) return '[]\n';
   const sorted = [...events].sort((a, b) =>
     Date.parse(a.start) - Date.parse(b.start) || compare(a.place, b.place) || compare(a.title, b.title)
   );

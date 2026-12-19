@@ -83,7 +83,7 @@ reportErrors(eventsPath, checkEvents(events, active));
 const formattedEvents = formatEvents(events as CampusEvent[]);
 if (formattedEvents !== eventsText) {
   if (!fix) {
-    console.error('data/events.json must have one event per line, sorted by start, place and title. Run `npm run fix-data` and commit the result.');
+    console.error('data/events.json is valid but not in the standard layout. Run `npm run fix-data` to fix formatting, field order and sorting, then commit the result.');
     process.exit(1);
   }
   writeFileSync(eventsFile, formattedEvents);
