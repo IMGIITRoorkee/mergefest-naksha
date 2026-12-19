@@ -16,7 +16,7 @@
     "check:map": "node scripts/check-map.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
     "check-data": "node scripts/check-data.ts",
     "check-osm": "node scripts/check-osm.ts",
     "fix-data": "node scripts/check-data.ts --fix",
