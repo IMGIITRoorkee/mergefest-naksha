@@ -51,14 +51,41 @@ function browserShareActions(url: string): ShareActions {
 
 /** A "Share" button for a place, with a status line for "Link copied". */
 export function createShareControl(place: Place): HTMLElement {
+  const { name } = place.properties;
+  return createLinkControl({
+    buttonText: 'Share',
+    buttonLabel: `Share a link to ${name}`,
+    title: name,
+    url: () => placeShareUrl(window.location, place.properties.id),
+  });
+}
+
+/**
+ * A button that shares or copies a link, with a status line for "Link copied"
+ * and a box to copy it by hand if the clipboard refuses. With [copyOnly] it
+ * always copies, even where a phone would open the share sheet.
+ */
+export function createLinkControl({
+  buttonText,
+  buttonLabel,
+  title,
+  url: linkUrl,
+  copyOnly = false,
+}: {
+  buttonText: string;
+  buttonLabel: string;
+  title: string;
+  url: () => string;
+  copyOnly?: boolean;
+}): HTMLElement {
   const wrapper = document.createElement('div');
   wrapper.className = 'place-share';
 
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'place-share-button';
-  button.textContent = 'Share';
-  button.setAttribute('aria-label', `Share a link to ${place.properties.name}`);
+  button.textContent = buttonText;
+  button.setAttribute('aria-label', buttonLabel);
 
   const status = document.createElement('span');
   status.className = 'place-share-status';
@@ -69,16 +96,18 @@ export function createShareControl(place: Place): HTMLElement {
   manual.type = 'text';
   manual.readOnly = true;
   manual.hidden = true;
-  manual.setAttribute('aria-label', `Link to ${place.properties.name}`);
+  manual.setAttribute('aria-label', `Link to ${title}`);
 
   let clearTimer: number | undefined;
   button.addEventListener('click', async () => {
-    const url = placeShareUrl(window.location, place.properties.id);
+    const url = linkUrl();
     window.clearTimeout(clearTimer);
     status.textContent = '';
     manual.hidden = true;
 
-    const outcome = await sharePlaceLink({ title: place.properties.name, url }, browserShareActions(url));
+    const actions = browserShareActions(url);
+    if (copyOnly) actions.preferShareSheet = false;
+    const outcome = await sharePlaceLink({ title, url }, actions);
     if (outcome === 'copied') {
       status.textContent = 'Link copied';
       clearTimer = window.setTimeout(() => {
