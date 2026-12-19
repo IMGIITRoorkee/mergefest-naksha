@@ -20,6 +20,37 @@
 
 When adding a new line, the order doesn't matter — `npm run check-data` tells you if anything is wrong, and `npm run fix-data` sorts places by `id` and puts the file in its standard layout.
 
+## Events
+
+Use `data/events.json` for scheduled campus activities with a venue people can find on the map,
+such as a workshop or an open mic. Leave out private gatherings, online-only events and permanent
+place information. Check the time and venue with the organiser.
+
+For example, to add a fictional open mic, copy the venue's `properties.id` from `places.geojson`
+and enter both dates in Roorkee time (24-hour clock):
+
+```sh
+npm run add-event -- --place central-library --title "Open mic" --start "2026-12-20 18:00" --end "2026-12-20 20:00"
+```
+
+This writes the Indian Standard Time offset even if your computer uses a different time zone:
+
+```json
+[
+  {"title":"Open mic","place":"central-library","start":"2026-12-20T18:00+05:30","end":"2026-12-20T20:00+05:30"}
+]
+```
+
+- `title` is the event name. `place` must be an active place id.
+- `start` and `end` are real dates and times with an explicit offset. For an event running past midnight,
+  use the next day's date for the end. The end must be later than the start.
+- `url` is optional. Pass `--url https://example.org/open-mic` to link to an event page.
+
+The same title at the same place and start time counts as a duplicate, even if the end or link differs.
+For another session, use its own start time. Keep one event per line, sorted by start time, then place id,
+then title. Use `[]` when there are no events. Run `npm run check-data` to check edits and
+`npm run fix-data` to repair layout and order. Review the diff before committing.
+
 ## Holidays
 
 `data/holidays.json` lists the institute's holidays as `{ "date": "YYYY-MM-DD", "name": "…" }`, from the Institute Holiday Calendar on iitr.ac.in. Add next year's when it is published. Dates include the year, so an old list can't make a place look closed: places just show their usual hours.

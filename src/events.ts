@@ -158,6 +158,7 @@ const KNOWN_PROPERTIES = new Set(['title', 'place', 'start', 'end', 'url']);
 export function checkEvents(data: unknown, placeIds: ReadonlySet<string>): string[] {
   if (!Array.isArray(data)) return ['The file must be a list of events. Use [] for no events.'];
   const errors: string[] = [];
+  const seen = new Map<string, number>();
   data.forEach((item: unknown, index: number) => {
     const where = `Event ${index + 1}`;
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {
@@ -165,6 +166,7 @@ export function checkEvents(data: unknown, placeIds: ReadonlySet<string>): strin
       return;
     }
     const event = item as Record<string, unknown>;
+    const before = errors.length;
     for (const key of Object.keys(event)) {
       if (!KNOWN_PROPERTIES.has(key)) errors.push(`${where}: unknown property "${key}".`);
     }
@@ -185,6 +187,12 @@ export function checkEvents(data: unknown, placeIds: ReadonlySet<string>): strin
     if (event.url !== undefined && !isHttpsLink(event.url)) {
       errors.push(`${where}: "url" must be a link that starts with https://.`);
     }
+    if (errors.length !== before) return;
+    const { title, place, start } = item as CampusEvent;
+    const key = JSON.stringify([title.trim(), place, Date.parse(start)]);
+    const previous = seen.get(key);
+    if (previous) errors.push(`${where}: duplicate of Event ${previous} (same title, place and start).`);
+    else seen.set(key, index + 1);
   });
   return errors;
 }
