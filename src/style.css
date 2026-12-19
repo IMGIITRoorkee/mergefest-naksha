@@ -906,6 +906,14 @@ body {
   display: none;
 }
 
+.holiday-notice {
+  border-color: var(--navy);
+}
+
+.no-webgl .holiday-notice {
+  margin-bottom: 12px;
+}
+
 .place-notice button {
   min-height: 28px;
   padding: 0 8px;
@@ -1156,6 +1164,19 @@ body {
 
 .place-events a {
   color: inherit;
+}
+
+.place-event-calendar {
+  display: block;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .place-event-time {

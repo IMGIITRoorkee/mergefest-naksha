@@ -5,7 +5,7 @@ import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { CATEGORIES } from './categories.ts';
 import { previewDayFrom, type CampusEvent } from './events.ts';
-import type { Holiday } from './holidays.ts';
+import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { fallbackPlaceNames, supportsWebGL2 } from './map-fallback.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
@@ -14,6 +14,7 @@ import { formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
+import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { createShareControl } from './share-place.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -97,15 +98,30 @@ const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
+const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggle')!;
+const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const holidayNotice = document.querySelector<HTMLElement>('#holiday-notice')!;
+const noWebglHolidayNotice = document.querySelector<HTMLElement>('#no-webgl-holiday-notice')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
+const pinButton = document.querySelector<HTMLButtonElement>('#drop-pin-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 let fallbackHoursTimer: number | undefined;
+
+const savedPlaces = openSavedPlaces((id) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds));
+// Stays undefined when localStorage is blocked: then there are no stars or chips.
+let savedPlacesUi: SavedPlacesUi | undefined;
+
+/** Where focus goes when the last chip is removed. On phones, the search box would open the keyboard. */
+function focusWhenNoChips(): HTMLElement {
+  return moreButton.hidden ? searchInput : moreButton;
+}
 
 function showActions(open: boolean): void {
   titlePanel.hidden = compact.matches && !open;
@@ -131,14 +147,72 @@ titleCard.addEventListener('keydown', (event) => {
   }
 });
 
+const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
+
+function readDismissedHolidayDate(): string | null {
+  try {
+    return sessionStorage.getItem(DISMISSED_HOLIDAY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedHolidayDate(date: string): void {
+  try {
+    sessionStorage.setItem(DISMISSED_HOLIDAY_KEY, date);
+  } catch {}
+}
+
+let dismissedHolidayDate: string | null = readDismissedHolidayDate();
+let renderedHolidayKey: string | null = null;
+
+function syncHolidayNotice(): void {
+  const activeDate = previewDay ?? dateInIst(new Date());
+  const isDismissed = dismissedHolidayDate === activeDate;
+  const message = isDismissed ? null : formatHolidayNotice(activeDate, holidays);
+  const nextKey = `${activeDate}:${isDismissed ? 'dismissed' : (message ?? 'none')}`;
+  if (nextKey === renderedHolidayKey) return;
+  renderedHolidayKey = nextKey;
+
+  if (!message) {
+    holidayNotice.hidden = true;
+    noWebglHolidayNotice.hidden = true;
+    positionBelowTitleCard();
+    return;
+  }
+
+  holidayNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = message;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss holiday notice');
+  dismiss.textContent = '\u{00D7}';
+  dismiss.addEventListener('click', () => {
+    dismissedHolidayDate = activeDate;
+    writeDismissedHolidayDate(activeDate);
+    syncHolidayNotice();
+  });
+  holidayNotice.append(text, dismiss);
+  holidayNotice.hidden = false;
+
+  noWebglHolidayNotice.textContent = message;
+  noWebglHolidayNotice.hidden = false;
+  positionBelowTitleCard();
+}
+
 function showPlaceNotFound(id: string): void {
+  showNotice(`Place not found: "${id}"`);
+}
+
+function showNotice(message: string): void {
   placeNotice.replaceChildren();
   const text = document.createElement('span');
-  text.textContent = `Place not found: "${id}"`;
+  text.textContent = message;
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
   dismiss.setAttribute('aria-label', 'Dismiss notice');
-  dismiss.textContent = '×';
+  dismiss.textContent = '\u{00D7}';
   dismiss.addEventListener('click', hidePlaceNotFound);
   placeNotice.append(text, dismiss);
   placeNotice.hidden = false;
@@ -164,30 +238,42 @@ const titleObserver = new ResizeObserver(positionBelowTitleCard);
 titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
+syncHolidayNotice();
+window.setInterval(syncHolidayNotice, 60_000);
 
-if (!supportsWebGL2(() => document.createElement('canvas'))) {
-  mapElement.hidden = true;
-  mapLoading.hidden = true;
+const placeButtons = new Map<string, HTMLButtonElement>();
+let lastHandledHash = window.location.hash;
+
+function rememberPlace(place: Place): void {
+  const nextHash = formatPlaceHash(place.properties.id);
+  if (window.location.hash !== nextHash) {
+    history.pushState(null, '', nextHash);
+    lastHandledHash = window.location.hash;
+  }
+}
+
+function openFallbackPlace(place: Place, updateHistory = true): void {
+  hidePlaceNotFound();
+  if (updateHistory) rememberPlace(place);
+  savedPlacesUi?.opened(place);
+  placeButtons.get(place.properties.id)!.after(placeDetails);
+  showPlaceDetails(place);
+}
+
+function clearFallbackPlace(): void {
+  window.clearInterval(fallbackHoursTimer);
+  placeDetails.hidden = true;
+}
+
+function showTextView(): void {
   listButton.hidden = true;
   printButton.hidden = true;
+  openNowButton.hidden = true;
+  openNowNote.hidden = true;
   noWebgl.hidden = false;
+  noWebgl.scrollTop = 0;
   positionBelowTitleCard();
-
-  const placeButtons = new Map<string, HTMLButtonElement>();
-  let lastFallbackHash = window.location.hash;
-  const openFallbackPlace = (place: Place, updateHistory = true): void => {
-    hidePlaceNotFound();
-    if (updateHistory) {
-      const nextHash = formatPlaceHash(place.properties.id);
-      if (window.location.hash !== nextHash) {
-        history.pushState(null, '', nextHash);
-        lastFallbackHash = window.location.hash;
-      }
-    }
-    const button = placeButtons.get(place.properties.id)!;
-    button.after(placeDetails);
-    showPlaceDetails(place);
-  };
+  if (placeButtons.size) return;
 
   fallbackPlaceNames(places).forEach((name, index) => {
     const place = places.features[index]!;
@@ -200,35 +286,43 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
+}
+
+function syncFallbackFromLocation(): void {
+  const id = parsePlaceId(window.location.hash);
+  const place = findPlace(id);
+  if (place) {
+    openFallbackPlace(place, false);
+  } else {
+    clearFallbackPlace();
+    if (id === undefined) hidePlaceNotFound();
+    else showPlaceNotFound(id);
+  }
+}
+
+if (!supportsWebGL2(() => document.createElement('canvas'))) {
+  mapElement.hidden = true;
+  mapLoading.hidden = true;
+  showTextView();
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     openFallbackPlace(place),
   );
+  savedPlacesUi = setUpSavedPlaces(
+    savedPlaces,
+    savedContainer,
+    places.features,
+    (place) => openFallbackPlace(place),
+    focusWhenNoChips,
+  );
+  syncFallbackFromLocation();
 
-  if (initialPlace) {
-    openFallbackPlace(initialPlace, false);
-  } else if (initialId !== undefined) {
-    showPlaceNotFound(initialId);
-  }
-
-  const syncFallbackFromLocation = (): void => {
-    if (window.location.hash === lastFallbackHash) return;
-    lastFallbackHash = window.location.hash;
-    const id = parsePlaceId(window.location.hash);
-    if (id === undefined) {
-      hidePlaceNotFound();
-      placeDetails.hidden = true;
-      return;
-    }
-    const place = findPlace(id);
-    if (place) {
-      openFallbackPlace(place, false);
-    } else {
-      placeDetails.hidden = true;
-      showPlaceNotFound(id);
-    }
+  const onLocationChange = (): void => {
+    if (window.location.hash === lastHandledHash) return;
+    lastHandledHash = window.location.hash;
+    syncFallbackFromLocation();
   };
-  window.addEventListener('popstate', syncFallbackFromLocation);
-  window.addEventListener('hashchange', syncFallbackFromLocation);
+  window.addEventListener('popstate', onLocationChange);
+  window.addEventListener('hashchange', onLocationChange);
 } else {
   const loadMap = async (): Promise<void> => {
     loadError.hidden = true;
@@ -241,32 +335,56 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         places,
         rankedPlaces,
         events,
+        holidays,
         previewDay,
         mapRoot,
         initialId,
         initialPlace,
         findPlace,
+        mapElement,
         mapTools,
         titleCard,
         moreButton,
         titlePanel,
         compact,
         status,
+        noWebgl,
+        openNowButton,
+        openNowNote,
         listButton,
         listDialog,
         placeNotice,
         printButton,
+        pinButton,
         searchInput,
         searchClear,
         searchResults,
         searchStatus,
+        savedPlaces,
+        savedContainer,
+        getSavedPlacesUi: () => savedPlacesUi,
+        setSavedPlacesUi: (ui) => {
+          savedPlacesUi = ui;
+        },
+        getLastHandledHash: () => lastHandledHash,
+        setLastHandledHash: (hash) => {
+          lastHandledHash = hash;
+        },
+        focusWhenNoChips,
         showActions,
+        showNotice,
         showPlaceNotFound,
         hidePlaceNotFound,
+        rememberPlace,
+        openFallbackPlace,
+        clearFallbackPlace,
+        showTextView,
+        syncFallbackFromLocation,
         prefersReducedMotion,
         positionBelowTitleCard,
         appendHours,
         createReportLink,
+        createPlaceActions,
         getIsDark: () => isDark,
         setOnThemeChange: (cb) => {
           onThemeChange = cb;
@@ -287,6 +405,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   retryLoadButton.addEventListener('click', () => void loadMap());
   void loadMap();
+}
+
+/** The star and "Share" buttons. */
+function createPlaceActions(place: Place): HTMLElement {
+  const actions = createShareControl(place);
+  const star = savedPlacesUi?.createStarButton(place);
+  if (star) actions.prepend(star);
+  return actions;
 }
 
 function appendHours(root: HTMLElement, raw?: string): number | undefined {
@@ -352,7 +478,7 @@ function createReportLink(place: Place): HTMLAnchorElement {
   link.href = buildReportIssueUrl(place);
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = 'Something wrong here? (GitHub ↗)';
+  link.textContent = 'Something wrong here? (GitHub \u{2197})';
   return link;
 }
 
@@ -377,7 +503,7 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
-  placeDetails.append(createShareControl(place));
+  placeDetails.append(createPlaceActions(place));
   fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
   placeDetails.append(createReportLink(place));
 
