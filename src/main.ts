@@ -18,6 +18,7 @@ import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
+import { BUILDING_USES } from './building-use.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -1369,6 +1370,32 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
+function legendSection(
+  title: string,
+  entries: { label: string; color: string; darkColor: string }[],
+  className = '',
+): [HTMLElement, HTMLElement] {
+  const heading = document.createElement('h2');
+  heading.className = 'legend-heading';
+  heading.id = `legend-${title.toLowerCase()}`;
+  heading.textContent = title;
+
+  const list = document.createElement('ul');
+  list.className = `legend-list ${className}`;
+  // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
+  list.setAttribute('role', 'list');
+  list.setAttribute('aria-labelledby', heading.id);
+  for (const { label, color, darkColor } of entries) {
+    const item = document.createElement('li');
+    item.className = 'legend-item';
+    item.style.setProperty('--dot-light', color);
+    item.style.setProperty('--dot-dark', darkColor);
+    item.textContent = label;
+    list.append(item);
+  }
+  return [heading, list];
+}
+
 function renderLegend(): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
@@ -1391,19 +1418,14 @@ function renderLegend(): HTMLElement {
     setOpen(aside.dataset.open !== 'true');
   });
 
-  const list = document.createElement('ul');
-  list.className = 'legend-list';
+  const body = document.createElement('div');
+  body.className = 'legend-body';
+  body.append(
+    ...legendSection('Places', Object.values(CATEGORIES)),
+    ...legendSection('Buildings', Object.values(BUILDING_USES), 'legend-buildings'),
+  );
 
-  for (const { label, color, darkColor } of Object.values(CATEGORIES)) {
-    const item = document.createElement('li');
-    item.className = 'legend-item';
-    item.style.setProperty('--dot-light', color);
-    item.style.setProperty('--dot-dark', darkColor);
-    item.textContent = label;
-    list.append(item);
-  }
-
-  aside.append(toggle, list);
+  aside.append(toggle, body);
   document.body.append(aside);
   return aside;
 }

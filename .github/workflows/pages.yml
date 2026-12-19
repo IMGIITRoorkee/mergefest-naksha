@@ -29,12 +29,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Raise the number in basemap-v2- (twice below) when check:map needs something older tiles don't have.
+      # The next publish then builds new ones instead of failing on the old.
       - name: Find the last checked basemap
         id: map
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""')
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v2-"))][0].tagName // ""')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [[ -z "$tag" || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "rebuild=true" >> "$GITHUB_OUTPUT"
@@ -60,7 +62,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar -czf map.tar.gz -C public map
-          gh release create "basemap-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
+          gh release create "basemap-v2-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
