@@ -10,6 +10,18 @@ function isRealDate(date: string): boolean {
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
 }
 
+/** Finds the holiday entry for an IST calendar date (`YYYY-MM-DD`), if any. */
+export function findHoliday(date: string, holidays: readonly Holiday[]): Holiday | undefined {
+  return holidays.find((holiday) => holiday.date === date);
+}
+
+/** Formats the institute holiday banner text for `date` (`YYYY-MM-DD`), or null on non-holidays. */
+export function formatHolidayNotice(date: string, holidays: readonly Holiday[]): string | null {
+  const holiday = findHoliday(date, holidays);
+  if (!holiday) return null;
+  return `Institute holiday today: ${holiday.name} — office and bank hours follow holiday rules`;
+}
+
 /** Every problem with data/holidays.json. An empty list means the file is fine. */
 export function checkHolidays(data: unknown): string[] {
   if (!Array.isArray(data)) return ['The file must be a list of holidays.'];
