@@ -1,5 +1,10 @@
+import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findPlaces, normalizePlaceQuery } from './search.ts';
+import { formatDigipin, parseDigipin } from './digipin.ts';
+
+/** One row in the results: a place, or a spot typed as a DIGIPIN. */
+type Choice = { id: string; label: string; detail: string; choose: () => void };
 
 export function setUpPlaceSearch(
   input: HTMLInputElement,
@@ -8,8 +13,9 @@ export function setUpPlaceSearch(
   status: HTMLParagraphElement,
   places: readonly Place[],
   onChoose: (place: Place) => void,
+  onChooseDigipin?: (code: string) => void,
 ): void {
-  let matches: Place[] = [];
+  let matches: Choice[] = [];
   let activeIndex = -1;
 
   function syncClearButton(): void {
@@ -40,25 +46,53 @@ export function setUpPlaceSearch(
     onChoose(place);
   }
 
+  function chooseDigipin(code: string): void {
+    input.value = formatDigipin(code);
+    syncClearButton();
+    closeResults();
+    onChooseDigipin!(code);
+  }
+
+  function choices(): Choice[] {
+    const code = onChooseDigipin ? parseDigipin(input.value) : undefined;
+    const digipin: Choice[] = code
+      ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => chooseDigipin(code) }]
+      : [];
+    return [
+      ...digipin,
+      ...findPlaces(places, input.value).map((place) => ({
+        id: `place-result-${place.properties.id}`,
+        label: place.properties.name,
+        detail: CATEGORIES[place.properties.category].label,
+        choose: () => choose(place),
+      })),
+    ];
+  }
+
   function showResults(): void {
     syncClearButton();
     closeResults();
-    matches = findPlaces(places, input.value);
+    matches = choices();
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) status.textContent = 'No matching places.';
       return;
     }
 
-    for (const place of matches) {
+    status.textContent = matches.length === 1 ? '1 match' : `${matches.length} matches`;
+    for (const match of matches) {
       const option = document.createElement('li');
-      option.id = `place-result-${place.properties.id}`;
+      option.id = match.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
-      option.textContent = place.properties.name;
-      option.addEventListener('click', () => choose(place));
+      option.textContent = match.label;
+      const detail = document.createElement('span');
+      detail.textContent = match.detail;
+      option.append(detail);
+      option.addEventListener('click', match.choose);
       list.append(option);
     }
     list.hidden = false;
+    list.scrollTop = 0;
     input.setAttribute('aria-expanded', 'true');
   }
 
@@ -79,10 +113,10 @@ export function setUpPlaceSearch(
       return;
     }
     if (event.key === 'Enter' && !list.hidden) {
-      const place = matches[Math.max(0, activeIndex)];
-      if (place) {
+      const match = matches[Math.max(0, activeIndex)];
+      if (match) {
         event.preventDefault();
-        choose(place);
+        match.choose();
       }
       return;
     }

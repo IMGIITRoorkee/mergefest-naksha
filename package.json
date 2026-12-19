@@ -22,6 +22,7 @@
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
     "add-photo": "node scripts/add-photo.ts",
+    "add-event": "node scripts/add-event.ts",
     "update-campus-boundary": "node scripts/update-campus-boundary.ts"
   },
   "dependencies": {

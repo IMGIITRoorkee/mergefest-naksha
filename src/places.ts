@@ -12,6 +12,7 @@ export interface PlaceProperties {
   osm?: string;
   opening_hours?: string;
   aliases?: string[];
+  keywords?: string[];
   importance?: Importance;
 }
 
@@ -55,6 +56,7 @@ const CATEGORY_DEFAULT_IMPORTANCE: Record<Category, Importance> = {
   'student-life': 2,
   sports: 2,
   services: 3,
+  food: 3,
 };
 
 export function placeImportance(place: Pick<Place, 'properties'>): Importance {
@@ -104,7 +106,7 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'importance']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'keywords', 'importance']);
 
 export function isImportance(value: unknown): value is Importance {
   return value === 1 || value === 2 || value === 3;
@@ -231,6 +233,13 @@ export function validatePlaces(data: unknown): string[] {
       errors.push(`${label}: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
     }
 
+    if (props.keywords !== undefined) {
+      if (!Array.isArray(props.keywords) ||
+          props.keywords.some((word) => typeof word !== 'string' || normalizePlaceQuery(word).length < 3)) {
+        errors.push(`${label}: "keywords" must be a list of strings with at least three characters each, excluding dots and spaces.`);
+      }
+    }
+
     if (props.aliases !== undefined) {
       if (!Array.isArray(props.aliases)) {
         errors.push(`${label}: "aliases" must be a list of nonempty strings.`);
@@ -300,7 +309,7 @@ export function validatePlaces(data: unknown): string[] {
 export function formatPlaces(collection: PlaceCollection): string {
   const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
   const lines = sorted.map((f) => {
-    const { id, name, category, osm, opening_hours, aliases, importance } = f.properties;
+    const { id, name, category, osm, opening_hours, aliases, keywords, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
@@ -308,6 +317,7 @@ export function formatPlaces(collection: PlaceCollection): string {
       ...(osm ? { osm } : {}),
       ...(opening_hours ? { opening_hours } : {}),
       ...(aliases ? { aliases } : {}),
+      ...(keywords ? { keywords } : {}),
       ...(importance !== undefined ? { importance } : {}),
     };
     const [lng, lat] = f.geometry.coordinates;

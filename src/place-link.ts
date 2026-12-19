@@ -6,6 +6,8 @@ export function parsePlaceId(hash: string): string | undefined {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
+  // "#pin=..." is a dropped pin's link, not a place.
+  if (trimmed.startsWith('pin=')) return undefined;
 
   try {
     const decoded = decodeURIComponent(trimmed).trim();
@@ -18,6 +20,16 @@ export function parsePlaceId(hash: string): string | undefined {
 /** Builds the URL hash for a place id. */
 export function formatPlaceHash(id: string): string {
   return `#${encodeURIComponent(id)}`;
+}
+
+/**
+ * Builds the full link to a place, keeping the path (e.g. PR previews) and query (e.g. `?date=`).
+ */
+export function placeShareUrl(
+  location: Pick<Location, 'origin' | 'pathname' | 'search'>,
+  id: string,
+): string {
+  return `${location.origin}${location.pathname}${location.search}${formatPlaceHash(id)}`;
 }
 
 /** Builds a relative URL with the hash cleared, preserving pathname (e.g. PR preview paths) and query. */

@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from '../src/place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from '../src/place-link.ts';
+
+test('placeShareUrl keeps the path and query and replaces any hash', () => {
+  assert.equal(
+    placeShareUrl(
+      { origin: 'https://imgiitroorkee.github.io', pathname: '/mergefest-naksha/pr-75/', search: '?date=2026-12-18' },
+      'central-library',
+    ),
+    'https://imgiitroorkee.github.io/mergefest-naksha/pr-75/?date=2026-12-18#central-library',
+  );
+  assert.equal(
+    placeShareUrl({ origin: 'http://localhost:5173', pathname: '/', search: '' }, 'main building'),
+    'http://localhost:5173/#main%20building',
+  );
+});
 
 test('parsePlaceId extracts a place id from a URL hash', () => {
   assert.equal(parsePlaceId('#central-library'), 'central-library');

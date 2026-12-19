@@ -78,6 +78,7 @@ function createSearchFixture() {
   list.hidden = true;
   const status = new FakeElement();
   const chosen: Place[] = [];
+  const digipins: string[] = [];
 
   setUpPlaceSearch(
     input as unknown as HTMLInputElement,
@@ -86,6 +87,7 @@ function createSearchFixture() {
     status as unknown as HTMLParagraphElement,
     samplePlaces,
     (place) => chosen.push(place),
+    (code) => digipins.push(code),
   );
 
   return {
@@ -94,11 +96,29 @@ function createSearchFixture() {
     list,
     status,
     chosen,
+    digipins,
     cleanup() {
       globalThis.document = previousDocument;
     },
   };
 }
+
+test('category results expose their label and count and support keyboard selection', () => {
+  const { input, list, status, chosen, cleanup } = createSearchFixture();
+  try {
+    input.value = 'academic';
+    input.dispatch('input');
+    assert.equal(status.textContent, '1 match');
+    assert.equal(list.children[0]!.children[0]!.textContent, 'Academic');
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(input.attributes.get('aria-activedescendant'), list.children[0]!.id);
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(chosen, samplePlaces);
+    assert.equal(status.textContent, '');
+  } finally {
+    cleanup();
+  }
+});
 
 test('clear button shows only when the search box has text', () => {
   const { input, clearButton, cleanup } = createSearchFixture();
@@ -161,6 +181,38 @@ test('pressing clear removes the "No matching places." message and stays visible
     assert.equal(chosen.length, 1);
     assert.equal(input.value, 'New Lecture Hall Complex');
     assert.equal(clearButton.hidden, false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('a typed DIGIPIN is offered first and jumps to that spot', () => {
+  const { input, list, status, digipins, cleanup } = createSearchFixture();
+  try {
+    input.value = 'cpm-235-jlkl';
+    input.dispatch('input');
+    assert.equal(status.textContent, '1 match');
+    assert.equal(list.children[0]!.textContent, 'CPM 235J LKL');
+    assert.equal(list.children[0]!.children[0]!.textContent, 'DIGIPIN');
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(digipins, ['CPM235JLKL']);
+    assert.equal(input.value, 'CPM 235J LKL');
+  } finally {
+    cleanup();
+  }
+});
+
+test('text that only looks a bit like a DIGIPIN is searched as a place name', () => {
+  const { input, list, status, digipins, cleanup } = createSearchFixture();
+  try {
+    // 0 and 1 aren't DIGIPIN symbols, and a code has exactly 10.
+    for (const text of ['CPM235JLK0', 'CPM235JLK', 'CPM235JLKLL']) {
+      input.value = text;
+      input.dispatch('input');
+      assert.equal(status.textContent, 'No matching places.');
+      assert.equal(list.children.length, 0);
+    }
+    assert.deepEqual(digipins, []);
   } finally {
     cleanup();
   }

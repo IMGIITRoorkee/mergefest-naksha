@@ -1,11 +1,12 @@
 // Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
-// With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
+// With --fix it also formats places and events (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { checkEvents } from '../src/events.ts';
-import { checkPhotos } from '../src/photos.ts';
+import { checkEvents, type CampusEvent } from '../src/events.ts';
+import { formatEvents } from './event-data.ts';
 import { checkHolidays } from '../src/holidays.ts';
+import { checkPhotos } from '../src/photos.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
@@ -76,8 +77,19 @@ const count = collection.features.length;
 console.log(`data/places.geojson is fine: ${count} places.`);
 
 const eventsPath = 'data/events.json';
-const events = parseJson(readFileSync(new URL(eventsPath, root), 'utf8'), eventsPath);
+const eventsFile = new URL(eventsPath, root);
+const eventsText = readFileSync(eventsFile, 'utf8');
+const events = parseJson(eventsText, eventsPath);
 reportErrors(eventsPath, checkEvents(events, active));
+const formattedEvents = formatEvents(events as CampusEvent[]);
+if (formattedEvents !== eventsText) {
+  if (!fix) {
+    console.error('data/events.json is valid but not in the standard layout. Run `npm run fix-data` to fix formatting, field order and sorting, then commit the result.');
+    process.exit(1);
+  }
+  writeFileSync(eventsFile, formattedEvents);
+  console.log('Rewrote data/events.json in the standard layout.');
+}
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
 
 const photoFolder = new URL('public/photos/', root);
