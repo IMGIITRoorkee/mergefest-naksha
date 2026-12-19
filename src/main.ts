@@ -515,15 +515,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
 
-    const labels = places.features.map(({ properties, geometry }) => {
+  const labels = places.features.map(({ properties, geometry }) => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
     element.dataset.category = properties.category;
     element.textContent = properties.name;
 
-    return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(
-      geometry.coordinates,
-    );
+    return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
 
   function syncFallbackLabels(openIds?: Set<string>): void {
