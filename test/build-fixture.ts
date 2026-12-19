@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export function buildFixture(): string {
+export function buildFixture(options: { images?: boolean } = {}): string {
   const repo = process.cwd();
   const dir = mkdtempSync(join(tmpdir(), 'naksha-test-build-'));
   for (const name of ['scripts', 'src', 'data', 'index.html', 'vite.config.ts', 'public', '.place-image-cache']) {
@@ -18,13 +18,19 @@ export function buildFixture(): string {
     PLACE_BASE: '/',
     SITE_ORIGIN: 'https://example.test',
     VITE_MAP_BASE: mapBase,
+    PLACE_IMAGE_CACHE: join(repo, '.place-image-cache'),
   };
   try {
     for (const [script, args] of [
       ['node_modules/vite/bin/vite.js', ['build']],
       ['scripts/build-place-pages.ts', []],
     ] as const) {
-      const result = spawnSync(process.execPath, [script, ...args], { cwd: dir, env, encoding: 'utf8', timeout: 120_000 });
+      const result = spawnSync(process.execPath, [script, ...args], {
+        cwd: dir,
+        env: { ...env, ...(script === 'scripts/build-place-pages.ts' && options.images === false ? { PLACE_SKIP_IMAGES: '1' } : {}) },
+        encoding: 'utf8',
+        timeout: 120_000,
+      });
       if (result.status !== 0) throw new Error(`Fixture build failed:\n${result.stdout}\n${result.stderr}`);
     }
     return dir;

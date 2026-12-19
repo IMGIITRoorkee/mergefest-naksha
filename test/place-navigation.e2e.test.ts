@@ -9,7 +9,7 @@ import { buildFixture, removeFixture } from './build-fixture.ts';
 const base='/';
 const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.geojson':'application/geo+json','.png':'image/png','.mjs':'text/javascript','.pbf':'application/x-protobuf'};
 test('static place navigation, map return, browser back/forward, refresh and hash links',async(t)=>{
-  const fixture=buildFixture();
+  const fixture=buildFixture({ images: false });
   t.after(()=>removeFixture(fixture));
   const root=resolve(fixture,'dist');
   const server=createServer((req,res)=>{

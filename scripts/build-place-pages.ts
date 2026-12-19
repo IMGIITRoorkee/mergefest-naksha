@@ -40,6 +40,7 @@ if (retirementErrors.length) {
 const categories: Record<string, string> = {
   academic: 'Academic',
   bhawan: 'Bhawan',
+  food: 'Food',
   'student-life': 'Student life',
   sports: 'Sports',
   health: 'Health',
@@ -48,8 +49,9 @@ const categories: Record<string, string> = {
 };
 const urls: string[] = [];
 const output = 'dist/place';
-const imageCache = '.place-image-cache';
+const imageCache = process.env.PLACE_IMAGE_CACHE ?? '.place-image-cache';
 mkdirSync(imageCache, { recursive: true });
+const skipImages = process.env.PLACE_SKIP_IMAGES === '1';
 
 function tileFingerprint(dir = 'public/map'): string {
   if (!existsSync(dir)) return 'remote-map-assets';
@@ -181,7 +183,7 @@ const server = createServer((req, res) => {
   }
 });
 
-const serverReady = await new Promise<boolean>((resolve) => {
+const serverReady = skipImages ? false : await new Promise<boolean>((resolve) => {
   server.once('listening', () => resolve(true));
   server.once('error', (error) => {
     console.error(`Preview server unavailable; continuing without map images: ${error.message}`);
@@ -189,9 +191,15 @@ const serverReady = await new Promise<boolean>((resolve) => {
   });
   server.listen(0, '127.0.0.1');
 });
+if (skipImages) {
+  console.log('Preview image rendering skipped by PLACE_SKIP_IMAGES.');
+}
 const address = server.address();
 let browser;
 try {
+  if (skipImages) {
+    // Tests that only inspect page HTML can skip expensive browser renders.
+  } else {
   if (!serverReady || !address || typeof address === 'string') {
     throw new Error('Preview server did not bind');
   }
@@ -324,6 +332,7 @@ try {
       page.off('response', onVectorTileResponse);
       page.off('requestfailed', onVectorTileFailure);
     }
+  }
   }
 } catch (error) {
   console.error(
