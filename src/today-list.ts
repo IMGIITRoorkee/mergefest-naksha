@@ -48,7 +48,7 @@ export function setUpTodayList(
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
     title.textContent = eventsHeading(previewDay);
-    button.textContent = `${eventsHeading(previewDay)} (${shown.length})`;
+    button.textContent = `What's on (${shown.length})`;
     list.replaceChildren(
       ...eventRows(shown, places, previewDay ? null : now).map((row) => {
         const choose = document.createElement('button');
@@ -57,15 +57,23 @@ export function setUpTodayList(
         choose.disabled = !row.placeName;
         const name = document.createElement('strong');
         name.textContent = row.title;
+        // The place name is the part that gives way when the line is too long.
+        const time = document.createElement('span');
+        time.className = 'place-event-time';
+        time.textContent = row.time;
+        const place = document.createElement('span');
+        place.className = 'today-row-place';
+        place.textContent = row.placeName ? `· ${row.placeName}` : '';
         const details = document.createElement('span');
-        details.className = 'place-event-time';
-        details.textContent = `${row.time}${row.placeName ? ` · ${row.placeName}` : ''}`;
-        choose.append(name, ' ', details);
+        details.className = 'today-row-details';
+        details.append(time, place);
+        choose.title = `${row.title}, ${row.time}${row.placeName ? `, ${row.placeName}` : ''}`;
+        choose.append(name, details);
         if (row.onNow) {
           const badge = document.createElement('span');
           badge.className = 'place-event-now';
           badge.textContent = 'On now';
-          choose.append(' ', badge);
+          choose.append(badge);
         }
         choose.addEventListener('click', () => {
           dialog.close();

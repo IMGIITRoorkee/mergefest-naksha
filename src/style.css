@@ -1137,25 +1137,66 @@ body {
 
 /* Sits at the bottom and leaves the top of the map showing. */
 .today-list {
-  max-height: 80vh;
-  max-height: 80dvh;
+  max-height: min(70vh, 520px);
+  max-height: min(70dvh, 520px);
   margin: auto auto 12px;
+}
+
+.today-list .place-list-header {
+  padding-block: 6px;
+}
+
+.today-list .place-list-body {
+  padding-bottom: 6px;
 }
 
 .today-list li + li {
   border-top: 1px solid var(--line);
 }
 
+/* Two lines for every row, so that ten events fit on a phone: the title, then the time and place. */
 .today-list li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 8px;
   padding-block: 4px;
   line-height: 1.25;
 }
 
 .today-list li button strong {
-  display: block;
+  overflow: hidden;
   font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.today-list li button span {
+.today-list li button .place-event-now {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.today-row-details {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
   font-size: 12px;
+  white-space: nowrap;
+}
+
+.today-row-details .place-event-time {
+  flex: none;
+}
+
+.today-row-place {
+  min-width: 0;
+  margin-left: 0.35em;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+/* Room for the extra button, so that the last row isn't cut off. */
+.compact #title-panel:not([hidden]):has(#today-button:not([hidden])) {
+  max-height: min(42dvh, 200px);
 }
