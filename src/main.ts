@@ -35,6 +35,7 @@ import {
 } from './events.ts';
 import type { Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import { getOpenPlaceIds } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
@@ -42,7 +43,19 @@ import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
-import { createShareControl } from './share-place.ts';
+import { createLinkControl, createShareControl } from './share-place.ts';
+import { formatDigipin } from './digipin.ts';
+import {
+  describeNearestPlace,
+  formatCoordinates,
+  formatPinHash,
+  lookUpPin,
+  pinAt,
+  pinHashCode,
+  pinShareUrl,
+  type DroppedPin,
+} from './dropped-pin.ts';
+import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
@@ -142,10 +155,13 @@ const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
+const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggle')!;
+const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
+const pinButton = document.querySelector<HTMLButtonElement>('#drop-pin-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
@@ -187,9 +203,13 @@ titleCard.addEventListener('keydown', (event) => {
 });
 
 function showPlaceNotFound(id: string): void {
+  showNotice(`Place not found: "${id}"`);
+}
+
+function showNotice(message: string): void {
   placeNotice.replaceChildren();
   const text = document.createElement('span');
-  text.textContent = `Place not found: "${id}"`;
+  text.textContent = message;
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
   dismiss.setAttribute('aria-label', 'Dismiss notice');
@@ -247,6 +267,8 @@ function clearFallbackPlace(): void {
 function showTextView(): void {
   listButton.hidden = true;
   printButton.hidden = true;
+  openNowButton.hidden = true;
+  openNowNote.hidden = true;
   noWebgl.hidden = false;
   noWebgl.scrollTop = 0;
   positionBelowTitleCard();
@@ -343,6 +365,41 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
   }
 
+  const LABEL_ZOOM_FILTER: ExpressionSpecification = ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]];
+  let openNowOnly = false;
+  let openNowTimer: number | undefined;
+
+  function applyOpenNowFilter(): void {
+    const openIds = openNowOnly ? getOpenPlaceIds(places.features, new Date(), holidays) : undefined;
+    const idFilter: ExpressionSpecification | undefined = openIds
+      ? ['in', ['get', 'id'], ['literal', openIds]]
+      : undefined;
+
+    if (map.getLayer('places')) map.setFilter('places', idFilter ?? null);
+    if (map.getLayer('place-icons')) map.setFilter('place-icons', idFilter ?? null);
+    if (map.getLayer('place-labels')) map.setFilter('place-labels', idFilter ?? null);
+    if (map.getLayer('event-rings')) map.setFilter('event-rings', idFilter ?? null);
+    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
+    if (map.getLayer('place-labels')) {
+      map.setFilter('place-labels', idFilter ? ['all', LABEL_ZOOM_FILTER, idFilter] : LABEL_ZOOM_FILTER);
+    }
+  }
+
+  function setOpenNow(enabled: boolean): void {
+    openNowOnly = enabled;
+    openNowButton.setAttribute('aria-pressed', String(enabled));
+    openNowNote.hidden = !enabled;
+    positionBelowTitleCard();
+    window.clearInterval(openNowTimer);
+    openNowTimer = undefined;
+    if (enabled) {
+      openNowTimer = window.setInterval(applyOpenNowFilter, 15_000);
+    }
+    applyOpenNowFilter();
+  }
+
+  openNowButton.addEventListener('click', () => setOpenNow(!openNowOnly));
+
   function addPlaces(): void {
     if (map.getSource('places')) return;
     loadCategoryIcons();
@@ -431,10 +488,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     element.textContent = properties.name;
     return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
-  function syncFallbackLabels(): void {
-    labels.forEach((label) => {
-      if (usingRemoteStyle) label.remove();
-      else label.addTo(map);
+  function syncFallbackLabels(openIds?: Set<string>): void {
+    labels.forEach((label, index) => {
+      const id = places.features[index]?.properties.id;
+      const isVisible = !usingRemoteStyle && (!openIds || (id !== undefined && openIds.has(id)));
+      if (isVisible) label.addTo(map);
+      else label.remove();
     });
   }
 
@@ -448,7 +507,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
     addPlaces();
-    syncFallbackLabels();
+    applyOpenNowFilter();
     if (usingRemoteStyle) updateBasemapTheme();
   });
 
@@ -488,6 +547,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (place) openPopup(place, map.getCanvas());
   });
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
+  // A press this close to a place's dot is meant for the dot, not for a pin.
+  const DOT_HIT_PX = 12;
+  function isOnPlaceDot({ x, y }: ScreenPoint): boolean {
+    if (!map.getLayer('places')) return false;
+    return map.queryRenderedFeatures(
+      [[x - DOT_HIT_PX, y - DOT_HIT_PX], [x + DOT_HIT_PX, y + DOT_HIT_PX]],
+      { layers: ['places'] },
+    ).length > 0;
+  }
   map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
   let openedPopup: Popup | undefined;
@@ -598,8 +666,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     { capture: true },
   );
 
-  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
-    selectPlace(place, searchInput),
+  setUpPlaceSearch(
+    searchInput,
+    searchClear,
+    searchResults,
+    searchStatus,
+    places.features,
+    (place) => selectPlace(place, searchInput),
+    (code) => {
+      showActions(false);
+      showPinFromCode(code, searchInput);
+    },
   );
   savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips);
 
@@ -771,6 +848,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     map.easeTo({ center: to, duration: 300 });
   }
 
+  // Pin state comes before openPopup, which closes the pin card: a place
+  // link opened on load calls it before the pin code below has run.
+  let pin: DroppedPin | undefined;
+  let pinMarker: Marker | undefined;
+  let pinCard: Popup | undefined;
+
   function openPopup(
     place: Place,
     returnFocusTo: HTMLElement,
@@ -778,6 +861,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   ): void {
     hidePlaceNotFound();
     closePopupWithoutHistory();
+    closePinCard();
 
     if (updateHistory) rememberPlace(place);
 
@@ -876,6 +960,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     lastHandledHash = window.location.hash;
     if (!noWebgl.hidden) return syncFallbackFromLocation();
 
+    const pinCode = pinHashCode(window.location.hash);
+    if (pinCode !== undefined) {
+      showPinFromCode(pinCode, map.getCanvas(), { updateHistory: false });
+      return;
+    }
+    removePin({ updateHistory: false });
+
     const id = parsePlaceId(window.location.hash);
     if (id === undefined) {
       hidePlaceNotFound();
@@ -905,6 +996,221 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   window.addEventListener('popstate', syncFromLocation);
   window.addEventListener('hashchange', syncFromLocation);
+
+  // Dropped pin: one at a time, at the centre of its DIGIPIN cell.
+  // The marker is a 41 px tall teardrop with its tip on the spot, so the card
+  // opens clear of it on whichever side MapLibre puts the card.
+  const PIN_CARD_OFFSET = {
+    top: [0, 4],
+    'top-left': [4, 4],
+    'top-right': [-4, 4],
+    bottom: [0, -44],
+    'bottom-left': [4, -44],
+    'bottom-right': [-4, -44],
+    left: [16, -22],
+    right: [-16, -22],
+    center: [0, 0],
+  } satisfies Record<string, [number, number]>;
+  function closePinCard(): void {
+    const card = pinCard;
+    pinCard = undefined;
+    card?.remove();
+  }
+
+  function removePin({ updateHistory = true }: { updateHistory?: boolean } = {}): void {
+    if (!pin) return;
+    closePinCard();
+    pinMarker?.remove();
+    pinMarker = undefined;
+    pin = undefined;
+    if (updateHistory && pinHashCode(window.location.hash) !== undefined) {
+      history.pushState(null, '', clearedPlaceUrl(window.location));
+      lastHandledHash = window.location.hash;
+    }
+  }
+
+  function dropPin(
+    next: DroppedPin,
+    returnFocusTo: HTMLElement,
+    { updateHistory = true }: { updateHistory?: boolean } = {},
+  ): void {
+    hidePlaceNotFound();
+    cancelMove?.();
+    closePopupWithoutHistory();
+    removePin({ updateHistory: false });
+    pin = next;
+    const marker = new Marker({ color: '#c62828' }).setLngLat(next.point).addTo(map);
+    const markerElement = marker.getElement();
+    markerElement.setAttribute('role', 'button');
+    markerElement.setAttribute('aria-label', `Dropped pin, DIGIPIN ${formatDigipin(next.code)}`);
+    markerElement.tabIndex = 0;
+    const reopen = (event: Event) => {
+      event.stopPropagation();
+      if (pin === next && !pinCard) openPinCard(next, markerElement);
+    };
+    markerElement.addEventListener('click', reopen);
+    markerElement.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') reopen(event);
+      if (event.key === 'Escape') removePin();
+    });
+    pinMarker = marker;
+    openPinCard(next, returnFocusTo, { updateHistory });
+  }
+
+  function openPinCard(
+    shown: DroppedPin,
+    returnFocusTo: HTMLElement,
+    { updateHistory = true }: { updateHistory?: boolean } = {},
+  ): void {
+    closePopupWithoutHistory();
+    closePinCard();
+    if (updateHistory) {
+      const nextHash = formatPinHash(shown);
+      if (window.location.hash !== nextHash) history.pushState(null, '', nextHash);
+      lastHandledHash = window.location.hash;
+    }
+
+    const content = document.createElement('div');
+    content.className = 'place dropped-pin-card';
+    content.tabIndex = -1;
+    const title = document.createElement('h2');
+    title.textContent = 'Dropped pin';
+    content.append(title);
+    const nearest = describeNearestPlace(places.features, shown.point);
+    if (nearest) {
+      const line = document.createElement('p');
+      line.className = 'dropped-pin-nearest';
+      line.textContent = nearest;
+      content.append(line);
+    }
+    const facts = document.createElement('dl');
+    facts.className = 'dropped-pin-facts';
+    for (const [term, value] of [
+      ['DIGIPIN', formatDigipin(shown.code)],
+      ['Coordinates', formatCoordinates(shown.point)],
+    ] as const) {
+      const dt = document.createElement('dt');
+      dt.textContent = term;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      facts.append(dt, dd);
+    }
+    content.append(facts);
+    const actions = document.createElement('div');
+    actions.className = 'dropped-pin-actions';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'place-share-button';
+    remove.textContent = 'Remove pin';
+    remove.addEventListener('click', () => removePin());
+    actions.append(
+      createLinkControl({
+        buttonText: 'Copy link',
+        buttonLabel: 'Copy a link to this pin',
+        title: 'Dropped pin',
+        url: () => pinShareUrl(window.location, shown),
+        copyOnly: true,
+      }),
+      remove,
+    );
+    content.append(actions);
+
+    const card = new Popup({ offset: PIN_CARD_OFFSET, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false, closeOnClick: false })
+      .setLngLat(shown.point)
+      .setDOMContent(content)
+      .addTo(map);
+    pinCard = card;
+    keepPopupClear(card);
+    card.getElement().addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        removePin();
+      }
+    });
+    card.on('close', () => {
+      if (pinCard === card) pinCard = undefined;
+      if (!content.contains(document.activeElement) && document.activeElement !== document.body) return;
+      // Removing the pin also removes its marker, so fall back to the map.
+      const target = returnFocusTo.isConnected ? returnFocusTo : map.getCanvas();
+      const touchTarget = lastInputWasTouch && target === searchInput ? map.getCanvas() : target;
+      touchTarget.focus({ preventScroll: true });
+    });
+    content.focus({ preventScroll: true });
+  }
+
+  function showPin(
+    next: DroppedPin,
+    returnFocusTo: HTMLElement,
+    { updateHistory = true }: { updateHistory?: boolean } = {},
+  ): void {
+    cancelMove?.();
+    closePopupWithoutHistory();
+    cancelMove = moveMap(
+      map,
+      { center: next.point, zoom: Math.max(map.getZoom(), 18) },
+      prefersReducedMotion(),
+      () => dropPin(next, returnFocusTo, { updateHistory }),
+    );
+  }
+
+  /** Shows a pin from a link or a typed DIGIPIN, or says why it can't. */
+  function showPinFromCode(
+    code: string,
+    returnFocusTo: HTMLElement,
+    { updateHistory = true }: { updateHistory?: boolean } = {},
+  ): void {
+    const found = lookUpPin(code);
+    if ('error' in found) {
+      cancelMove?.();
+      closePopupWithoutHistory();
+      removePin({ updateHistory: false });
+      showNotice(found.error);
+      return;
+    }
+    showPin(found.pin, returnFocusTo, { updateHistory });
+  }
+
+  function dropPinAt(point: ScreenPoint): void {
+    if (mapTools.hidden) return;
+    const { lng, lat } = map.unproject([point.x, point.y]);
+    const next = pinAt([lng, lat]);
+    if (next) dropPin(next, map.getCanvas());
+  }
+
+  const longPress = createLongPress({
+    canStart: (point) => !mapTools.hidden && !isOnPlaceDot(point),
+    onLongPress: (point) => {
+      navigator.vibrate?.(15);
+      dropPinAt(point);
+    },
+  });
+  listenForLongPress(map.getCanvasContainer(), longPress);
+  map.on('movestart', () => longPress.cancel());
+  map.on('contextmenu', (event) => {
+    event.preventDefault();
+    // A long press on a phone can also send contextmenu; the long press handles it.
+    if (lastInputWasTouch || isOnPlaceDot(event.point)) return;
+    dropPinAt(event.point);
+  });
+  // Escape removes the pin wherever focus is, e.g. back on the toolbar after
+  // closing the card with ×, unless a popup, form field or dialog has it.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !pin || event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : undefined;
+    if (target?.closest('.maplibregl-popup, input, textarea, select, dialog, [contenteditable="true"]')) return;
+    removePin();
+  });
+
+  pinButton.hidden = false;
+  pinButton.addEventListener('click', () => {
+    showActions(false);
+    const center = map.getCenter();
+    const next = pinAt([center.lng, center.lat]);
+    if (next) dropPin(next, pinButton);
+  });
+
+  const initialPinCode = pinHashCode(window.location.hash);
+  if (initialPinCode !== undefined) showPinFromCode(initialPinCode, map.getCanvas(), { updateHistory: false });
 
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
     const { name, category, opening_hours, osm } = place.properties;
