@@ -71,11 +71,13 @@ export const CATEGORIES = {
   },
   food: {
     label: 'Food',
+    searchTerms: ['food', 'eatery', 'canteen', 'cafe', 'restaurant'],
     color: '#0049f5',
     darkColor: '#30f0f0',
     // Fork and knife
     icon: '<path d="M5 3v7a3 3 0 0 0 6 0V3"/><path d="M8 3v18"/><path d="M17 3v18"/><path d="M17 3c2 1.5 2.5 5 2.5 7H17"/>',
   },
+
 } as const satisfies Record<string, CategoryInfo>;
 
 export type Category = keyof typeof CATEGORIES;
