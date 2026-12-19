@@ -54,6 +54,7 @@ import {
   FALLBACK_STYLE,
   fallbackPlaceNames,
   supportsWebGL2,
+  watchMapContext,
 } from './map-fallback.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -218,29 +219,37 @@ titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
 
-if (!supportsWebGL2(() => document.createElement('canvas'))) {
-  mapElement.hidden = true;
+const placeButtons = new Map<string, HTMLButtonElement>();
+let lastHandledHash = window.location.hash;
+
+function rememberPlace(place: Place): void {
+  const nextHash = formatPlaceHash(place.properties.id);
+  if (window.location.hash !== nextHash) {
+    history.pushState(null, '', nextHash);
+    lastHandledHash = window.location.hash;
+  }
+}
+
+function openFallbackPlace(place: Place, updateHistory = true): void {
+  hidePlaceNotFound();
+  if (updateHistory) rememberPlace(place);
+  savedPlacesUi?.opened(place);
+  placeButtons.get(place.properties.id)!.after(placeDetails);
+  showPlaceDetails(place);
+}
+
+function clearFallbackPlace(): void {
+  window.clearInterval(fallbackHoursTimer);
+  placeDetails.hidden = true;
+}
+
+function showTextView(): void {
   listButton.hidden = true;
   printButton.hidden = true;
   noWebgl.hidden = false;
+  noWebgl.scrollTop = 0;
   positionBelowTitleCard();
-
-  const placeButtons = new Map<string, HTMLButtonElement>();
-  let lastFallbackHash = window.location.hash;
-  const openFallbackPlace = (place: Place, updateHistory = true): void => {
-    hidePlaceNotFound();
-    if (updateHistory) {
-      const nextHash = formatPlaceHash(place.properties.id);
-      if (window.location.hash !== nextHash) {
-        history.pushState(null, '', nextHash);
-        lastFallbackHash = window.location.hash;
-      }
-    }
-    savedPlacesUi?.opened(place);
-    const button = placeButtons.get(place.properties.id)!;
-    button.after(placeDetails);
-    showPlaceDetails(place);
-  };
+  if (placeButtons.size) return;
 
   fallbackPlaceNames(places).forEach((name, index) => {
     const place = places.features[index]!;
@@ -253,6 +262,23 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
+}
+
+function syncFallbackFromLocation(): void {
+  const id = parsePlaceId(window.location.hash);
+  const place = findPlace(id);
+  if (place) {
+    openFallbackPlace(place, false);
+  } else {
+    clearFallbackPlace();
+    if (id === undefined) hidePlaceNotFound();
+    else showPlaceNotFound(id);
+  }
+}
+
+if (!supportsWebGL2(() => document.createElement('canvas'))) {
+  mapElement.hidden = true;
+  showTextView();
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
@@ -261,32 +287,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (place) => openFallbackPlace(place),
     focusWhenNoChips,
   );
+  syncFallbackFromLocation();
 
-  if (initialPlace) {
-    openFallbackPlace(initialPlace, false);
-  } else if (initialId !== undefined) {
-    showPlaceNotFound(initialId);
-  }
-
-  const syncFallbackFromLocation = (): void => {
-    if (window.location.hash === lastFallbackHash) return;
-    lastFallbackHash = window.location.hash;
-    const id = parsePlaceId(window.location.hash);
-    if (id === undefined) {
-      hidePlaceNotFound();
-      placeDetails.hidden = true;
-      return;
-    }
-    const place = findPlace(id);
-    if (place) {
-      openFallbackPlace(place, false);
-    } else {
-      placeDetails.hidden = true;
-      showPlaceNotFound(id);
-    }
+  const onLocationChange = (): void => {
+    if (window.location.hash === lastHandledHash) return;
+    lastHandledHash = window.location.hash;
+    syncFallbackFromLocation();
   };
-  window.addEventListener('popstate', syncFallbackFromLocation);
-  window.addEventListener('hashchange', syncFallbackFromLocation);
+  window.addEventListener('popstate', onLocationChange);
+  window.addEventListener('hashchange', onLocationChange);
 } else {
   const map = new MapLibreMap({
     container: 'map',
@@ -322,6 +331,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const id = `icon-${key}`;
       const image = new Image(48, 48);
       image.onload = () => {
+        if (!map.getSource('places')) return;
         if (map.hasImage(id)) map.removeImage(id);
         map.addImage(id, image, { pixelRatio: 3 });
       };
@@ -484,7 +494,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let openedPlace: Place | undefined;
   let cancelMove: (() => void) | undefined;
   let suppressCloseHistory = false;
-  let lastHandledHash = window.location.hash;
 
   function closePopupWithoutHistory(): void {
     const previous = openedPopup;
@@ -496,6 +505,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
     showActions(false);
+    if (!noWebgl.hidden) return openFallbackPlace(place);
     cancelMove?.();
     closePopupWithoutHistory();
     cancelMove = moveMap(
@@ -510,11 +520,49 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
 
   const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
+  const contextStatus = document.querySelector<HTMLElement>('#context-status')!;
+  watchMapContext(map, (visible) => {
+    mapElement.inert = visible;
+    legend.hidden = addButton.hidden = visible;
+    // Keep unsaved edits even when browser storage is blocked.
+    const editor = document.getElementById('place-editor');
+    if (editor) {
+      editor.inert = visible;
+      mapTools.hidden = !visible;
+    }
+    if (visible) {
+      cancelMove?.();
+      closePopupWithoutHistory();
+      listDialog.close();
+      showActions(false);
+      contextStatus.textContent = 'Map interrupted. Search or choose a place below while the map recovers.';
+      showTextView();
+      syncFallbackFromLocation();
+    } else {
+      const focusedList = noWebgl.contains(document.activeElement);
+      contextStatus.textContent = '';
+      clearFallbackPlace();
+      noWebgl.hidden = true;
+      listButton.hidden = printButton.hidden = false;
+      if (editor) editor.querySelector<HTMLButtonElement>('#close-editor')?.focus();
+      else restoreSelection(focusedList);
+    }
+  });
+
+  function restoreSelection(focusedList: boolean): void {
+    const place = findPlace(parsePlaceId(window.location.hash));
+    if (place) {
+      map.jumpTo({ center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) });
+      openPopup(place, map.getCanvas(), { updateHistory: false, focus: document.activeElement !== searchInput });
+    } else if (focusedList) map.getCanvas().focus();
+  }
+
   addButton.hidden = false;
   addButton.addEventListener('click', async () => {
     addButton.disabled = true;
     try {
       const { openPlaceEditor } = await import('./place-editor.ts');
+      if (!noWebgl.hidden) return;
       cancelMove?.();
       openedPopup?.remove();
       mapTools.hidden = true;
@@ -522,6 +570,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         mapTools.hidden = false;
         showActions(true);
         addButton.focus();
+        restoreSelection(false);
       });
     } catch {
       mapTools.hidden = false;
@@ -564,6 +613,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   onThemeChange = () => {
+    if (!map.getSource('places')) {
+      map.once('style.load', () => onThemeChange?.());
+      return;
+    }
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -720,18 +773,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   function openPopup(
     place: Place,
     returnFocusTo: HTMLElement,
-    { updateHistory = true }: { updateHistory?: boolean } = {},
+    { updateHistory = true, focus = true }: { updateHistory?: boolean; focus?: boolean } = {},
   ): void {
     hidePlaceNotFound();
     closePopupWithoutHistory();
 
-    if (updateHistory) {
-      const nextHash = formatPlaceHash(place.properties.id);
-      if (window.location.hash !== nextHash) {
-        history.pushState(null, '', nextHash);
-        lastHandledHash = window.location.hash;
-      }
-    }
+    if (updateHistory) rememberPlace(place);
 
     // Before the popup is placed, as the chips can make the title card taller.
     savedPlacesUi?.opened(place);
@@ -814,7 +861,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       else target.focus();
     });
     // Scrolling to an off-screen popup would move the map, so focus without scrolling.
-    content.focus({ preventScroll: true });
+    if (focus) content.focus({ preventScroll: true });
   }
 
   if (initialPlace) {
@@ -826,6 +873,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   function syncFromLocation(): void {
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
+    if (!noWebgl.hidden) return syncFallbackFromLocation();
 
     const id = parsePlaceId(window.location.hash);
     if (id === undefined) {

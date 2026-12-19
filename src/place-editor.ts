@@ -223,7 +223,7 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     onClose();
   }
   function escape(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (editor.inert || event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     if (event.target instanceof Element && event.target.matches('input, select, textarea')) return;
     close();
   }

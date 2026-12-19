@@ -101,6 +101,19 @@ body {
   inset: 0;
 }
 
+/* Keep the canvas sized for recovery, including when the phone rotates. */
+#map[inert],
+#map[inert] * {
+  visibility: hidden;
+}
+
+#map[inert] ~ .map-tools #title-panel > p,
+#map[inert] ~ .map-tools #map-status,
+#place-editor[inert],
+#map[inert] ~ #no-webgl > p {
+  display: none;
+}
+
 .map-tools {
   position: absolute;
   top: 12px;
@@ -126,6 +139,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+#context-status:empty {
+  position: absolute;
+  padding: 0;
+  border: 0;
 }
 
 .map-tools .map-status button {
