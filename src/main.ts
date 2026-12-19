@@ -34,6 +34,7 @@ import {
 } from './events.ts';
 import type { Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import { getOpenPlaceIds } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
@@ -153,6 +154,8 @@ const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
+const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggle')!;
+const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
@@ -263,6 +266,8 @@ function clearFallbackPlace(): void {
 function showTextView(): void {
   listButton.hidden = true;
   printButton.hidden = true;
+  openNowButton.hidden = true;
+  openNowNote.hidden = true;
   noWebgl.hidden = false;
   noWebgl.scrollTop = 0;
   positionBelowTitleCard();
@@ -359,6 +364,41 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
   }
 
+  const LABEL_ZOOM_FILTER: ExpressionSpecification = ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]];
+  let openNowOnly = false;
+  let openNowTimer: number | undefined;
+
+  function applyOpenNowFilter(): void {
+    const openIds = openNowOnly ? getOpenPlaceIds(places.features, new Date(), holidays) : undefined;
+    const idFilter: ExpressionSpecification | undefined = openIds
+      ? ['in', ['get', 'id'], ['literal', openIds]]
+      : undefined;
+
+    if (map.getLayer('places')) map.setFilter('places', idFilter ?? null);
+    if (map.getLayer('place-icons')) map.setFilter('place-icons', idFilter ?? null);
+    if (map.getLayer('place-labels')) map.setFilter('place-labels', idFilter ?? null);
+    if (map.getLayer('event-rings')) map.setFilter('event-rings', idFilter ?? null);
+    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
+    if (map.getLayer('place-labels')) {
+      map.setFilter('place-labels', idFilter ? ['all', LABEL_ZOOM_FILTER, idFilter] : LABEL_ZOOM_FILTER);
+    }
+  }
+
+  function setOpenNow(enabled: boolean): void {
+    openNowOnly = enabled;
+    openNowButton.setAttribute('aria-pressed', String(enabled));
+    openNowNote.hidden = !enabled;
+    positionBelowTitleCard();
+    window.clearInterval(openNowTimer);
+    openNowTimer = undefined;
+    if (enabled) {
+      openNowTimer = window.setInterval(applyOpenNowFilter, 15_000);
+    }
+    applyOpenNowFilter();
+  }
+
+  openNowButton.addEventListener('click', () => setOpenNow(!openNowOnly));
+
   function addPlaces(): void {
     if (map.getSource('places')) return;
     loadCategoryIcons();
@@ -447,10 +487,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     element.textContent = properties.name;
     return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
-  function syncFallbackLabels(): void {
-    labels.forEach((label) => {
-      if (usingRemoteStyle) label.remove();
-      else label.addTo(map);
+  function syncFallbackLabels(openIds?: Set<string>): void {
+    labels.forEach((label, index) => {
+      const id = places.features[index]?.properties.id;
+      const isVisible = !usingRemoteStyle && (!openIds || (id !== undefined && openIds.has(id)));
+      if (isVisible) label.addTo(map);
+      else label.remove();
     });
   }
 
@@ -464,7 +506,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
     addPlaces();
-    syncFallbackLabels();
+    applyOpenNowFilter();
     if (usingRemoteStyle) updateBasemapTheme();
   });
 
