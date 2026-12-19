@@ -57,7 +57,7 @@ export function nearbyPlaces(
     // ordered by a rounding error in the maths.
     .sort((a, b) =>
       Math.round(a.meters * 100) - Math.round(b.meters * 100)
-      ||a.place.properties.name.localeCompare(b.place.properties.name, 'en')
+      || a.place.properties.name.localeCompare(b.place.properties.name, 'en')
       || a.place.properties.id.localeCompare(b.place.properties.id, 'en'))
     .slice(0, limit)
     .map(({ place: other, meters }) => ({
