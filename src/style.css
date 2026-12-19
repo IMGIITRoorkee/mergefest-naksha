@@ -1134,3 +1134,28 @@ body {
 .preview-note a {
   color: inherit;
 }
+
+/* Sits at the bottom and leaves the top of the map showing. */
+.today-list {
+  max-height: 80vh;
+  max-height: 80dvh;
+  margin: auto auto 12px;
+}
+
+.today-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.today-list li button {
+  padding-block: 4px;
+  line-height: 1.25;
+}
+
+.today-list li button strong {
+  display: block;
+  font-size: 14px;
+}
+
+.today-list li button span {
+  font-size: 12px;
+}

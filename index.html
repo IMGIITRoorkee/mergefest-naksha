@@ -55,6 +55,7 @@
           <p>IIT Roorkee campus map · tap a dot to see what it is</p>
           <div class="title-card-actions">
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="print-button">Print</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -74,6 +75,7 @@
       <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
     <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="today-list" class="place-list today-list"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
