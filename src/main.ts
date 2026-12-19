@@ -69,6 +69,7 @@ import {
   supportsWebGL2,
   watchMapContext,
 } from './map-fallback.ts';
+import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark =
@@ -138,6 +139,7 @@ function findPlace(id: string | undefined): Place | undefined {
 
 const initialId = parsePlaceId(window.location.hash);
 const initialPlace = findPlace(initialId);
+const savedView = linksToSomething(window.location) ? undefined : readSavedView();
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
@@ -322,10 +324,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const map = new MapLibreMap({
     container: 'map',
     style: FALLBACK_STYLE,
-    center: initialPlace ? initialPlace.geometry.coordinates : CAMPUS_CENTER,
-    zoom: initialPlace ? 17 : 15.5,
+    center: initialPlace ? initialPlace.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
+    zoom: initialPlace ? 17 : savedView?.zoom ?? 15.5,
+    bearing: savedView?.bearing ?? 0,
+    pitch: savedView?.pitch ?? 0,
     minZoom: 14,
     maxBounds: MAP_BOUNDS,
+  });
+
+  map.on('moveend', () => {
+    const { lng, lat } = map.getCenter();
+    saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
   });
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');

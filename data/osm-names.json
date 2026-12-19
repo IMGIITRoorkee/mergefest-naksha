@@ -11,5 +11,6 @@
   "node/2932748672": { "local": "Post Office", "osm": "Post Office IITR" },
   "way/1080933915": { "local": "Student Activity Centre", "osm": "Student Activity Center" },
   "way/289746872": { "local": "Department of Mechanical and Industrial Engineering", "osm": "Mechanical Department" },
-  "node/3150787598": { "local": "Swimming Pool", "osm": "IIT Roorkee Swimming Pool" }
+  "node/3150787598": { "local": "Swimming Pool", "osm": "IIT Roorkee Swimming Pool" },
+  "relation/6110955": {"local": "Department of Architecture and Planning", "osm": "Architecture and Planning Department"}
 }
