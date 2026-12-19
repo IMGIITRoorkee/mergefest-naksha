@@ -53,6 +53,10 @@ jobs:
           npm run check:map
       - run: npm test
       - name: Build the site
+        env:
+          # Optional: an ArcGIS Location Platform key, restricted to this site's
+          # address, for sharp Esri satellite photos. Without it, Sentinel-2.
+          VITE_ESRI_KEY: ${{ secrets.ESRI_KEY }}
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
       - if: steps.map.outputs.rebuild == 'true'
         name: Save the checked basemap
