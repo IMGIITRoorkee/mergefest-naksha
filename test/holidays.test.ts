@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkHolidays } from '../src/holidays.ts';
+import { checkHolidays, findHoliday, formatHolidayNotice, type Holiday } from '../src/holidays.ts';
+
+const SAMPLE_HOLIDAYS: Holiday[] = [
+  { date: '2026-12-25', name: 'Christmas Day' },
+  { date: '2027-01-26', name: 'Republic Day' },
+  { date: '2027-03-23', name: 'Holi' },
+  { date: '2027-03-24', name: 'Holi' },
+];
 
 test('accepts a good list', () => {
   assert.deepEqual(checkHolidays([{ date: '2027-01-26', name: 'Republic Day' }]), []);
@@ -18,4 +25,34 @@ test('says which entry is wrong', () => {
     { date: '2027-01-26', name: '' },
   ]);
   assert.deepEqual(errors, ['Holiday 2: "name" is missing.', 'Holiday 2: 2027-01-26 is listed twice.']);
+});
+
+test('returns null on regular weekdays and weekends not in holidays', () => {
+  assert.equal(findHoliday('2026-12-18', SAMPLE_HOLIDAYS), undefined); // Friday
+  assert.equal(formatHolidayNotice('2026-12-18', SAMPLE_HOLIDAYS), null);
+  assert.equal(formatHolidayNotice('2026-12-19', SAMPLE_HOLIDAYS), null); // Saturday
+  assert.equal(formatHolidayNotice('2026-12-20', SAMPLE_HOLIDAYS), null); // Sunday
+});
+
+test('formats notice for single-day holidays', () => {
+  assert.equal(
+    formatHolidayNotice('2026-12-25', SAMPLE_HOLIDAYS),
+    'Institute holiday today: Christmas Day — office and bank hours follow holiday rules',
+  );
+  assert.equal(
+    formatHolidayNotice('2027-01-26', SAMPLE_HOLIDAYS),
+    'Institute holiday today: Republic Day — office and bank hours follow holiday rules',
+  );
+});
+
+test('formats notice across consecutive multi-day holiday breaks', () => {
+  assert.equal(
+    formatHolidayNotice('2027-03-23', SAMPLE_HOLIDAYS),
+    'Institute holiday today: Holi — office and bank hours follow holiday rules',
+  );
+  assert.equal(
+    formatHolidayNotice('2027-03-24', SAMPLE_HOLIDAYS),
+    'Institute holiday today: Holi — office and bank hours follow holiday rules',
+  );
+  assert.equal(formatHolidayNotice('2027-03-25', SAMPLE_HOLIDAYS), null);
 });
