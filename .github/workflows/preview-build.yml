@@ -21,25 +21,69 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: .place-image-cache
+          key: place-images-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: place-images-${{ runner.os }}-
       - name: Use the site's tiles when available
         id: map
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE'; then
-            echo "VITE_MAP_BASE=/${{ github.event.repository.name }}/map/" >> "$GITHUB_ENV"
+          map_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/"
+          if grep -q 'SIL OPEN FONT LICENSE' <(curl -fsSL "$map_url/fonts/OFL.txt") && \
+            PUBLISHED_MAP_URL="$map_url" node --input-type=module <<'NODE'
+              import { campusTileUrls } from "./src/basemap.ts";
+              const urls = campusTileUrls(new URL(process.env.PUBLISHED_MAP_URL), [14, 15, 17]);
+              const failures = [];
+              for (const url of urls) {
+                try {
+                  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+                  const isHtml = response.headers.get("content-type")?.includes("text/html");
+                  const bytes = await response.arrayBuffer();
+                  if (!response.ok || isHtml || bytes.byteLength === 0) {
+                    failures.push(`${url}: HTTP ${response.status}, ${bytes.byteLength} bytes`);
+                  }
+                } catch (error) {
+                  failures.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
+                }
+              }
+              if (failures.length) {
+                console.error(`Published map tiles unavailable:\n${failures.join("\n")}`);
+                process.exitCode = 1;
+              }
+          NODE
+          then
+            echo "VITE_MAP_BASE=$map_url" >> "$GITHUB_ENV"
+            tag="$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""' || true)"
+            echo "tile_version=${tag:-published-map}-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           else
             echo "bootstrap=true" >> "$GITHUB_OUTPUT"
+            echo "tile_version=local-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.map.outputs.bootstrap == 'true'
         uses: ./.github/actions/build-map
       - name: Build the site
+        env:
+          PLACE_BASE: /${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/
+          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
+          PLACE_TILE_CACHE_VERSION: ${{ steps.map.outputs.tile_version || github.sha }}
         run: |
           npm run build -- \
             --base "/${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/"
 
+      - name: Verify generated pages and map previews
+        env:
+          PLACE_BASE: /${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/
+          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
+        run: npm test
+
       - name: Package the preview
         run: |
-          mkdir preview
-          cp -r dist preview/site
+          mkdir -p preview/site
+          cp -R dist/. preview/site/
           echo "${{ github.event.pull_request.number }}" > preview/pr-number
 
       - uses: actions/upload-artifact@v7
