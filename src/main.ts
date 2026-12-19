@@ -59,7 +59,7 @@ import { setUpPrint } from './print.ts';
 import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
-import { browserStorage, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
+import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
 import {
   BasemapLoader,
   checkTileAvailability,
@@ -479,6 +479,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (satelliteOn) showSatellite();
   });
 
+  // Built once: with VITE_ESRI_KEY set at build time it's Esri, else Sentinel-2.
+  const imagery = satelliteSource(import.meta.env.VITE_ESRI_KEY);
   // A new style drops the photos, so they are added again on every style.load.
   function showSatellite(): void {
     setSatellite(map, satelliteOn, isDark, () => {
@@ -486,7 +488,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       saveSatellite(browserStorage(), false);
       syncSatelliteUi();
       showNotice('Satellite photos couldn\'t load, so this is the map instead.');
-    });
+    }, imagery);
   }
   satelliteToggle.addEventListener('click', () => {
     satelliteOn = !satelliteOn;

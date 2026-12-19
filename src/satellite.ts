@@ -1,19 +1,36 @@
 import type { ErrorEvent, Map as MapLibreMap, MapSourceDataEvent, RasterLayerSpecification, RasterSourceSpecification } from 'maplibre-gl';
 
-// Satellite photos under our labels. Esri World Imagery is sharp over campus
-// at zoom 17 to 18 and may be shown on a public site with its attribution;
-// see the comparison in the PR for #149.
+// Satellite photos under our labels. Two sources, compared in the PR for #149:
+// - Sentinel-2 cloudless by EOX, free for non-commercial use under
+//   CC BY-NC-SA 4.0 with no key, but 10 m pixels, so soft at zoom 17 to 18.
+// - Esri World Imagery, sharp over campus, which a public site may only use
+//   with an ArcGIS account. Set VITE_ESRI_KEY to an ArcGIS Location Platform
+//   API key (restricted to the site's address) and the switch uses it.
 export const SATELLITE_SOURCE_ID = 'satellite';
 export const SATELLITE_LAYER_ID = 'satellite';
 
-export const SATELLITE_SOURCE: RasterSourceSpecification = {
-  type: 'raster',
-  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-  tileSize: 256,
-  // Esri has campus up to 18; past that MapLibre scales those tiles up.
-  maxzoom: 18,
-  attribution: 'Imagery © <a href="https://www.esri.com/">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community',
-};
+const SENTINEL_YEAR = 2024;
+
+export function satelliteSource(esriKey?: string): RasterSourceSpecification {
+  if (esriKey) {
+    return {
+      type: 'raster',
+      tiles: [`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(esriKey)}`],
+      tileSize: 256,
+      // Campus is sharp up to 18; past that MapLibre scales those tiles up.
+      maxzoom: 18,
+      attribution: 'Imagery © <a href="https://www.esri.com/">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community',
+    };
+  }
+  return {
+    type: 'raster',
+    tiles: [`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${SENTINEL_YEAR}_3857/default/g/{z}/{y}/{x}.jpg`],
+    tileSize: 256,
+    // Past 15 the tiles get no sharper, so they're scaled up instead of fetched.
+    maxzoom: 15,
+    attribution: `<a href="https://cloudless.eox.at">EOxCloudless ${SENTINEL_YEAR}</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${SENTINEL_YEAR})`,
+  };
+}
 
 /**
  * Our map's fills that would cover the photo. Roads, paths, the campus outline,
@@ -74,7 +91,13 @@ const stopWatching = new WeakMap<MapLibreMap, () => void>();
  * server until this is first called with [on]. [onFail] runs once if no tile
  * loads, e.g. offline or when the server is down; the photos are removed first.
  */
-export function setSatellite(map: MapLibreMap, on: boolean, dark: boolean, onFail: () => void): void {
+export function setSatellite(
+  map: MapLibreMap,
+  on: boolean,
+  dark: boolean,
+  onFail: () => void,
+  source: RasterSourceSpecification = satelliteSource(),
+): void {
   const layerIds = map.getStyle().layers.map((layer) => layer.id);
   for (const id of HIDDEN_ON_SATELLITE) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
@@ -94,7 +117,7 @@ export function setSatellite(map: MapLibreMap, on: boolean, dark: boolean, onFai
     return;
   }
   stopWatching.get(map)?.();
-  map.addSource(SATELLITE_SOURCE_ID, SATELLITE_SOURCE);
+  map.addSource(SATELLITE_SOURCE_ID, source);
   map.addLayer(satelliteLayer(dark), satelliteBeforeId(layerIds));
 
   // One bad tile at the edge is fine; failing before any tile loads is not.
@@ -105,7 +128,7 @@ export function setSatellite(map: MapLibreMap, on: boolean, dark: boolean, onFai
   const onError = (event: ErrorEvent & { sourceId?: string }) => {
     if (event.sourceId !== SATELLITE_SOURCE_ID || loaded) return;
     stop();
-    setSatellite(map, false, dark, onFail);
+    setSatellite(map, false, dark, onFail, source);
     onFail();
   };
   const stop = () => {

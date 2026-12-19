@@ -7,9 +7,9 @@ import {
   HIDDEN_ON_SATELLITE,
   ROAD_OPACITY_ON_SATELLITE,
   SATELLITE_LAYER_ID,
-  SATELLITE_SOURCE,
   SATELLITE_SOURCE_ID,
   satelliteBeforeId,
+  satelliteSource,
   savedSatellite,
   saveSatellite,
   setSatellite,
@@ -130,11 +130,18 @@ test('the choice is remembered, and blocked storage means our map', () => {
 });
 
 test('the imagery credits its source, and nothing loads it until satellite is on', () => {
-  assert.match(SATELLITE_SOURCE.attribution!, /Esri/);
-  assert.match(SATELLITE_SOURCE.attribution!, /Vantor/);
+  // No key: Sentinel-2 cloudless, which needs EOX and Copernicus credited.
+  const free = satelliteSource();
+  assert.match(free.tiles![0]!, /^https:\/\/tiles\.maps\.eox\.at\/.*\{z\}\/\{y\}\/\{x\}\.jpg$/);
+  assert.match(free.attribution!, /EOxCloudless \d{4}.*EOX IT Services GmbH.*Copernicus Sentinel data \d{4}/);
+  // A key switches to Esri, credited as Esri's service asks.
+  const esri = satelliteSource('a key/with+odd=chars');
+  assert.match(esri.tiles![0]!, /^https:\/\/ibasemaps-api\.arcgis\.com\/.*\?token=a%20key%2Fwith%2Bodd%3Dchars$/);
+  assert.match(esri.attribution!, /Esri.*Vantor.*Earthstar Geographics/);
+  assert.deepEqual(satelliteSource(''), free);
   // Our own style never mentions the imagery server; only setSatellite adds it.
   const style = JSON.stringify(basemap(new URL('https://example.test/map/'), false, []));
-  assert.doesNotMatch(style, /arcgisonline/);
+  assert.doesNotMatch(style, /arcgis|eox/);
   const print = readFileSync(new URL('../src/print.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(print, /satellite/i);
 });
