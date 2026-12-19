@@ -25,6 +25,7 @@
   {"type":"Feature","properties":{"id":"multi-activity-centre","name":"Multi Activity Centre","category":"student-life","osm":"relation/6110367","aliases":["MAC"]},"geometry":{"type":"Point","coordinates":[77.896346,29.870026]}},
   {"type":"Feature","properties":{"id":"physics","name":"Department of Physics","category":"academic","osm":"way/239708033"},"geometry":{"type":"Point","coordinates":[77.896137,29.862263]}},
   {"type":"Feature","properties":{"id":"post-office","name":"Post Office","category":"services","osm":"node/2932748672","opening_hours":"Mo-Fr 09:00-17:00; Sa 09:00-14:00"},"geometry":{"type":"Point","coordinates":[77.894051,29.863784]}},
+  {"type":"Feature","properties":{"id":"radhakrishnan-bhawan","name":"Radhakrishnan Bhawan","category":"bhawan","osm":"relation/6110366","aliases":["RKB"]},"geometry":{"type":"Point","coordinates":[77.895373,29.871155]}},
   {"type":"Feature","properties":{"id":"rajendra-bhawan","name":"Rajendra Bhawan","category":"bhawan","osm":"way/408251231"},"geometry":{"type":"Point","coordinates":[77.894032,29.871003]}},
   {"type":"Feature","properties":{"id":"rajendra-bhawan-canteen","name":"Rajendra Bhawan Canteen","category":"food","osm":"node/10173182546"},"geometry":{"type":"Point","coordinates":[77.89407,29.870343]}},
   {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}},
