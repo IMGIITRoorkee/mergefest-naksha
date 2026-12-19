@@ -1,5 +1,6 @@
 import type { Feature } from 'geojson';
 import { TILE_BOUNDS } from '../src/campus.ts';
+import { pitchSurface } from './sports-fields.ts';
 
 const paths = new Set(['footway', 'pedestrian', 'steps', 'path', 'cycleway', 'bridleway', 'corridor']);
 const major = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
@@ -26,7 +27,11 @@ function layerFor(type: string, tags: Record<string, string>) {
     return ['landcover', 'water'] as const;
   }
   if (tags.amenity === 'parking' || tags.highway === 'pedestrian') return ['landcover', 'parking'] as const;
-  if (tags.leisure === 'pitch') return ['landcover', 'pitch'] as const;
+  if (tags.leisure === 'pitch') {
+    // Coloured by surface; a pitch without a known one stays the plain pitch green.
+    const surface = pitchSurface(tags.surface);
+    return ['landcover', surface ? `pitch-${surface}` : 'pitch'] as const;
+  }
   if (
     ['grass', 'meadow', 'forest', 'recreation_ground', 'village_green', 'farmland'].includes(tags.landuse ?? '') ||
     ['park', 'garden', 'playground', 'stadium'].includes(tags.leisure ?? '') ||
