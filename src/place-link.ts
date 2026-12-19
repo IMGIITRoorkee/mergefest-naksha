@@ -6,6 +6,8 @@ export function parsePlaceId(hash: string): string | undefined {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
+  // "#pin=..." is a dropped pin's link, not a place.
+  if (trimmed.startsWith('pin=')) return undefined;
 
   try {
     const decoded = decodeURIComponent(trimmed).trim();
