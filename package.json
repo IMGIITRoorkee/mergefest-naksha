@@ -21,6 +21,7 @@
     "check-osm": "node scripts/check-osm.ts",
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
+    "add-photo": "node scripts/add-photo.ts",
     "add-event": "node scripts/add-event.ts",
     "update-campus-boundary": "node scripts/update-campus-boundary.ts"
   },
@@ -33,6 +34,7 @@
     "@types/geojson": "7946.0.16",
     "@types/node": "^24.19.4",
     "pbf": "5.2.1",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "vite": "~8.4.1"
   }

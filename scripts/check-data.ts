@@ -1,11 +1,12 @@
 // Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
 // With --fix it also formats places and events (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { checkEvents, type CampusEvent } from '../src/events.ts';
 import { formatEvents } from './event-data.ts';
 import { checkHolidays } from '../src/holidays.ts';
+import { checkPhotos } from '../src/photos.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
@@ -90,6 +91,18 @@ if (formattedEvents !== eventsText) {
   console.log('Rewrote data/events.json in the standard layout.');
 }
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
+
+const photoFolder = new URL('public/photos/', root);
+const photoFiles = new Map(
+  (existsSync(photoFolder) ? readdirSync(photoFolder) : [])
+    .filter((name) => !name.startsWith('.'))
+    .map((name) => [name, readFileSync(new URL(name, photoFolder))] as const),
+);
+
+const photosPath = 'data/photos.json';
+const photos = parseJson(readFileSync(new URL(photosPath, root), 'utf8'), photosPath);
+reportErrors(photosPath, checkPhotos(photos, active, photoFiles));
+console.log(`data/photos.json is fine: ${(photos as unknown[]).length} photos.`);
 
 const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);
