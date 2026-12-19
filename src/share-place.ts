@@ -72,61 +72,35 @@ function browserShareActions(url: string): ShareActions {
 
 /** "Share" and "Coords" buttons for a place, with a shared status line and manual-copy fallback. */
 export function createShareControl(place: Place): HTMLElement {
-  const wrapper = document.createElement('div');
-  wrapper.className = 'place-share';
+  const { name } = place.properties;
+  const wrapper = createLinkControl({
+    buttonText: 'Share',
+    buttonLabel: `Share a link to ${name}`,
+    title: name,
+    url: () => placeShareUrl(window.location, place.properties.id),
+  });
 
-  const shareButton = document.createElement('button');
-  shareButton.type = 'button';
-  shareButton.className = 'place-share-button';
-  shareButton.textContent = 'Share';
-  shareButton.setAttribute('aria-label', `Share a link to ${place.properties.name}`);
+  const shareButton = wrapper.querySelector<HTMLButtonElement>('.place-share-button')!;
+  const status = wrapper.querySelector<HTMLSpanElement>('.place-share-status')!;
+  const manual = wrapper.querySelector<HTMLInputElement>('.place-share-manual')!;
 
   const coordsButton = document.createElement('button');
   coordsButton.type = 'button';
   coordsButton.className = 'place-share-button';
   coordsButton.textContent = 'Coords';
   coordsButton.title = 'Copy coordinates';
-  coordsButton.setAttribute('aria-label', `Copy coordinates for ${place.properties.name}`);
-
-  const status = document.createElement('span');
-  status.className = 'place-share-status';
-  status.setAttribute('role', 'status');
-
-  const manual = document.createElement('input');
-  manual.className = 'place-share-manual';
-  manual.type = 'text';
-  manual.readOnly = true;
-  manual.hidden = true;
+  coordsButton.setAttribute('aria-label', `Copy coordinates for ${name}`);
 
   let clearTimer: number | undefined;
-  const resetFeedback = () => {
+  shareButton.addEventListener('click', () => {
     window.clearTimeout(clearTimer);
-    status.textContent = '';
-    manual.hidden = true;
-  };
-
-  shareButton.addEventListener('click', async () => {
-    const url = placeShareUrl(window.location, place.properties.id);
-    resetFeedback();
-
-    const outcome = await sharePlaceLink({ title: place.properties.name, url }, browserShareActions(url));
-    if (outcome === 'copied') {
-      status.textContent = 'Link copied';
-      clearTimer = window.setTimeout(() => {
-        status.textContent = '';
-      }, COPIED_MESSAGE_MS);
-    } else if (outcome === 'failed') {
-      status.textContent = 'Copy this link:';
-      manual.setAttribute('aria-label', `Link to ${place.properties.name}`);
-      manual.value = url;
-      manual.hidden = false;
-      manual.focus();
-      manual.select();
-    }
+    manual.setAttribute('aria-label', `Link to ${name}`);
   });
 
   coordsButton.addEventListener('click', async () => {
-    resetFeedback();
+    window.clearTimeout(clearTimer);
+    status.textContent = '';
+    manual.hidden = true;
 
     const { outcome, text } = await copyPlaceCoordinates(place.geometry.coordinates, (value) =>
       navigator.clipboard.writeText(value),
@@ -138,7 +112,7 @@ export function createShareControl(place: Place): HTMLElement {
       }, COPIED_MESSAGE_MS);
     } else {
       status.textContent = 'Copy these coordinates:';
-      manual.setAttribute('aria-label', `Coordinates for ${place.properties.name}`);
+      manual.setAttribute('aria-label', `Coordinates for ${name}`);
       manual.value = text;
       manual.hidden = false;
       manual.focus();
@@ -146,6 +120,72 @@ export function createShareControl(place: Place): HTMLElement {
     }
   });
 
-  wrapper.append(shareButton, coordsButton, status, manual);
+  shareButton.after(coordsButton);
+  return wrapper;
+}
+
+/**
+ * A button that shares or copies a link, with a status line for "Link copied"
+ * and a box to copy it by hand if the clipboard refuses. With [copyOnly] it
+ * always copies, even where a phone would open the share sheet.
+ */
+export function createLinkControl({
+  buttonText,
+  buttonLabel,
+  title,
+  url: linkUrl,
+  copyOnly = false,
+}: {
+  buttonText: string;
+  buttonLabel: string;
+  title: string;
+  url: () => string;
+  copyOnly?: boolean;
+}): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'place-share';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'place-share-button';
+  button.textContent = buttonText;
+  button.setAttribute('aria-label', buttonLabel);
+
+  const status = document.createElement('span');
+  status.className = 'place-share-status';
+  status.setAttribute('role', 'status');
+
+  const manual = document.createElement('input');
+  manual.className = 'place-share-manual';
+  manual.type = 'text';
+  manual.readOnly = true;
+  manual.hidden = true;
+  manual.setAttribute('aria-label', `Link to ${title}`);
+
+  let clearTimer: number | undefined;
+  button.addEventListener('click', async () => {
+    const url = linkUrl();
+    window.clearTimeout(clearTimer);
+    status.textContent = '';
+    manual.hidden = true;
+
+    const actions = browserShareActions(url);
+    if (copyOnly) actions.preferShareSheet = false;
+    const outcome = await sharePlaceLink({ title, url }, actions);
+    if (outcome === 'copied') {
+      status.textContent = 'Link copied';
+      clearTimer = window.setTimeout(() => {
+        status.textContent = '';
+      }, COPIED_MESSAGE_MS);
+    } else if (outcome === 'failed') {
+      status.textContent = 'Copy this link:';
+      manual.value = url;
+      manual.hidden = false;
+      manual.focus();
+      manual.select();
+    }
+  });
+
+  wrapper.append(button, status, manual);
   return wrapper;
 }
