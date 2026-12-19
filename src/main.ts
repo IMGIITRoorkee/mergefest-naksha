@@ -1,4 +1,5 @@
 import {
+  FullscreenControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -331,6 +332,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
+  map.addControl(new FullscreenControl({ container: document.documentElement }), 'bottom-right');
   const legend = renderLegend();
 
   function categoryColor(dark: boolean): ExpressionSpecification {
