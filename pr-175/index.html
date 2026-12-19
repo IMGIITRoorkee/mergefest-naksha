@@ -16,8 +16,8 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-175/assets/index-BwNyKyl1.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-175/assets/index-C6AjOal9.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-175/assets/index-V9xeDrQa.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-175/assets/index-PDOyvb-d.css">
   </head>
   <body>
     <div id="map"></div>
@@ -56,6 +56,7 @@
           <h1>Naksha</h1>
           <p>IIT Roorkee campus map · tap a dot to see what it is</p>
           <div class="title-card-actions">
+            <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
@@ -63,6 +64,7 @@
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
           </div>
         </div>
+        <p id="open-now-note" class="open-now-note" role="status" hidden>Showing only places with known opening hours that are open right now.</p>
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
