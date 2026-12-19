@@ -80,7 +80,6 @@ function validPreview(path: string): boolean {
 }
 
 const tilesHash = tileFingerprint();
-const placesHash = createHash('sha256').update(JSON.stringify(places)).digest('hex');
 const rendererHash = createHash('sha256')
   .update(tileFingerprint('src'))
   .update(readFileSync('scripts/build-place-pages.ts'))
@@ -214,15 +213,12 @@ try {
       ? (process.env.PLACE_IMAGE_FAIL_REASON ?? 'Injected image rendering failure for verification')
       : undefined;
     const keyData = {
-      id,
-      coordinates: place.geometry.coordinates,
-      placesHash,
+      place,
       tileRoot: process.env.VITE_MAP_BASE || `${base}map/`,
       tileVersion: process.env.PLACE_TILE_CACHE_VERSION ?? '',
       tilesHash,
       rendererHash,
       browser: browser.version(),
-      style: readFileSync('src/basemap.ts'),
       width: 1200,
       height: 630,
       failureCase,

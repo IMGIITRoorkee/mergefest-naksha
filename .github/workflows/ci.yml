@@ -43,10 +43,17 @@ jobs:
       - name: Run tests
         run: npm test
       - run: npm run typecheck
+      - name: Resolve the current tile release
+        id: map
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""' || true)"
+          echo "tile_version=${tag:-published-map}" >> "$GITHUB_OUTPUT"
       - name: Build the site
         env:
           SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
-          PLACE_TILE_CACHE_VERSION: ${{ github.sha }}
+          PLACE_TILE_CACHE_VERSION: ${{ steps.map.outputs.tile_version }}
         run: npm run build
 
   secrets:
