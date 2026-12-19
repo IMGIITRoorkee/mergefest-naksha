@@ -10,6 +10,33 @@ export function fallbackPlaceNames(places: { features: { properties: { name: str
   return places.features.map(({ properties }) => properties.name);
 }
 
+interface ContextEvents {
+  on(type: 'webglcontextlost' | 'webglcontextrestored', listener: () => void): unknown;
+  once(type: 'render', listener: () => void): unknown;
+  off(type: 'render', listener: () => void): unknown;
+}
+
+/** Ignore brief interruptions. MapLibre restores the context before it can draw again. */
+export function watchMapContext(map: ContextEvents, setTextView: (visible: boolean) => void): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let visible = false;
+  const resume = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (visible) setTextView(false);
+    visible = false;
+  };
+  map.on('webglcontextlost', () => {
+    map.off('render', resume);
+    if (timer !== undefined) return;
+    timer = setTimeout(() => {
+      visible = true;
+      setTextView(true);
+    }, 1500);
+  });
+  map.on('webglcontextrestored', () => map.once('render', resume));
+}
+
 /** Either of two independent campus tiles is enough to establish availability. */
 export async function checkTileAvailability(urls: URL[], signal: AbortSignal, request = fetch): Promise<void> {
   const probes = new AbortController();

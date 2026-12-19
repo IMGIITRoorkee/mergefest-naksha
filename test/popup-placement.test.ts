@@ -23,6 +23,16 @@ test('does not move a popup when it is already clear of the legend', () => {
   assert.deepEqual(popupShift(popup, popup, [legend], { width: 740, height: 360 }), [0, 0]);
 });
 
+test('keeps a door clear of the search bar even when the popup already fits', () => {
+  const viewport = { width: 740, height: 360 };
+  const popup = { left: 203, right: 463, top: 132, bottom: 352 };
+  const door = { left: 343, right: 371, top: 63, bottom: 91 };
+  const card = { left: 12, right: 348, top: 12, bottom: 72 };
+  const shift = fullPopupShift(popup, [card], viewport, 8, [door]);
+  assertClear(move(popup, shift), [card], viewport);
+  assertClear(move(door, shift), [card], viewport);
+});
+
 test('moves a popup away from both an expanded legend and the title card in landscape', () => {
   const viewport = { width: 740, height: 360 };
   const popup = { left: 456, right: 716, top: 85, bottom: 240 };
