@@ -56,7 +56,7 @@ const CATEGORY_DEFAULT_IMPORTANCE: Record<Category, Importance> = {
   'student-life': 2,
   sports: 2,
   services: 3,
-   food: 3,
+  food: 3,
 };
 
 export function placeImportance(place: Pick<Place, 'properties'>): Importance {
