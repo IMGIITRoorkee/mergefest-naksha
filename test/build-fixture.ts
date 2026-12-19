@@ -1,10 +1,37 @@
-import { cpSync, existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const inputs = ['scripts', 'src', 'data', 'index.html', 'vite.config.ts', 'public'];
+const FIXTURE_PREFIX = 'naksha-page-fixture-';
+const STALE_FIXTURE_MS = 60 * 60 * 1000;
+
+function pruneStaleFixtures(current: string): void {
+  const root = tmpdir();
+  const cutoff = Date.now() - STALE_FIXTURE_MS;
+  for (const name of readdirSync(root)) {
+    if (!name.startsWith(FIXTURE_PREFIX)) continue;
+    const path = join(root, name);
+    if (path === current) continue;
+    try {
+      if (statSync(path).mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
+    } catch {
+      // Another process may have already removed this fixture.
+    }
+  }
+}
 
 export function buildFixture(options: { images?: boolean } = {}): string {
   const repo = process.cwd();
@@ -14,8 +41,9 @@ export function buildFixture(options: { images?: boolean } = {}): string {
     if (existsSync(path)) hash.update(name).update(spawnSync('tar', ['-cf', '-', name], { cwd: repo }).stdout ?? '');
   }
   const variant = options.images === false ? 'no-images' : 'images';
-  const cache = join(tmpdir(), `naksha-page-fixture-${hash.digest('hex').slice(0, 16)}-${variant}`);
+  const cache = join(tmpdir(), `${FIXTURE_PREFIX}${hash.digest('hex').slice(0, 16)}-${variant}`);
   const ready = join(cache, '.ready');
+  pruneStaleFixtures(cache);
   if (!existsSync(ready)) {
     const dir = mkdtempSync(join(tmpdir(), 'naksha-test-build-'));
     for (const name of [...inputs, '.place-image-cache']) {
@@ -41,14 +69,15 @@ export function buildFixture(options: { images?: boolean } = {}): string {
         const result = spawnSync(process.execPath, [script, ...args], { cwd: dir, env, encoding: 'utf8', timeout: 120_000 });
         if (result.status !== 0) throw new Error(`Fixture build failed:\n${result.stdout}\n${result.stderr}`);
       }
-      mkdirSync(cache, { recursive: true });
-      cpSync(dir, cache, { recursive: true, dereference: false });
-      writeFileSync(ready, 'ready');
-    } catch (error) {
-      rmSync(cache, { recursive: true, force: true });
-      throw error;
+      writeFileSync(join(dir, '.ready'), 'ready');
+      try {
+        renameSync(dir, cache);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if ((code !== 'EEXIST' && code !== 'ENOTEMPTY' && code !== 'EPERM') || !existsSync(ready)) throw error;
+      }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
     }
   }
 
