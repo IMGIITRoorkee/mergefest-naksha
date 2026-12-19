@@ -12,6 +12,7 @@
   {"type":"Feature","properties":{"id":"govind-bhawan","name":"Govind Bhawan","category":"bhawan","osm":"relation/6110956"},"geometry":{"type":"Point","coordinates":[77.894477,29.862011]}},
   {"type":"Feature","properties":{"id":"govind-bhawan-canteen","name":"Govind Bhawan Canteen","category":"food","osm":"node/10155622200"},"geometry":{"type":"Point","coordinates":[77.893756,29.862]}},
   {"type":"Feature","properties":{"id":"green-gala-cafe","name":"Green Gala Cafe","category":"food","osm":"node/4438596897"},"geometry":{"type":"Point","coordinates":[77.893989,29.864012]}},
+  {"type":"Feature","properties":{"id":"himalaya-bhawan","name":"Himalaya Bhawan","category":"bhawan","osm":"relation/16681073","aliases":["HB"]},"geometry":{"type":"Point","coordinates":[77.896197,29.861152]}},
   {"type":"Feature","properties":{"id":"hydro-and-renewable-energy","name":"Department of Hydro and Renewable Energy","category":"academic","osm":"way/408256902","aliases":["HRED","AHEC"]},"geometry":{"type":"Point","coordinates":[77.895448,29.868632]}},
   {"type":"Feature","properties":{"id":"institute-hospital","name":"Institute Hospital","category":"health","osm":"way/1110093487","opening_hours":"24/7"},"geometry":{"type":"Point","coordinates":[77.893005,29.861833]}},
   {"type":"Feature","properties":{"id":"jawahar-bhawan","name":"Jawahar Bhawan","category":"bhawan","osm":"way/408124389"},"geometry":{"type":"Point","coordinates":[77.900912,29.864247]}},
