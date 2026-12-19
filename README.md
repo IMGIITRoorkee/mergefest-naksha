@@ -79,7 +79,9 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 
 The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
+The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
+
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. This allows a missing `campus.svg` in archives made before the overview was introduced.
 
 ## Contributing
 
