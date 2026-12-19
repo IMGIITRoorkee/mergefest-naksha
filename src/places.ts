@@ -8,6 +8,7 @@ export type Importance = 1 | 2 | 3;
 export interface PlaceProperties {
   id: string;
   name: string;
+  name_hi?: string;
   category: Category;
   osm?: string;
   opening_hours?: string;
@@ -106,7 +107,9 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'keywords', 'importance']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'name_hi', 'category', 'osm', 'opening_hours', 'aliases', 'keywords', 'importance']);
+const DEVANAGARI_PATTERN = /[\u0900-\u097F]/u;
+const LATIN_PATTERN = /[A-Za-z]/;
 
 export function isImportance(value: unknown): value is Importance {
   return value === 1 || value === 2 || value === 3;
@@ -212,6 +215,16 @@ export function validatePlaces(data: unknown): string[] {
       errors.push(`${label}: "name" has spaces at the start or end.`);
     }
 
+    if (props.name_hi !== undefined) {
+      if (typeof props.name_hi !== 'string' || props.name_hi.trim() === '') {
+        errors.push(`${label}: "name_hi" must be a nonempty string in Devanagari.`);
+      } else if (props.name_hi !== props.name_hi.trim()) {
+        errors.push(`${label}: "name_hi" has spaces at the start or end.`);
+      } else if (!DEVANAGARI_PATTERN.test(props.name_hi) || LATIN_PATTERN.test(props.name_hi)) {
+        errors.push(`${label}: "name_hi" must be written in Devanagari script.`);
+      }
+    }
+
     if (!isCategory(props.category)) {
       const allowed = Object.keys(CATEGORIES).join(', ');
       errors.push(`${label}: "category" must be one of: ${allowed}.`);
@@ -309,10 +322,11 @@ export function validatePlaces(data: unknown): string[] {
 export function formatPlaces(collection: PlaceCollection): string {
   const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
   const lines = sorted.map((f) => {
-    const { id, name, category, osm, opening_hours, aliases, keywords, importance } = f.properties;
+    const { id, name, name_hi, category, osm, opening_hours, aliases, keywords, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
+      ...(name_hi ? { name_hi } : {}),
       category,
       ...(osm ? { osm } : {}),
       ...(opening_hours ? { opening_hours } : {}),

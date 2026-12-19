@@ -10,6 +10,7 @@ export function setUpPlaceList(
   dialog: HTMLDialogElement,
   places: Place[],
   onChoose: (place: Place) => void,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): void {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -42,7 +43,8 @@ export function setUpPlaceList(
     for (const place of group.places) {
       const choose = document.createElement('button');
       choose.type = 'button';
-      choose.textContent = place.properties.name;
+      choose.dataset.placeId = place.properties.id;
+      choose.textContent = getPlaceName(place);
       choose.addEventListener('click', () => {
         // close() gives focus back to the button straight away, so onChoose can then move it on.
         dialog.close();
@@ -59,6 +61,10 @@ export function setUpPlaceList(
   dialog.append(header, body);
 
   button.addEventListener('click', () => {
+    for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
+      const found = places.find((p) => p.properties.id === btn.dataset.placeId);
+      if (found) btn.textContent = getPlaceName(found);
+    }
     // A modal <dialog> closes on Escape and returns focus to the button by itself.
     dialog.showModal();
     body.scrollTop = 0;

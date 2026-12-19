@@ -19,16 +19,19 @@ export function findPlaces(places: readonly Place[], input: string): Place[] {
   const prefixes: Place[] = [];
   const related: Place[] = [];
   for (const place of places) {
-    const { name, aliases = [] } = place.properties;
-    const normalizedAliases = aliases.map(normalizePlaceQuery);
-    if (normalizePlaceQuery(name) === query || normalizedAliases.includes(query)) {
+    const { name, name_hi, aliases = [] } = place.properties;
+    const candidates = [name, ...(name_hi ? [name_hi] : []), ...aliases];
+    const normalizedCandidates = candidates.map(normalizePlaceQuery);
+    if (normalizedCandidates.includes(query)) {
       exact.push(place);
       continue;
     }
 
-    const words = name.split(/\s+/u);
-    const nameMatches = words.some((_, index) => normalizePlaceQuery(words.slice(index).join('')).startsWith(query));
-    if (nameMatches || normalizedAliases.some((alias) => alias.startsWith(query))) {
+    const wordMatches = candidates.some((candidate) => {
+      const words = candidate.split(/\s+/u);
+      return words.some((_, index) => normalizePlaceQuery(words.slice(index).join('')).startsWith(query));
+    });
+    if (wordMatches) {
       prefixes.push(place);
     } else if (matchesSearchTerm(place.properties, query)) {
       related.push(place);

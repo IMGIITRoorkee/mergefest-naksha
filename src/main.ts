@@ -71,6 +71,7 @@ import {
   watchMapContext,
 } from './map-fallback.ts';
 import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
+import { displayPlaceName, readLanguage, saveLanguage, type Language } from './i18n.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark =
@@ -110,6 +111,37 @@ darkQuery.addEventListener('change', (event) => {
   if (hasSavedTheme()) return;
   syncThemeUi(event.matches);
   onThemeChange?.();
+});
+
+let currentLang: Language = readLanguage();
+const langToggle = document.querySelector<HTMLButtonElement>('#lang-toggle');
+let onLanguageChange: (() => void) | undefined;
+
+function syncLanguageUi(lang: Language, persist = false): void {
+  currentLang = lang;
+  document.documentElement.lang = lang;
+  if (langToggle) {
+    langToggle.textContent = lang === 'hi' ? 'English' : 'हिन्दी';
+    langToggle.setAttribute(
+      'aria-label',
+      lang === 'hi' ? 'Switch language to English' : 'भाषा हिन्दी में बदलें',
+    );
+  }
+  const subtitle = document.querySelector<HTMLParagraphElement>('#title-panel > p');
+  if (subtitle) {
+    subtitle.textContent =
+      lang === 'hi'
+        ? 'आईआईटी रुड़की परिसर मानचित्र · विवरण देखने के लिए बिंदु पर टैप करें'
+        : 'IIT Roorkee campus map · tap a dot to see what it is';
+  }
+  if (persist) saveLanguage(lang);
+}
+
+syncLanguageUi(currentLang);
+langToggle?.addEventListener('click', () => {
+  syncLanguageUi(currentLang === 'en' ? 'hi' : 'en', true);
+  savedPlacesUi?.refreshLabels();
+  onLanguageChange?.();
 });
 
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
@@ -558,7 +590,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const labels = places.features.map(({ properties, geometry }) => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
-    element.textContent = properties.name;
+    element.textContent = displayPlaceName({ properties }, currentLang);
     return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
   function syncFallbackLabels(openIds?: Set<string>): void {
@@ -751,7 +783,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       showPinFromCode(code, searchInput);
     },
   );
-  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips);
+  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
   function updateBasemapTheme(): void {
@@ -949,6 +981,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       .addTo(map);
     openedPopup = popup;
     openedPlace = place;
+    onLanguageChange = () => {
+      savedPlacesUi?.refreshLabels();
+      labels.forEach((label, index) => {
+        const place = places.features[index];
+        if (place) label.getElement().textContent = displayPlaceName(place, currentLang);
+      });
+      if (openedPlace) {
+        openPopup(openedPlace, map.getCanvas(), { updateHistory: false, focus: false });
+      }
+      if (!placeDetails.hidden && openedPlace) {
+        showPlaceDetails(openedPlace);
+      }
+    };
 
     keepPopupClear(popup);
     // Opening the legend or changing the title card can move either overlay
@@ -1287,16 +1332,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   if (initialPinCode !== undefined) showPinFromCode(initialPinCode, map.getCanvas(), { updateHistory: false });
 
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
-    const { name, category, opening_hours, osm } = place.properties;
+    const { category, opening_hours, osm } = place.properties;
+    const shownName = displayPlaceName(place, currentLang);
     const { label, color, darkColor, icon } = CATEGORIES[category];
     const root = document.createElement('div');
     root.className = 'place';
     root.tabIndex = -1;
     root.setAttribute('role', 'group');
-    root.setAttribute('aria-label', `${name}, ${label}`);
+    root.setAttribute('aria-label', `${shownName}, ${label}`);
 
     const title = document.createElement('h2');
-    title.textContent = name;
+    title.textContent = shownName;
     const tag = document.createElement('p');
     tag.className = 'place-category';
     tag.style.setProperty('--dot-light', color);
@@ -1411,7 +1457,7 @@ function showPlaceDetails(place: Place): void {
   window.clearInterval(fallbackHoursTimer);
   const title = document.createElement('h2');
   title.tabIndex = -1;
-  title.textContent = place.properties.name;
+  title.textContent = displayPlaceName(place, currentLang);
   const category = document.createElement('p');
   category.textContent = label;
   placeDetails.append(title, category);
