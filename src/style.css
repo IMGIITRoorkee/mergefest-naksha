@@ -362,6 +362,89 @@ body {
   margin-top: 4px;
 }
 
+.saved-places {
+  /* Sizes to the card instead of widening it, so that long rows scroll. */
+  contain: inline-size;
+  grid-row: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.saved-places[hidden],
+.saved-places ul[hidden] {
+  display: none;
+}
+
+.saved-places-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.saved-places ul {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-places li {
+  flex: none;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.title-card .saved-places button {
+  flex: none;
+  min-height: 36px;
+  margin: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  font-size: 0.8125rem;
+}
+
+.title-card .saved-places button[hidden] {
+  display: none;
+}
+
+.title-card .saved-places button:hover {
+  background: var(--hover);
+}
+
+.title-card .saved-places button:focus-visible {
+  /* Inside, as the scrolling row would cut it off. */
+  outline-offset: -3px;
+}
+
+.title-card .saved-places .saved-place-open {
+  max-width: 11rem;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-card .saved-places .saved-place-unstar {
+  width: 36px;
+  padding: 0;
+  font-size: 1rem;
+}
+
+.title-card .saved-places .saved-places-clear {
+  padding: 0 8px;
+  color: var(--muted);
+}
+
 .map-tools button,
 .place-list-close {
   min-height: 44px;
@@ -664,7 +747,7 @@ body {
 .compact .title-card {
   min-height: 0;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, auto);
+  grid-template-rows: auto auto minmax(0, auto);
   column-gap: 8px;
   align-items: start;
   padding: 8px;
@@ -674,6 +757,11 @@ body {
 .compact .place-search {
   grid-row: 1;
   margin: 0;
+}
+
+.compact .saved-places {
+  grid-row: 2;
+  grid-column: 1 / -1;
 }
 
 .compact .place-search label {
@@ -718,6 +806,7 @@ body {
 .compact #title-panel:not([hidden]) {
   display: block;
   align-self: stretch;
+  grid-row: 3;
   grid-column: 1 / -1;
   margin: 8px -5px -5px;
   border-top: 1px solid var(--line);
