@@ -42,13 +42,20 @@ function clear(box: ScreenRect, covers: readonly ScreenRect[], { width, height }
   return !covers.some((c) => box.right > c.left && box.left < c.right && box.bottom > c.top && box.top < c.bottom);
 }
 
-function nearestClearShift(box: ScreenRect, covers: readonly ScreenRect[], viewport: Viewport, gap: number): Shift | undefined {
-  const xs = [0, gap - box.left, viewport.width - gap - box.right, ...covers.flatMap((c) => [c.right + gap - box.left, c.left - gap - box.right])];
-  const ys = [0, gap - box.top, viewport.height - gap - box.bottom, ...covers.flatMap((c) => [c.bottom + gap - box.top, c.top - gap - box.bottom])];
+function nearestClearShift(boxes: ScreenRect[], covers: readonly ScreenRect[], viewport: Viewport, gap: number): Shift | undefined {
+  const xs = [0], ys = [0];
+  for (const box of boxes) {
+    xs.push(gap - box.left, viewport.width - gap - box.right);
+    ys.push(gap - box.top, viewport.height - gap - box.bottom);
+    for (const c of covers) {
+      xs.push(c.right + gap - box.left, c.left - gap - box.right);
+      ys.push(c.bottom + gap - box.top, c.top - gap - box.bottom);
+    }
+  }
   let best: Shift | undefined;
   for (const x of xs) {
     for (const y of ys) {
-      if (!clear(translated(box, [x, y]), covers, viewport, gap)) continue;
+      if (!boxes.every(box => clear(translated(box, [x, y]), covers, viewport, gap))) continue;
       if (!best || Math.abs(x) + Math.abs(y) < Math.abs(best[0]) + Math.abs(best[1])) best = [x, y];
     }
   }
@@ -56,11 +63,12 @@ function nearestClearShift(box: ScreenRect, covers: readonly ScreenRect[], viewp
 }
 
 /** The shortest clear move for the whole popup, including a tight fit. */
-export function fullPopupShift(box: ScreenRect, covers: readonly ScreenRect[], viewport: Viewport, gap = 8): Shift | undefined {
-  if (clear(box, covers, viewport, 0)) return [0, 0];
-  return nearestClearShift(box, covers, viewport, gap)
-    ?? nearestClearShift(box, covers, viewport, 1)
-    ?? nearestClearShift(box, covers, viewport, 0);
+export function fullPopupShift(box: ScreenRect, covers: readonly ScreenRect[], viewport: Viewport, gap = 8, entrances: ScreenRect[] = []): Shift | undefined {
+  const boxes = [box, ...entrances];
+  if (boxes.every(b => clear(b, covers, viewport, 0))) return [0, 0];
+  return nearestClearShift(boxes, covers, viewport, gap)
+    ?? nearestClearShift(boxes, covers, viewport, 1)
+    ?? nearestClearShift(boxes, covers, viewport, 0);
 }
 
 /** The shortest clear move, prioritising the name and close button on cramped screens. */
@@ -72,7 +80,7 @@ export function popupShift(
   gap = 8,
 ): Shift | undefined {
   return fullPopupShift(box, covers, viewport, gap)
-    ?? nearestClearShift(essential, covers, viewport, gap)
-    ?? nearestClearShift(essential, covers, viewport, 1)
-    ?? nearestClearShift(essential, covers, viewport, 0);
+    ?? nearestClearShift([essential], covers, viewport, gap)
+    ?? nearestClearShift([essential], covers, viewport, 1)
+    ?? nearestClearShift([essential], covers, viewport, 0);
 }

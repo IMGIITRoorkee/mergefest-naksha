@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import type { FeatureCollection } from 'geojson';
 import type { PlaceCollection } from '../src/places.ts';
 import { TILE_BOUNDS } from '../src/campus.ts';
-import { tilePaths, toTileFeature } from './map-data.ts';
+import { tilePaths, toTileFeatures } from './map-data.ts';
 import { checkMap } from './check-map.ts';
 import { campusSvg } from './campus-svg.ts';
 
@@ -28,7 +28,7 @@ try {
   execFileSync('osmium', ['extract', '-s', 'smart', '-b', bounds, input, '-o', campus], { stdio: 'inherit' });
   execFileSync('osmium', ['export', '-a', 'type,id', campus, '-o', geojson], { stdio: 'inherit' });
   const data: FeatureCollection = JSON.parse(readFileSync(geojson, 'utf8'));
-  const features = data.features.map(toTileFeature).filter((f) => f !== undefined);
+  const features = toTileFeatures(data.features);
   const overview = campusSvg(features);
   writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features }));
 
@@ -49,7 +49,9 @@ try {
   const ranges = new Set([0]);
   const places: PlaceCollection = JSON.parse(readFileSync('data/places.geojson', 'utf8'));
   for (const feature of [...features, ...places.features]) {
-    for (const char of feature.properties.name ?? '') ranges.add(char.charCodeAt(0) & 0xff00);
+    if ('name' in feature.properties) {
+      for (const char of feature.properties.name ?? '') ranges.add(char.charCodeAt(0) & 0xff00);
+    }
   }
   const face = 'Noto Sans Medium';
   const directory = join(output, 'fonts', face);

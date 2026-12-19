@@ -18,6 +18,7 @@ import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
+import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
@@ -43,6 +44,7 @@ import { buildReportIssueUrl } from './report-issue.ts';
 import { createShareControl } from './share-place.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
+import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
@@ -146,7 +148,17 @@ const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 let fallbackHoursTimer: number | undefined;
+
+const savedPlaces = openSavedPlaces((id) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds));
+// Stays undefined when localStorage is blocked: then there are no stars or chips.
+let savedPlacesUi: SavedPlacesUi | undefined;
+
+/** Where focus goes when the last chip is removed. On phones, the search box would open the keyboard. */
+function focusWhenNoChips(): HTMLElement {
+  return moreButton.hidden ? searchInput : moreButton;
+}
 
 function showActions(open: boolean): void {
   titlePanel.hidden = compact.matches && !open;
@@ -226,6 +238,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         lastFallbackHash = window.location.hash;
       }
     }
+    savedPlacesUi?.opened(place);
     const button = placeButtons.get(place.properties.id)!;
     button.after(placeDetails);
     searchInput.value = place.properties.name;
@@ -246,6 +259,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     placesList.append(item);
   });
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  savedPlacesUi = setUpSavedPlaces(
+    savedPlaces,
+    savedContainer,
+    places.features,
+    (place) => openFallbackPlace(place),
+    focusWhenNoChips,
+  );
 
   if (initialPlace) {
     openFallbackPlace(initialPlace, false);
@@ -557,6 +577,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
+  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips);
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
   function updateBasemapTheme(): void {
@@ -665,6 +686,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
       .map((element) => element.getBoundingClientRect())
       .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+    // Panning moves the popup and doors together. Prefer keeping both visible.
+    const entrances = [...map.getContainer().querySelectorAll('.maplibregl-marker.entrance-badge')]
+      .map(marker => marker.getBoundingClientRect());
+    if (entrances.length) {
+      const shift = fullPopupShift(box, covers, { width, height }, GAP, entrances);
+      if (shift) return shift;
+    }
     return fullOnly
       ? fullPopupShift(box, covers, { width, height }, GAP)
       : popupShift(box, essential, covers, { width, height }, GAP);
@@ -731,6 +759,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       }
     }
 
+    // Before the popup is placed, as the chips can make the title card taller.
+    savedPlacesUi?.opened(place);
     const { element: content, cleanup } = popupContent(place);
     // MapLibre would focus the close button, skipping the place details for screen readers.
     const popup = new Popup({ offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false })
@@ -777,12 +807,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     popup.getElement().addEventListener('keydown', (event) => {
       if (event.key === 'Escape') popup.remove();
     });
+    const showEntrances = entranceMarkers(map, popup, content, onResize);
+
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
     let clearHighlight: (() => void) | undefined;
     const startHighlight = (): void => {
       if (clearHighlight || openedPopup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
       map.off('idle', startHighlight);
-      clearHighlight = highlightBuilding(map, place.geometry.coordinates);
+      clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances);
     };
     startHighlight();
     if (!clearHighlight) map.on('idle', startHighlight);
@@ -803,6 +835,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
       const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
       if (target === listButton && titlePanel.hidden) moreButton.focus();
+      // A chip can be gone by now, cleared or pushed out by newer places.
+      else if (!target.isConnected) focusWhenNoChips().focus();
       else target.focus();
     });
     // Scrolling to an off-screen popup would move the map, so focus without scrolling.
@@ -885,12 +919,20 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       link.textContent = 'View on OpenStreetMap';
       root.append(link);
     }
-    root.append(createShareControl(place));
+    root.append(createPlaceActions(place));
     const timer = appendHours(root, opening_hours);
     root.append(createReportLink(place));
 
     return { element: root, cleanup: () => window.clearInterval(timer) };
   }
+}
+
+/** The star and "Share" buttons. */
+function createPlaceActions(place: Place): HTMLElement {
+  const actions = createShareControl(place);
+  const star = savedPlacesUi?.createStarButton(place);
+  if (star) actions.prepend(star);
+  return actions;
 }
 
 function appendHours(root: HTMLElement, raw?: string): number | undefined {
@@ -981,7 +1023,7 @@ function showPlaceDetails(place: Place): void {
     link.textContent = 'View on OpenStreetMap';
     placeDetails.append(link);
   }
-  placeDetails.append(createShareControl(place));
+  placeDetails.append(createPlaceActions(place));
   fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
   placeDetails.append(createReportLink(place));
 

@@ -1,9 +1,7 @@
 import type { Position } from 'geojson';
 import { CAMPUS_BOUNDARY } from '../src/campus.ts';
 import { campusHeight, campusWidth, projectCampusPoint } from '../src/campus-projection.ts';
-import type { toTileFeature } from './map-data.ts';
-
-type MapFeature = NonNullable<ReturnType<typeof toTileFeature>>;
+import type { toTileFeatures } from './map-data.ts';
 
 function trace(points: Position[], closed: boolean): string {
   const coords = points.map(p => projectCampusPoint(p[0]!, p[1]!));
@@ -29,7 +27,7 @@ function building(rings: Position[][]): string {
   return '<path d="' + outer + holes + '"/>';
 }
 
-export function campusSvg(features: MapFeature[]): string {
+export function campusSvg(features: ReturnType<typeof toTileFeatures>): string {
   const roads: string[] = [];
   const paths: string[] = [];
   const buildings: string[] = [];
