@@ -131,7 +131,7 @@ test('the choice is remembered, and blocked storage means our map', () => {
 
 test('the imagery credits its source, and nothing loads it until satellite is on', () => {
   assert.match(SATELLITE_SOURCE.attribution!, /Esri/);
-  assert.match(SATELLITE_SOURCE.attribution!, /Maxar/);
+  assert.match(SATELLITE_SOURCE.attribution!, /Vantor/);
   // Our own style never mentions the imagery server; only setSatellite adds it.
   const style = JSON.stringify(basemap(new URL('https://example.test/map/'), false, []));
   assert.doesNotMatch(style, /arcgisonline/);

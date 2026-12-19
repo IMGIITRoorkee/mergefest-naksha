@@ -12,7 +12,7 @@ export const SATELLITE_SOURCE: RasterSourceSpecification = {
   tileSize: 256,
   // Esri has campus up to 18; past that MapLibre scales those tiles up.
   maxzoom: 18,
-  attribution: 'Imagery © <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics',
+  attribution: 'Imagery © <a href="https://www.esri.com/">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community',
 };
 
 /**
