@@ -9,6 +9,7 @@
 
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
+import { entrancesFor, type Entrance } from './entrances.ts';
 
 // Where the background map keeps its buildings.
 const SOURCE = 'openmaptiles';
@@ -58,6 +59,7 @@ interface Cut {
 /** A building, or the part of it that lies in one tile. */
 export interface Piece {
   bounds: Bounds;
+  osm?: string;
   /** The outer ring, then one for each courtyard. */
   rings: Ring[];
   /** The OSM reference and other properties shared by pieces of the same building. */
@@ -94,11 +96,12 @@ export function toPieces(features: TileFeature[]): Piece[] {
   return features.flatMap(({ tile, geometry, properties }) => {
     const bounds = tileBounds(tile);
     const attributes = JSON.stringify(properties);
+    const osm = typeof properties?.osm === 'string' ? properties.osm : undefined;
     return polygonsOf(geometry).flatMap((polygon) => {
       const rings = polygon.map((ring) => clipRing(ring, bounds)).filter((ring) => ring.length > 0);
       // Tiles repeat a strip of their neighbours. What lies only in that strip is left to them.
       if (!rings[0] || ringArea(rings[0]) === 0) return [];
-      return [{ bounds, rings, attributes, cuts: findCuts(rings, bounds) }];
+      return [{ bounds, rings, osm, attributes, cuts: findCuts(rings, bounds) }];
     });
   });
 }
@@ -276,13 +279,15 @@ let current: object | undefined;
  * Highlights the building at a place's point, if there is one.
  * Returns a function that removes this highlight again.
  */
-export function highlightBuilding(map: MapLibreMap, point: LngLat): () => void {
+export function highlightBuilding(map: MapLibreMap, point: LngLat, showEntrances: (doors: Entrance[]) => void): () => void {
   const self = {};
   current = self;
   let shown: Building = [];
+  let entrances: Entrance[] = [];
   draw(map, shown);
 
   const update = () => {
+    if (current !== self || !map.getSource(SOURCE)) return;
     const found = findBuilding(map, point, shown);
     // Zoomed in, only some of its tiles are loaded. Never swap what's shown for a smaller part.
     // The 0.1% is for rounding, which differs a little between zooms.
@@ -291,6 +296,14 @@ export function highlightBuilding(map: MapLibreMap, point: LngLat): () => void {
     // Switching between light and dark replaces the map's style, and the highlight goes with it.
     const isLost = shown.length > 0 && !map.getSource(HIGHLIGHT);
     if (isMore || isLost) draw(map, shown);
+
+    // A neighbouring tile can supply a door even when the outline hasn't changed.
+    const osm = shown[0]?.osm;
+    const next = osm ? entrancesFor(osm, map.querySourceFeatures(SOURCE, { sourceLayer: 'entrance' })) : [];
+    if (JSON.stringify(next) !== JSON.stringify(entrances)) {
+      entrances = next;
+      showEntrances(entrances);
+    }
   };
 
   // The map is idle when it has stopped moving and its tiles have loaded.
@@ -299,6 +312,7 @@ export function highlightBuilding(map: MapLibreMap, point: LngLat): () => void {
 
   return () => {
     map.off('idle', update);
+    if (entrances.length) showEntrances([]);
     if (current !== self) return;
     current = undefined;
     draw(map, []);

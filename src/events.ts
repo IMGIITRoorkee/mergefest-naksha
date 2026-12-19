@@ -98,7 +98,8 @@ const DATE = new Intl.DateTimeFormat('en-IN', {
 
 /** "6:00 pm" */
 export function formatTime(iso: string): string {
-  return TIME.format(Date.parse(iso));
+  // Newer browsers and Node versions write "PM" for en-IN, older ones "pm".
+  return TIME.format(Date.parse(iso)).toLowerCase();
 }
 
 /** "Sun, 20 Dec" */
