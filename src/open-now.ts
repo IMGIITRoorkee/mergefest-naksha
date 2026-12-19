@@ -1,4 +1,4 @@
-﻿import type { Holiday } from './holidays.ts';
+import type { Holiday } from './holidays.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import type { Place } from './places.ts';
 

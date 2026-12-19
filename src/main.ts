@@ -213,6 +213,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   listButton.hidden = true;
   printButton.hidden = true;
+  openNowButton.hidden = true;
+  openNowNote.hidden = true;
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
@@ -320,12 +322,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let openNowTimer: number | undefined;
 
   function applyOpenNowFilter(): void {
-    const idFilter: ExpressionSpecification | undefined = openNowOnly
-      ? ['in', ['get', 'id'], ['literal', getOpenPlaceIds(places.features, new Date(), holidays)]]
+    const openIds = openNowOnly ? getOpenPlaceIds(places.features, new Date(), holidays) : undefined;
+    const idFilter: ExpressionSpecification | undefined = openIds
+      ? ['in', ['get', 'id'], ['literal', openIds]]
       : undefined;
 
     if (map.getLayer('places')) map.setFilter('places', idFilter ?? null);
     if (map.getLayer('place-icons')) map.setFilter('place-icons', idFilter ?? null);
+    if (map.getLayer('place-labels')) map.setFilter('place-labels', idFilter ?? null);
+    if (map.getLayer('event-rings')) map.setFilter('event-rings', idFilter ?? null);
+    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
     if (map.getLayer('place-labels')) {
       map.setFilter('place-labels', idFilter ? ['all', LABEL_ZOOM_FILTER, idFilter] : LABEL_ZOOM_FILTER);
     }
@@ -434,10 +440,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     element.textContent = properties.name;
     return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
-  function syncFallbackLabels(): void {
-    labels.forEach((label) => {
-      if (usingRemoteStyle) label.remove();
-      else label.addTo(map);
+  function syncFallbackLabels(openIds?: Set<string>): void {
+    labels.forEach((label, index) => {
+      const id = places.features[index]?.properties.id;
+      const isVisible = !usingRemoteStyle && (!openIds || (id !== undefined && openIds.has(id)));
+      if (isVisible) label.addTo(map);
+      else label.remove();
     });
   }
 
@@ -451,7 +459,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
     addPlaces();
-    syncFallbackLabels();
+    applyOpenNowFilter();
     if (usingRemoteStyle) updateBasemapTheme();
   });
 
