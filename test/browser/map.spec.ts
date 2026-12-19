@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { CATEGORIES } from '../../src/categories.ts';
 import type { PlaceCollection } from '../../src/places.ts';
 
@@ -77,6 +77,28 @@ async function waitForDots(page: Page, places: typeof expected) {
   return dots;
 }
 
+// A fixed dismissal point can become a place when new dots are added.
+async function emptyMapPoint(canvas: Locator) {
+  return canvas.evaluate(element => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const labels = Array.from(document.querySelectorAll('.fallback-label'), label => label.getBoundingClientRect());
+    // Leave room around each label for its dot (10px above it) and the tap.
+    const gap = 32;
+    for (let y = height - gap; y >= gap; y -= gap) {
+      for (let x = gap; x <= width - gap; x += gap) {
+        const px = left + x;
+        const py = top + y;
+        if (document.elementFromPoint(px, py) !== element) continue;
+        const nearPlace = labels.some(box =>
+          px >= box.left - gap && px <= box.right + gap && py >= box.top - gap && py <= box.bottom + gap
+        );
+        if (!nearPlace) return { x, y };
+      }
+    }
+    throw new Error('No empty canvas space to dismiss the popup');
+  });
+}
+
 test.describe('campus overview', () => {
   test.use({ viewport: { width: 1920, height: 1200 } });
   test('draws every place in its category colour', async ({ page }) => {
@@ -98,7 +120,7 @@ for (const width of [1280, 360]) {
       const popup = page.locator('.maplibregl-popup');
       await expect(popup.getByRole('heading')).toHaveText(target.name);
       await expect(popup).toBeInViewport({ ratio: 1 });
-      await canvas[press]({ position: { x: 35, y: 560 } });
+      await canvas[press]({ position: await emptyMapPoint(canvas) });
       await expect(popup).toHaveCount(0);
     });
   });
