@@ -68,3 +68,47 @@ test('invalid retirement targets fail the page build before publishing a broken 
     assert.ok(existsSync(join(dir,'dist/place/central-library/index.html')));
   }
 });
+
+test('preview cache keeps images after unrelated src edits and prunes unused entries', () => {
+  const fullPlaces = JSON.parse(readFileSync(join(dir, 'data/places.geojson'), 'utf8')) as {
+    type: string;
+    features: { properties: { id: string } }[];
+  };
+  const subset = { ...fullPlaces, features: fullPlaces.features.slice(0, 1) };
+  const subsetFile = join(dir, 'places-cache-test.geojson');
+  const retiredFile = join(dir, 'retired-cache-test.json');
+  const cacheDir = join(dir, 'isolated-image-cache');
+  const osmFile = join(dir, 'src/osm.ts');
+  const originalOsm = readFileSync(osmFile, 'utf8');
+  writeFileSync(subsetFile, JSON.stringify(subset));
+  writeFileSync(retiredFile, '{}');
+  try {
+    const env = {
+      PLACE_DATA_FILE: subsetFile,
+      RETIRED_PLACE_IDS_FILE: retiredFile,
+      PLACE_IMAGE_CACHE: cacheDir,
+      PLACE_PRUNE_IMAGE_CACHE: '1',
+    };
+    const first = build(dir, env);
+    assert.equal(first.status, 0, first.stderr);
+    const firstFiles = readdirSync(cacheDir).filter((name) => name.endsWith('.png'));
+    assert.equal(firstFiles.length, 1);
+
+    const staleFile = join(cacheDir, 'stale-unused-preview.png');
+    writeFileSync(staleFile, 'stale');
+    writeFileSync(osmFile, `${originalOsm}\n// unrelated comment\n`);
+
+    const second = build(dir, env);
+    assert.equal(second.status, 0, second.stderr);
+    assert.ok(!existsSync(staleFile), 'unused cached image should be pruned');
+    assert.deepEqual(
+      readdirSync(cacheDir).filter((name) => name.endsWith('.png')),
+      firstFiles,
+    );
+  } finally {
+    writeFileSync(osmFile, originalOsm);
+    rmSync(cacheDir, { recursive: true, force: true });
+    rmSync(subsetFile, { force: true });
+    rmSync(retiredFile, { force: true });
+  }
+});

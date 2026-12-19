@@ -79,14 +79,25 @@ function validPreview(path: string): boolean {
   );
 }
 
+const rendererFiles = [
+  'src/basemap.ts',
+  'src/categories.ts',
+  'src/main.ts',
+  'src/spread-dots.ts',
+  'src/building-highlight.ts',
+  'src/campus.ts',
+  'src/style.css',
+  'scripts/build-place-pages.ts',
+  'index.html',
+  'vite.config.ts',
+];
 const tilesHash = tileFingerprint();
-const rendererHash = createHash('sha256')
-  .update(tileFingerprint('src'))
-  .update(readFileSync('scripts/build-place-pages.ts'))
-  .update(readFileSync('scripts/place-page-html.ts'))
-  .update(readFileSync('index.html'))
-  .update(readFileSync('vite.config.ts'))
-  .digest('hex');
+const rendererHash = createHash('sha256');
+for (const file of rendererFiles) {
+  rendererHash.update(file);
+  rendererHash.update(readFileSync(file));
+}
+const rendererDigest = rendererHash.digest('hex');
 if (existsSync(output)) rmSync(output, { recursive: true, force: true });
 
 for (const place of places.features) {
@@ -193,6 +204,8 @@ const serverReady = skipImages ? false : await new Promise<boolean>((resolve) =>
 if (skipImages) {
   console.log('Preview image rendering skipped by PLACE_SKIP_IMAGES.');
 }
+const usedCacheFiles = new Set<string>();
+let imageLoopCompleted = false;
 const address = server.address();
 let browser;
 try {
@@ -217,7 +230,7 @@ try {
       tileRoot: process.env.VITE_MAP_BASE || `${base}map/`,
       tileVersion: process.env.PLACE_TILE_CACHE_VERSION ?? '',
       tilesHash,
-      rendererHash,
+      rendererHash: rendererDigest,
       browser: browser.version(),
       width: 1200,
       height: 630,
@@ -225,7 +238,9 @@ try {
       version: 1,
     };
     const key = createHash('sha256').update(JSON.stringify(keyData)).digest('hex');
-    const cached = join(imageCache, `${key}.png`);
+    const cacheFile = `${key}.png`;
+    const cached = join(imageCache, cacheFile);
+    if (!simulatedFailure) usedCacheFiles.add(cacheFile);
     if (!simulatedFailure && validPreview(cached)) {
       copyFileSync(cached, file);
       continue;
@@ -329,6 +344,7 @@ try {
       page.off('requestfailed', onVectorTileFailure);
     }
   }
+  imageLoopCompleted = true;
   }
 } catch (error) {
   console.error(
@@ -337,6 +353,20 @@ try {
 } finally {
   await browser?.close();
   if (server.listening) server.close();
+}
+
+const shouldPruneCache =
+  imageLoopCompleted &&
+  (process.env.PLACE_PRUNE_IMAGE_CACHE === '1' ||
+    (!process.env.PLACE_DATA_FILE && !process.env.PLACE_IMAGE_FAIL_ID));
+if (shouldPruneCache) {
+  let pruned = 0;
+  for (const entry of readdirSync(imageCache)) {
+    if (!entry.endsWith('.png') || usedCacheFiles.has(entry)) continue;
+    rmSync(join(imageCache, entry), { force: true });
+    pruned++;
+  }
+  if (pruned > 0) console.log(`Pruned ${pruned} unused preview image(s) from cache.`);
 }
 
 for (const place of places.features) {
