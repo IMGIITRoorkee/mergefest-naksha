@@ -39,7 +39,7 @@ import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } fro
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
@@ -750,7 +750,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const here = eventsByPlace.get(place.properties.id);
     if (!here) return undefined;
     const heading = previewDay ? formatDay(previewDay) : 'Today';
-    return eventList(here, heading, previewDay ? null : Date.now());
+    const link = placeShareUrl(location, place.properties.id);
+    return eventList(here, heading, previewDay ? null : Date.now(), place.properties.name, link);
   }
 
   refreshEvents();
