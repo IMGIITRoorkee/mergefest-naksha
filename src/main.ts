@@ -30,7 +30,7 @@ import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { describeNearby, nearbyPlaces } from './nearby.ts';
-import { getOpenPlaceIds } from './open-now.ts';
+import { getOpenPlaceIds, openNowNoteText } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
@@ -539,6 +539,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       ['literal', enabled],
     ];
 
+    const noteText = openNowNoteText(new Date(), holidays);
+    if (openNowNote.textContent !== noteText) openNowNote.textContent = noteText;
     const openIds = openNowOnly
       ? getOpenPlaceIds(places.features, new Date(), holidays)
       : undefined;
@@ -1449,7 +1451,7 @@ function appendHours(root: HTMLElement, raw?: string): number | undefined {
     const now = new Date();
     const status = getOpeningStatus(schedule, now, holidays);
     if (hours.textContent !== status.text) hours.textContent = status.text;
-    hours.dataset.state = status.isOpen ? 'open' : 'closed';
+    hours.dataset.state = status.isUnsure ? 'unsure' : status.isOpen ? 'open' : 'closed';
 
     const today = dateInIst(now);
     if (today === displayedDate) return;
@@ -1463,14 +1465,20 @@ function appendHours(root: HTMLElement, raw?: string): number | undefined {
     // Keep the disclosure open and focused when the dates roll over at midnight.
     if (!details.parentElement) hours.after(details);
     table.replaceChildren();
-    for (const { day, hours } of week) {
+    for (const { day, hours, note } of week) {
       const row = table.insertRow();
       if (row.rowIndex === 0) row.setAttribute('aria-current', 'date');
       const label = document.createElement('th');
       label.scope = 'row';
       label.textContent = day;
       row.append(label);
-      row.insertCell().textContent = hours;
+      const cell = row.insertCell();
+      cell.textContent = hours;
+      if (note !== undefined) {
+        const small = document.createElement('small');
+        small.textContent = note;
+        cell.append(small);
+      }
     }
   };
   updateStatus();
