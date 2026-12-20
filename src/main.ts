@@ -17,12 +17,15 @@ import './style.css';
 import eventsText from '../data/events.json?raw';
 import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
+// A separate file, not part of the bundle: the landmarks are drawn flat until it arrives.
+import landmarkModelsUrl from '../data/landmark-models.json?url';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
+import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { eventList } from './event-list.ts';
 import {
   eventsOnDay,
@@ -380,6 +383,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
 } else {
+  // Fetched alongside the tiles. Resolves to undefined if it fails, and the landmarks stay flat.
+  const landmarkModels = fetchLandmarkModels(landmarkModelsUrl);
   const map = new MapLibreMap({
     container: 'map',
     style: FALLBACK_STYLE,
@@ -582,6 +587,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     addPlaces();
     applyOpenNowFilter();
     if (usingRemoteStyle) updateBasemapTheme();
+    // Every new style starts with the landmarks flat, so add the models to each one.
+    if (usingRemoteStyle) void landmarkModels.then((pieces) => pieces && showLandmarkModels(map, pieces));
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;

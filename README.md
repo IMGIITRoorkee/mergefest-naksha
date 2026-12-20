@@ -31,6 +31,7 @@ Then open the link it prints, usually http://localhost:5173.
 | `npm run fix-data` | Rewrites `data/places.geojson` in its standard layout |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run build:map` | Rebuilds the campus tiles and fonts in `public/map/` |
+| `npm run update-landmarks` | Fetches the landmark outlines from OpenStreetMap and works out the 3D models |
 | `npm run check:map` | Checks a local copy of the basemap |
 
 ## Reviewing OpenStreetMap changes
@@ -53,8 +54,43 @@ On Mondays at 03:23 UTC, **Check OpenStreetMap** creates, updates or reopens a s
 - `src/categories.ts` lists the categories and their colours.
 - `src/places.ts` checks the data. CI runs it on every pull request.
 - `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
+- `scripts/landmarks.ts` lists the buildings drawn as 3D models from zoom 16. `src/landmark-layers.ts` hides those buildings' plain shapes, draws them flat, and swaps in the saved models once the map has fetched them.
 
 There's no backend and no database. The site is static files on GitHub Pages.
+
+## Add a 3D landmark
+
+From zoom 16, a few landmarks are drawn as 3D models instead of plain buildings. Each model is a stack of blocks (MapLibre fill-extrusions) worked out from the building's OpenStreetMap outline. Adding one is a single entry in [`scripts/landmarks.ts`](scripts/landmarks.ts); the map code doesn't change.
+
+1. **Find the building in OpenStreetMap.** Click it on [openstreetmap.org](https://www.openstreetmap.org): the URL gives its id, such as `way/289730185`. If the outline is wrong, fix it in OpenStreetMap first.
+2. **Add an entry** to the list, with the height of the walls in metres and their tone:
+
+   ```ts
+   {
+     osm: 'way/289730185', name: 'Mahatma Gandhi Central Library', height: 12, tone: 'sandstone',
+     parts: [
+       { area: rim(0.6), base: 12, height: 12.8 },               // a parapet round the roof
+       { area: circle(16), base: 12, height: 15 },               // a raised drum in the middle
+       ...columns('west', { count: 10, span: 34, size: 0.8, height: 11.2 }),
+     ],
+   },
+   ```
+
+   Every building gets walls over its whole outline. Parts add to them or replace them:
+
+   - **Where:** `all()`, `band(side, depth)`, `box(side, { width, depth, from, at })`, `round(side, { diameter, from, at })`, `circle(diameter)`, `corner(corner, size)`, `rim(width)`, `within(area, inside)` and `osmPart('way/…')` for a `building:part` drawn in OpenStreetMap.
+   - **Sides** are those of the rectangle fitted round the outline: `'north'`, `'east'`, `'south'` or `'west'`. `from` is how far in from that side; `at` moves along it from its middle, or names the end the box sits flush with.
+   - **Height:** `base` (default 0) and `height`, in metres above the ground, up to 60. A part with a `base` above 0 overhangs.
+   - **Shapes:** `dome(area, …)` and `vault(area, …)` stack rings or strips; `columns(side, …)` puts a row of columns in front of a wall. Give a part `empty: true` to cut a space out, such as under a portico.
+   - **Colour:** `tone` is one of `white`, `pink`, `grey`, `sandstone`, `red-sandstone`, `terracotta`, `green` or `glass`. Each has a light and a dark colour in `src/landmark-layers.ts`.
+   - **Later parts win** where they overlap, so list the big shapes first and the details after.
+   - Keep the edges of boxes clear of the outline's walls, well inside or well outside. An edge that almost lines up with a wall leaves a thin sliver standing, and `npm test` reports it.
+
+3. **Work out the model:** run `npm run update-landmarks`. It fetches the outlines and saves them and the pieces in `data/` (see [data/README.md](data/README.md#landmark-models)). After changing only the parts of a building already saved, `npm run update-landmarks -- --offline` is enough. It warns about a part that misses the building.
+4. **Run `npm test`.** It checks that the pieces stay inside the outline, courtyards included, that heights are positive, and that no two pieces overlap or leave a sliver.
+5. **Look at it** with `npm run dev`, at zoom 16 and above, tilted (hold right-click and drag, or use two fingers), from several sides, in light and dark mode. In the pull request, attach a photo of the building and screenshots of the model in both modes.
+
+Take the shapes and heights from OpenStreetMap and your own eyes or photos, never from another map. If a building leaves OpenStreetMap, `npm run update-landmarks` says so; until then, the saved outline keeps the model on the map, and a landmark with no saved outline simply stays a plain building.
 
 ## Rebuild the background map
 

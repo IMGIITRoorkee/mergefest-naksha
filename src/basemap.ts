@@ -1,5 +1,8 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
+import {
+  LANDMARK_SOURCE, NOT_MODELLED, SELECTED_BUILDING, landmarkFootprints, landmarkModels, landmarkSource,
+} from './landmark-layers.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
 
@@ -55,6 +58,10 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     18, ['match', ['get', 'kind'], 'major', 24, 'street', 15, 7],
     20, ['match', ['get', 'kind'], 'major', 96, 'street', 60, 28],
   ];
+  const buildingPaint = {
+    'fill-color': color('#ded9d1', '#354555'),
+    'fill-outline-color': color('#c0b9ad', '#526475'),
+  };
   const label = {
     'text-color': color('#455865', '#d1e0ed'),
     'text-halo-color': halo,
@@ -63,6 +70,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
   return {
     version: 8,
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
+    state: { [SELECTED_BUILDING]: { default: '' } },
     sources: {
       'campus-mask': outsideCampusMask(),
       'campus-outline': {
@@ -81,6 +89,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
         maxzoom: 17,
         attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
       },
+      [LANDMARK_SOURCE]: landmarkSource(),
     },
     layers: [
       {
@@ -118,12 +127,12 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
           'line-dasharray': [2, 1.5],
         },
       },
+      // Before the plain buildings, so the building highlight still goes on top below zoom 16.
+      landmarkFootprints(buildingPaint),
       {
         id: 'buildings', type: 'fill', source, 'source-layer': 'building',
-        paint: {
-          'fill-color': color('#ded9d1', '#354555'),
-          'fill-outline-color': color('#c0b9ad', '#526475'),
-        },
+        filter: NOT_MODELLED,
+        paint: buildingPaint,
       },
       {
         id: 'outside-campus', type: 'fill', source: 'campus-mask',
@@ -140,6 +149,10 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 2.5],
         },
       },
+      // The first 3D layer. MapLibre draws every later layer over it without depth testing, which
+      // keeps names and dots on top; the outside-campus shade must come before it, or it would
+      // cover the Convocation Hall, 5 m from the campus edge.
+      landmarkModels(color),
       {
         id: 'road-names', type: 'symbol', source, 'source-layer': 'road', minzoom: 15,
         filter: ['has', 'name'],

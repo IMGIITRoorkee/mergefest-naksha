@@ -75,6 +75,14 @@ Keep retired ids in the file permanently. A replacement can point to another ret
 
 To refresh the outline from OpenStreetMap, run `npm run update-campus-boundary` from the repository root. Review the GeoJSON diff and check the map before committing. The updater needs an internet connection. The source data is © OpenStreetMap contributors and available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
+## Landmark models
+
+[`landmark-outlines.json`](landmark-outlines.json) stores the OpenStreetMap outlines of the buildings listed in [`scripts/landmarks.ts`](../scripts/landmarks.ts), and of any `building:part` those entries use. Each listed building's outline has a `landmark` property with its name in the list. [`landmark-models.json`](landmark-models.json) holds the 3D pieces worked out from them: one polygon per line, each with the building's `osm` id, a `base` and `height` in metres above the ground, and a `tone`.
+
+The map bundles the outlines and fetches the pieces as a separate file when it starts. Until the pieces arrive, or if they can't be loaded, the listed buildings are drawn flat at every zoom like any other building.
+
+Run `npm run update-landmarks` to fetch the outlines again and work out the pieces, or `npm run update-landmarks -- --offline` after changing only the list. To add a building, see [Add a 3D landmark](../README.md#add-a-3d-landmark). Don't edit either file by hand: `npm test` fails if the pieces don't match the list and the saved outlines. Both files are derived from OpenStreetMap: © OpenStreetMap contributors, [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
 ## Where the data may come from
 
 - **OpenStreetMap.** Find the place on [openstreetmap.org](https://www.openstreetmap.org), click it, and the URL shows its type and id (`/way/289730185`). Right-click the building and choose "Show address" to get its latitude and longitude.

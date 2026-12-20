@@ -10,6 +10,7 @@
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import { entrancesFor, type Entrance } from './entrances.ts';
+import { SELECTED_BUILDING } from './landmark-layers.ts';
 
 // Where the background map keeps its buildings.
 const SOURCE = 'openmaptiles';
@@ -336,6 +337,8 @@ function findBuilding(map: MapLibreMap, point: LngLat, shown: Building): Buildin
 
 /** Puts a building into the highlight layers. An empty one clears them. */
 function draw(map: MapLibreMap, building: Building): void {
+  // A 3D landmark model hides the outline drawn on the ground, so the model shows it instead.
+  map.setGlobalStateProperty(SELECTED_BUILDING, building[0]?.osm ?? '');
   const data = {
     type: 'FeatureCollection' as const,
     features: building.flatMap((piece) => [

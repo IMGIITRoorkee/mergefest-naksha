@@ -5,6 +5,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { toTileFeatures } from '../scripts/map-data.ts';
 import { highlightBuilding, tileBounds } from '../src/building-highlight.ts';
 import { entranceOffsets, entrancesFor, type Entrance } from '../src/entrances.ts';
+import { SELECTED_BUILDING } from '../src/landmark-layers.ts';
 
 const outer = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]];
 const court = [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]];
@@ -91,7 +92,12 @@ test('selection follows the highlighted building across tile cuts, late loads, s
   }));
   const idle = new Set<() => void>();
   let doors: Feature[] = [];
+  const selected: string[] = [];
   const map = {
+    setGlobalStateProperty: (name: string, osm: string) => {
+      assert.equal(name, SELECTED_BUILDING);
+      selected.push(osm);
+    },
     on: (_: string, fn: () => void) => idle.add(fn),
     off: (_: string, fn: () => void) => idle.delete(fn),
     getSource: () => ({ setData() {} }),
@@ -112,4 +118,6 @@ test('selection follows the highlighted building across tile cuts, late loads, s
   next();
   assert.deepEqual(shown, [['node/1'], []]);
   assert.equal(idle.size, 0);
+  assert.ok(selected.includes('way/42'), 'the 3D model of the building is told it is selected');
+  assert.equal(selected.at(-1), '', 'and told again when the popup closes');
 });

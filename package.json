@@ -22,7 +22,8 @@
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
     "add-event": "node scripts/add-event.ts",
-    "update-campus-boundary": "node scripts/update-campus-boundary.ts"
+    "update-campus-boundary": "node scripts/update-campus-boundary.ts",
+    "update-landmarks": "node scripts/update-landmarks.ts"
   },
   "dependencies": {
     "maplibre-gl": "^6.21.0"
@@ -33,6 +34,7 @@
     "@types/geojson": "7946.0.16",
     "@types/node": "^24.19.4",
     "pbf": "5.2.1",
+    "polyclip-ts": "0.16.8",
     "typescript": "^7.0.2",
     "vite": "~8.4.1"
   }

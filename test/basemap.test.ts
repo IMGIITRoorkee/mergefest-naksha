@@ -10,6 +10,8 @@ import { tilePaths, toTileFeature } from '../scripts/map-data.ts';
 import { basemap, campusTileUrls } from '../src/basemap.ts';
 import { tileBounds } from '../src/building-highlight.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_CENTER, MAP_BOUNDS, TILE_BOUNDS } from '../src/campus.ts';
+import { LANDMARK_SOURCE, MODEL_ZOOM, MODELLED, NOT_MODELLED, SELECTED_BUILDING } from '../src/landmark-layers.ts';
+import { LANDMARKS } from '../scripts/landmarks.ts';
 
 function feature(geometry: Geometry, tags: Record<string, string>) {
   return toTileFeature({ type: 'Feature', geometry, properties: { '@type': 'way', '@id': 42, ...tags } });
@@ -128,5 +130,41 @@ test('generated tiles cover all four corners of the pannable area at each zoom',
         assert.ok(tiles.some(t => t.z === z && t.west <= lng && t.east >= lng && t.south <= lat && t.north >= lat));
       }
     }
+  }
+});
+
+test('3D landmarks replace their plain buildings at zoom 16 and sit above the campus shade', () => {
+  for (const dark of [true, false]) {
+    const style = basemap(new URL('https://example.org/map/'), dark, []);
+    assert.deepEqual(validateStyleMin(style), []);
+    const layer = (id: string) => style.layers.find((l) => l.id === id);
+    const layerIndex = (id: string) => style.layers.findIndex((l) => l.id === id);
+    assert.ok(layerIndex('landmark-footprints') >= 0 && layerIndex('landmarks') >= 0);
+    assert.ok(layerIndex('landmark-footprints') < layerIndex('buildings'));
+    assert.ok(layerIndex('campus-outline') < layerIndex('landmarks'));
+    assert.ok(layerIndex('landmarks') < layerIndex('road-names'));
+    assert.equal(style.layers.filter((l) => l.type === 'fill-extrusion').length, 1);
+
+    const buildings = layer('buildings');
+    assert.deepEqual(buildings && 'filter' in buildings && buildings.filter, NOT_MODELLED);
+    assert.deepEqual([...MODELLED].sort(), LANDMARKS.map((l) => l.osm).sort());
+    assert.deepEqual(
+      buildings?.type === 'fill' && buildings.paint,
+      layer('landmark-footprints')?.type === 'fill' && layer('landmark-footprints')!.paint,
+      'drawn flat, a landmark looks like any other building',
+    );
+    const footprints = layer('landmark-footprints');
+    assert.equal(footprints?.minzoom, undefined);
+    assert.equal(footprints?.maxzoom, undefined, 'until the models are drawn, the flat landmarks show at every zoom');
+    const models = layer('landmarks');
+    assert.equal(models?.minzoom, MODEL_ZOOM);
+    assert.equal(models?.type === 'fill-extrusion' && models.paint?.['fill-extrusion-opacity'], 1);
+    assert.ok(style.state && SELECTED_BUILDING in style.state);
+
+    const source = style.sources[LANDMARK_SOURCE];
+    if (source?.type !== 'geojson') throw new Error('Landmarks must be GeoJSON');
+    const features = (source.data as { features: Feature[] }).features;
+    assert.deepEqual(features.map((f) => f.properties!.osm).sort(), [...MODELLED].sort());
+    assert.ok(features.every((f) => f.properties!.kind === 'footprint'), 'the pieces are fetched, not part of the style');
   }
 });
