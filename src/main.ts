@@ -863,6 +863,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   function setPickerOpen(open: boolean): void {
     openAtPicker.hidden = !open;
     openAtButton.setAttribute('aria-expanded', String(open));
+    openNowButton.setAttribute('aria-pressed', String(openNowOnly && !chosenTime && !open));
     if (open && !openAtInput.value) {
       openAtInput.value = formatIstInputValue(effectiveTime());
     }
@@ -892,6 +893,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   openAtReset.addEventListener('click', () => {
     setPickerOpen(false);
     setChosenTime(undefined);
+    if (openNowOnly) setOpenNow(false);
     openNowButton.focus();
   });
 
