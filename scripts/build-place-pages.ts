@@ -125,7 +125,7 @@ for (const place of places.features) {
     `<p>${escapeHtml(label)}</p><p>${escapeHtml(description)}</p></main></noscript>`;
   const backLink =
     `<a class="place-page-map-link" href="${escapeHtml(base)}" ` +
-    'style="position:fixed;z-index:20;left:12px;bottom:12px;background:white;' +
+    'style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;' +
     'padding:8px 12px;border-radius:6px">Back to the map</a></body>';
   const template = readFileSync('dist/index.html', 'utf8')
     .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`)
