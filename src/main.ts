@@ -27,6 +27,7 @@ import { openCategoryFilters } from './category-filters.ts';
 import { eventList } from './event-list.ts';
 import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { describeNearby, nearbyPlaces } from './nearby.ts';
@@ -608,7 +609,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       ]);
     }
 
-    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
+    if (usingRemoteStyle) fallback.clear();
+    else fallback.show(({ properties }) =>
+      categoryFilters.isEnabled(properties.category) && (!openIds || openIds.includes(properties.id)));
   }
 
   const legend = renderLegend(places.features, applyMapFilters);
@@ -710,20 +713,18 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
 
-  const labels = places.features.map(({ properties, geometry }) => {
+  const labels = rankedPlaces.features.map(place => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
-    element.dataset.category = properties.category;
-    element.textContent = displayPlaceName({ properties }, currentLang);
-    return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
+    element.dataset.category = place.properties.category;
+    element.textContent = displayPlaceName(place, currentLang);
+    return { place, element };
   });
+  const fallback = fallbackLabels(map, labels, [mapTools, legend, searchResults]);
 
   onLanguageChange = () => {
     savedPlacesUi?.refreshLabels();
-    labels.forEach((label, index) => {
-      const place = places.features[index];
-      if (place) label.getElement().textContent = displayPlaceName(place, currentLang);
-    });
+    for (const { place, element } of labels) element.textContent = displayPlaceName(place, currentLang);
     for (const [id, button] of placeButtons) {
       const place = findPlace(id);
       if (place) button.textContent = displayPlaceName(place, currentLang);
@@ -736,25 +737,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       showPlaceDetails(fallbackPlace);
     }
   };
-
-  function syncFallbackLabels(openIds?: Set<string>): void {
-    labels.forEach((label, index) => {
-      const element = label.getElement();
-      const category = element.dataset.category as keyof typeof CATEGORIES;
-      const id = places.features[index]?.properties.id;
-
-      const categoryEnabled = categoryFilters.isEnabled(category);
-      element.hidden = !categoryEnabled;
-
-      const isVisible =
-        !usingRemoteStyle &&
-        categoryEnabled &&
-        (!openIds || (id !== undefined && openIds.has(id)));
-
-      if (isVisible) label.addTo(map);
-      else label.remove();
-    });
-  }
 
   map.on('load', () => {
     addPlaces();
@@ -779,6 +761,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     async applyStyle(style) {
       usingRemoteStyle = true;
+      fallback.clear();
       // The tile requests have already proved the service is available. Do
       // not wait for a render frame (which can pause in a background tab).
       // The style.load listener installs the places when MapLibre is ready.
@@ -1105,6 +1088,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       .addTo(map);
     openedPopup = popup;
     openedPlace = place;
+    fallback.select(place.properties.id);
 
     keepPopupClear(popup);
     // Opening the legend or changing the title card can move either overlay
@@ -1162,6 +1146,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       clearHighlight?.();
       if (openedPopup === popup) {
         openedPopup = undefined;
+        fallback.select();
         if (!suppressCloseHistory && parsePlaceId(window.location.hash) !== undefined) {
           history.pushState(null, '', clearedPlaceUrl(window.location));
           lastHandledHash = window.location.hash;
