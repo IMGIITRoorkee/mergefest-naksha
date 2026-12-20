@@ -10,33 +10,25 @@
   <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=20&pause=1200&color=1F4E79&center=true&vCenter=true&width=560&lines=Find+any+department+in+one+link;Search+%22MB%22%2C+%22LHC%22%2C+%22SAC%22;Drop+a+pin%2C+share+a+DIGIPIN;Built+by+students%2C+for+campus" alt="Find any department in one link. Search MB, LHC, SAC. Drop a pin, share a DIGIPIN. Built by students, for campus." />
 </a>
 
-<br />
-
 <a href="https://imgiitroorkee.github.io/mergefest-naksha/"><img src="https://img.shields.io/badge/Open_the_live_map-imgiitroorkee.github.io%2Fmergefest--naksha-1f4e79?style=for-the-badge&logo=openstreetmap&logoColor=white" alt="Open the live map" /></a>
 
-<br /><br />
-
 <a href="https://github.com/IMGIITRoorkee/mergefest-naksha/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/IMGIITRoorkee/mergefest-naksha/ci.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=white" alt="CI" /></a>
-<a href="https://github.com/IMGIITRoorkee/mergefest-naksha/actions/workflows/pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/IMGIITRoorkee/mergefest-naksha/pages.yml?branch=main&style=flat-square&label=site&logo=githubpages&logoColor=white" alt="Publish site" /></a>
+<a href="https://github.com/IMGIITRoorkee/mergefest-naksha/actions/workflows/pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/IMGIITRoorkee/mergefest-naksha/pages.yml?branch=main&style=flat-square&label=site&logo=github&logoColor=white" alt="Publish site" /></a>
 <a href="https://imgiitroorkee.github.io/mergefest-naksha/places.geojson"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fimgiitroorkee.github.io%2Fmergefest-naksha%2Fplaces.geojson&query=%24.features.length&label=places%20mapped&style=flat-square&color=8a4b2a&logo=googlemaps&logoColor=white" alt="Places mapped" /></a>
 <a href="https://github.com/IMGIITRoorkee/mergefest-naksha/graphs/contributors"><img src="https://img.shields.io/github/contributors/IMGIITRoorkee/mergefest-naksha?style=flat-square&color=6a1b9a" alt="Contributors" /></a>
 <a href="https://github.com/IMGIITRoorkee/mergefest-naksha/commits/main"><img src="https://img.shields.io/github/last-commit/IMGIITRoorkee/mergefest-naksha/main?style=flat-square" alt="Last commit" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/IMGIITRoorkee/mergefest-naksha?style=flat-square" alt="MIT License" /></a>
-
+<br />
 <a href="https://github.com/IMGIITRoorkee/mergefest-naksha/issues?q=is%3Aissue+is%3Aopen+label%3Anewcomer"><img src="https://img.shields.io/github/issues/IMGIITRoorkee/mergefest-naksha/newcomer?style=flat-square&label=newcomer%20issues&color=2e7d32" alt="Newcomer issues" /></a>
 <a href="https://github.com/IMGIITRoorkee/mergefest-naksha/issues?q=is%3Aissue+is%3Aopen+label%3Aeasy"><img src="https://img.shields.io/github/issues/IMGIITRoorkee/mergefest-naksha/easy?style=flat-square&label=easy%20issues&color=43a047" alt="Easy issues" /></a>
 <a href="https://github.com/IMGIITRoorkee/mergefest-naksha/pulls?q=is%3Apr+is%3Amerged"><img src="https://img.shields.io/github/issues-pr-closed/IMGIITRoorkee/mergefest-naksha?style=flat-square&label=PRs%20closed&color=1565c0" alt="PRs closed" /></a>
 <a href="https://mergefest.channeli.in"><img src="https://img.shields.io/badge/MergeFest-2026-e85d04?style=flat-square" alt="MergeFest 2026" /></a>
-
 <br />
-
 <img src="https://img.shields.io/badge/MapLibre_GL-396CB2?style=flat-square&logo=maplibre&logoColor=white" alt="MapLibre GL" />
 <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
 <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
 <img src="https://img.shields.io/badge/OpenStreetMap-7EBC6F?style=flat-square&logo=openstreetmap&logoColor=white" alt="OpenStreetMap" />
-<img src="https://img.shields.io/badge/GitHub_Pages-222222?style=flat-square&logo=githubpages&logoColor=white" alt="GitHub Pages" />
-
-<br /><br />
+<img src="https://img.shields.io/badge/GitHub_Pages-222222?style=flat-square&logo=github&logoColor=white" alt="GitHub Pages" />
 
 <a href="https://imgiitroorkee.github.io/mergefest-naksha/">
   <picture>
