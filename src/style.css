@@ -124,6 +124,11 @@ body {
   max-width: calc(100vw - 24px);
 }
 
+/* Leaves room for the Categories card, so the buttons wrap instead of covering it. */
+.map-tools:not(.compact) {
+  max-width: calc(100vw - 186px);
+}
+
 .map-status {
   contain: inline-size;
   padding: 6px 8px;
