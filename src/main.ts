@@ -496,16 +496,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     center: initialPlace ? initialPlace.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
     zoom: initialPlace ? 17 : savedView?.zoom ?? 15.5,
     bearing: savedView?.bearing ?? 0,
-    pitch: initialPitch(savedView?.pitch),
     minZoom: 14,
     // At higher pitches MapLibre can show the horizon and its sky.
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
 
+  let buildingPitch = initialPitch(savedView?.pitch);
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
-    saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+    if (map.getLayer('buildings-3d')) buildingPitch = map.getPitch();
+    saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: buildingPitch });
   });
 
   const solarMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -764,6 +765,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     void basemapLoader.load();
   });
   map.on('style.load', () => {
+    const pitch = map.getLayer('buildings-3d') ? buildingPitch : 0;
+    if (map.getPitch() !== pitch) map.setPitch(pitch);
     if (!usingRemoteStyle && map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -1136,10 +1139,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const disclosures = content.querySelectorAll('.weekly-hours, .place-nearby');
     disclosures.forEach((details) => details.addEventListener('toggle', onResize));
     map.on('resize', onResize);
+    map.on('pitchend', onResize);
     popup.on('close', () => {
       overlayObserver.disconnect();
       disclosures.forEach((details) => details.removeEventListener('toggle', onResize));
       map.off('resize', onResize);
+      map.off('pitchend', onResize);
       if (frame !== undefined) cancelAnimationFrame(frame);
     });
 

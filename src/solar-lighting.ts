@@ -55,17 +55,17 @@ export function solarStyle(sun: SunPosition, dark: boolean, reducedMotion: boole
   // The upper edge of the Sun is visible at a geometric elevation of roughly
   // -0.83°. Fade in direct light over the first few degrees above the horizon.
   const daylight = clamp((sun.elevation + 0.83) / 4, 0, 1);
+  // Fade to soft overhead lighting through civil twilight so roofs stay distinct from walls.
+  const night = clamp(-sun.elevation / 6, 0, 1);
   const twilightWarmth = clamp((15 - sun.elevation) / 15, 0, 1)
     * clamp((sun.elevation + 6) / 6, 0, 1);
   const colors = skyColors(sun.elevation, dark);
   return {
     light: {
       anchor: 'map',
-      // MapLibre's third component is the angle down from the zenith. A sun
-      // below the horizon gives no direct illumination (intensity fades to zero).
-      position: [1.15, sun.azimuth, 90 - Math.max(0, sun.elevation)],
+      position: [1.15, sun.azimuth, 90 - Math.max(65 * night, sun.elevation)],
       color: mixColor('#ffffff', '#ffd2ab', twilightWarmth),
-      intensity: 0.65 * daylight,
+      intensity: Math.max(0.28, 0.65 * daylight),
       'position-transition': transition,
       'color-transition': transition,
       'intensity-transition': transition,

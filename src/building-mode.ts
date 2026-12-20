@@ -43,7 +43,7 @@ export function buildingControl(): IControl {
   }
 
   function onPitch() {
-    if (modeAt(map.getPitch()) === mode) return;
+    if (group.hidden || modeAt(map.getPitch()) === mode) return;
     sync();
     try {
       localStorage.setItem(PREFERENCE, mode);

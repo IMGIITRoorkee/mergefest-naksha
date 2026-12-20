@@ -21,8 +21,16 @@ test('sun azimuth is map-relative and elevation converts to the polar angle', ()
   const { light } = solarStyle({ azimuth: 125, elevation: 35 }, false, false);
   assert.equal(light.anchor, 'map');
   assert.deepEqual(light.position, [1.15, 125, 55]);
-  assert.equal(solarStyle({ azimuth: 250, elevation: -15 }, false, false).light.intensity, 0);
-  assert.equal(solarStyle({ azimuth: 250, elevation: -15 }, false, false).light.color, '#ffffff');
+  assert.equal(light.intensity, 0.65);
+});
+
+test('a softer overhead light keeps walls distinct from roofs after sunset in both themes', () => {
+  for (const dark of [false, true]) {
+    const { light } = solarStyle({ azimuth: 250, elevation: -15 }, dark, false);
+    assert.ok(typeof light.intensity === 'number' && light.intensity > 0 && light.intensity < 0.65);
+    assert.deepEqual(light.position, [1.15, 250, 25]);
+    assert.equal(light.color, '#ffffff');
+  }
 });
 
 test('both themes have distinct daylight, twilight and nighttime skies', () => {
