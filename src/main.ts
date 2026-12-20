@@ -29,6 +29,7 @@ import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import { describeNearby, nearbyPlaces } from './nearby.ts';
 import { getOpenPlaceIds } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
@@ -55,6 +56,8 @@ import { setUpTodayList } from './today-list.ts';
 import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
+import { SolarLighting } from './solar-lighting.ts';
+import { previewTimeFrom } from './solar.ts';
 import {
   BasemapLoader,
   checkTileAvailability,
@@ -453,12 +456,33 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     bearing: savedView?.bearing ?? 0,
     pitch: savedView?.pitch ?? 0,
     minZoom: 14,
+    // At higher pitches MapLibre can show the horizon and its sky.
+    maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
 
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
     saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+  });
+
+  const solarMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const lighting = new SolarLighting(
+    map,
+    () => ({ dark: isDark, reducedMotion: solarMotion.matches }),
+    previewTimeFrom(location.search),
+  );
+  const refreshLighting = () => lighting.refresh();
+  const onLightingVisibility = () => {
+    if (!document.hidden) refreshLighting();
+  };
+  map.on('pitch', () => lighting.pitchChanged());
+  solarMotion.addEventListener('change', refreshLighting);
+  document.addEventListener('visibilitychange', onLightingVisibility);
+  map.on('remove', () => {
+    lighting.styleChanging();
+    solarMotion.removeEventListener('change', refreshLighting);
+    document.removeEventListener('visibilitychange', onLightingVisibility);
   });
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
@@ -683,6 +707,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     addPlaces();
     applyMapFilters();
     if (usingRemoteStyle) updateBasemapTheme();
+    lighting.styleLoaded(usingRemoteStyle);
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
@@ -696,11 +721,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       // The tile requests have already proved the service is available. Do
       // not wait for a render frame (which can pause in a background tab).
       // The style.load listener installs the places when MapLibre is ready.
+      lighting.styleChanging();
       map.setStyle(style, { diff: false });
     },
     restoreFallback() {
       if (usingRemoteStyle) {
         usingRemoteStyle = false;
+        lighting.styleChanging();
         map.setStyle(FALLBACK_STYLE, { diff: false });
       }
     },
@@ -898,6 +925,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
+    lighting.refresh();
   };
 
   /** The places that have something on. */
@@ -1040,12 +1068,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       onResize();
     });
     for (const element of watched) overlayObserver.observe(element);
-    const weeklyHours = content.querySelector('.weekly-hours');
-    weeklyHours?.addEventListener('toggle', onResize);
+    // Opening "Weekly hours" or "Nearby" makes the popup taller.
+    const disclosures = content.querySelectorAll('.weekly-hours, .place-nearby');
+    disclosures.forEach((details) => details.addEventListener('toggle', onResize));
     map.on('resize', onResize);
     popup.on('close', () => {
       overlayObserver.disconnect();
-      weeklyHours?.removeEventListener('toggle', onResize);
+      disclosures.forEach((details) => details.removeEventListener('toggle', onResize));
       map.off('resize', onResize);
       if (frame !== undefined) cancelAnimationFrame(frame);
     });
@@ -1348,6 +1377,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     root.append(createPlaceActions(place));
     const timer = appendHours(root, opening_hours);
+    const nearby = createNearbyList(place, (next) => selectPlace(next, map.getCanvas()));
+    if (nearby) root.append(nearby);
     root.append(createReportLink(place));
 
     return { element: root, cleanup: () => window.clearInterval(timer) };
@@ -1446,6 +1477,46 @@ function appendHours(root: HTMLElement, raw?: string): number | undefined {
   return window.setInterval(updateStatus, 15_000);
 }
 
+/**
+ * "Nearby" with up to three places close to this one. Collapsed in the popup
+ * so it stays small on phones, and open in the card shown without WebGL.
+ */
+function createNearbyList(
+  place: Place,
+  choose: (place: Place) => void,
+  { open = false }: { open?: boolean } = {},
+): HTMLDetailsElement | undefined {
+  const nearby = nearbyPlaces(place, places.features);
+  if (!nearby.length) return undefined;
+
+  const details = document.createElement('details');
+  details.className = 'place-nearby';
+  details.open = open;
+  const summary = document.createElement('summary');
+  summary.textContent = 'Nearby';
+  const list = document.createElement('ul');
+  for (const item of nearby) {
+    const { name } = item.place.properties;
+    const where = describeNearby(item);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', `${name}, ${where}`);
+    const label = document.createElement('span');
+    label.className = 'place-nearby-name';
+    label.textContent = name;
+    const distance = document.createElement('span');
+    distance.className = 'place-nearby-distance';
+    distance.textContent = ` · ${where}`;
+    button.append(label, distance);
+    button.addEventListener('click', () => choose(item.place));
+    const row = document.createElement('li');
+    row.append(button);
+    list.append(row);
+  }
+  details.append(summary, list);
+  return details;
+}
+
 function createReportLink(place: Place): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'place-report';
@@ -1482,6 +1553,8 @@ function showPlaceDetails(place: Place): void {
   }
   placeDetails.append(createPlaceActions(place));
   fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
+  const nearby = createNearbyList(place, (next) => openFallbackPlace(next), { open: true });
+  if (nearby) placeDetails.append(nearby);
   placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
