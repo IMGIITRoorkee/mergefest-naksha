@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Holiday } from '../src/holidays.ts';
-import { getOpeningStatus, parseOpeningHours } from '../src/opening-hours.ts';
+import { formatWeeklyHours, getOpeningStatus, parseOpeningHours } from '../src/opening-hours.ts';
 
 const BANK = 'Mo-Sa 10:00-16:00; Sa[2,4] off';
 const BANK_WITH_HOLIDAYS = `${BANK}; PH off`;
@@ -51,8 +51,57 @@ test('gives the holiday as the reason', () => {
   assert.equal(statusAt(BANK_WITH_HOLIDAYS, '2027-01-26T11:00'), 'Closed today · Republic Day');
 });
 
-test('leaves places without PH open on holidays', () => {
-  assert.equal(statusAt(BANK, '2027-01-26T11:00'), 'Open · closes at 4 pm');
+test('says hours may differ on a holiday when they have no PH rule', () => {
+  const status = getOpeningStatus(parseOpeningHours(BANK)!, new Date('2027-01-26T11:00+05:30'), HOLIDAYS);
+  assert.deepEqual(status, {
+    isOpen: false,
+    isUnsure: true,
+    text: 'Usually open until 4 pm · hours may differ today (Republic Day)',
+  });
+  assert.equal(
+    statusAt(BANK, '2027-01-26T08:00'),
+    'Closed · usually opens at 10 am · hours may differ today (Republic Day)',
+  );
+  assert.equal(statusAt(BANK, '2027-01-26T17:00'), 'Closed · opens Wednesday at 10 am');
+});
+
+test('is sure again the day before and the day after a holiday', () => {
+  for (const day of ['25', '27']) assert.equal(statusAt(BANK, `2027-01-${day}T11:00`), 'Open · closes at 4 pm');
+  assert.equal(
+    statusAt(BANK, '2027-01-25T17:00'),
+    'Closed · usually opens Tuesday at 10 am · hours may differ (Republic Day)',
+  );
+});
+
+test('only the shift that starts on the holiday may differ', () => {
+  const night = 'Mo-Su 14:00-02:00';
+  assert.equal(statusAt(night, '2027-01-26T01:00'), 'Open · closes at 2 am');
+  assert.equal(
+    statusAt(night, '2027-01-26T15:00'),
+    'Usually open until 2 am · hours may differ today (Republic Day)',
+  );
+  assert.equal(statusAt(night, '2027-01-27T01:00'), 'Usually open until 2 am · hours may differ (Republic Day)');
+  assert.equal(statusAt(night, '2027-01-27T15:00'), 'Open · closes at 2 am');
+});
+
+test('keeps 24/7 places, PH hours and usual days off as they are on holidays', () => {
+  assert.equal(statusAt('24/7', '2027-01-26T11:00'), 'Open 24 hours');
+  assert.equal(statusAt('Mo-Su 10:00-16:00; PH 10:00-12:00', '2027-01-26T11:00'), 'Open · closes at 12 pm');
+  assert.equal(statusAt('Mo-Su 10:00-16:00; Tu off', '2027-01-26T11:00'), 'Closed · opens Wednesday at 10 am');
+});
+
+test('marks the holiday in the weekly hours', () => {
+  const week = (hours: string) =>
+    formatWeeklyHours(parseOpeningHours(hours)!, new Date('2027-01-25T11:00+05:30'), HOLIDAYS);
+  assert.deepEqual(week(BANK).slice(0, 3), [
+    { day: 'Monday', hours: '10 am–4 pm' },
+    { day: 'Tuesday', hours: '10 am–4 pm', note: 'May differ · Republic Day' },
+    { day: 'Wednesday', hours: '10 am–4 pm' },
+  ]);
+  for (const hours of [BANK_WITH_HOLIDAYS, 'Mo-Su 10:00-16:00; Tu off']) {
+    assert.deepEqual(week(hours)[1], { day: 'Tuesday', hours: 'Closed' });
+  }
+  assert.deepEqual(week('24/7'), []);
 });
 
 test('skips a holiday next to a weekend', () => {
