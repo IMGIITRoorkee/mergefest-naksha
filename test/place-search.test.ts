@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setUpPlaceSearch, type BuildingSearch } from '../src/place-search.ts';
+import { setUpPlaceSearch, type BuildingSearch, type ShowAllOnMap } from '../src/place-search.ts';
 import type { Place } from '../src/places.ts';
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -66,7 +66,7 @@ const samplePlaces: Place[] = [
   },
 ];
 
-function createSearchFixture(buildings?: BuildingSearch) {
+function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -85,10 +85,11 @@ function createSearchFixture(buildings?: BuildingSearch) {
     clearButton as unknown as HTMLButtonElement,
     list as unknown as HTMLUListElement,
     status as unknown as HTMLParagraphElement,
-    samplePlaces,
+    places,
     (place) => chosen.push(place),
     (code) => digipins.push(code),
     undefined,
+    showAllOnMap,
     buildings,
   );
 
@@ -113,7 +114,7 @@ const mapped = {
 test('first focus loads buildings after directory results without losing keyboard selection', async t => {
   let loads = 0;
   let selected = '';
-  const { input, list, status, cleanup } = createSearchFixture({
+  const { input, list, status, cleanup } = createSearchFixture(undefined, samplePlaces, {
     load: async () => { loads++; return [mapped]; },
     choose: building => { selected = building.osm; },
   });
@@ -129,6 +130,7 @@ test('first focus loads buildings after directory results without losing keyboar
   assert.equal(status.textContent, '2 matches');
   assert.equal(input.attributes.get('aria-activedescendant'), list.children[0]!.id);
   assert.equal(list.children[1]!.attributes.get('aria-label'), 'Other mapped buildings');
+  assert.equal(list.children[1]!.children[1]!.children[0]!.textContent, 'Building');
   input.dispatch('keydown', { key: 'ArrowDown' });
   assert.equal(input.attributes.get('aria-activedescendant'), 'building-result-way-42');
   input.dispatch('keydown', { key: 'Enter' });
@@ -138,7 +140,7 @@ test('first focus loads buildings after directory results without losing keyboar
 });
 
 test('an index that arrives after Escape does not reopen the list', async t => {
-  const { input, list, status, cleanup } = createSearchFixture({ load: async () => [mapped], choose() {} });
+  const { input, list, status, cleanup } = createSearchFixture(undefined, samplePlaces, { load: async () => [mapped], choose() {} });
   t.after(cleanup);
   input.dispatch('focus');
   input.value = 'lecture';
@@ -150,7 +152,7 @@ test('an index that arrives after Escape does not reopen the list', async t => {
 });
 
 test('directory search still works when the index request fails', async t => {
-  const { input, status, chosen, cleanup } = createSearchFixture({
+  const { input, status, chosen, cleanup } = createSearchFixture(undefined, samplePlaces, {
     load: async () => { throw new Error('offline'); }, choose() {},
   });
   t.after(cleanup);
@@ -279,4 +281,146 @@ test('text that only looks a bit like a DIGIPIN is searched as a place name', ()
   } finally {
     cleanup();
   }
+});
+
+const bhawanPlaces: Place[] = [
+  {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [77.8975, 29.8605] },
+    properties: { id: 'govind-bhawan', name: 'Govind Bhawan', category: 'bhawan' },
+  },
+  {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [77.8971, 29.8609] },
+    properties: { id: 'govind-bhawan-canteen', name: 'Govind Bhawan Canteen', category: 'food' },
+  },
+];
+
+function fakeMap(available = true) {
+  const calls = { shown: [] as { ids: string[]; query: string }[], resets: 0 };
+  const showAllOnMap: ShowAllOnMap = {
+    available: () => available,
+    show: (found, query) => calls.shown.push({ ids: found.map((p) => p.properties.id), query }),
+    reset: () => {
+      calls.resets += 1;
+    },
+  };
+  return { calls, showAllOnMap };
+}
+
+test('two or more matches get a "Show all" row first, which the arrow keys and Enter choose', () => {
+  const { calls, showAllOnMap } = fakeMap();
+  const { input, list, status, chosen, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces);
+  try {
+    input.value = 'govind';
+    input.dispatch('input');
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0]!.id, 'place-result-show-all');
+    assert.equal(list.children[0]!.textContent, 'Show all 2 on the map');
+    // The count is still the number of places.
+    assert.equal(status.textContent, '2 matches');
+
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(input.attributes.get('aria-activedescendant'), 'place-result-show-all');
+    input.dispatch('keydown', { key: 'Enter' });
+
+    assert.deepEqual(calls.shown, [{ ids: ['govind-bhawan', 'govind-bhawan-canteen'], query: 'govind' }]);
+    assert.equal(chosen.length, 0);
+    assert.equal(list.hidden, true);
+    // The query stays in the box, so it's clear what the map is showing.
+    assert.equal(input.value, 'govind');
+  } finally {
+    cleanup();
+  }
+});
+
+test('Enter without picking a row still opens the first place', () => {
+  const { calls, showAllOnMap } = fakeMap();
+  const { input, chosen, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces);
+  try {
+    input.value = 'govind bhawan';
+    input.dispatch('input');
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(chosen.map((p) => p.properties.id), ['govind-bhawan']);
+    assert.deepEqual(calls.shown, []);
+  } finally {
+    cleanup();
+  }
+});
+
+test('one match, or no map to show them on, gets no "Show all" row', () => {
+  const withMap = fakeMap();
+  let fixture = createSearchFixture(withMap.showAllOnMap, bhawanPlaces);
+  try {
+    fixture.input.value = 'govind bhawan canteen';
+    fixture.input.dispatch('input');
+    assert.deepEqual(fixture.list.children.map((c) => c.id), ['place-result-govind-bhawan-canteen']);
+  } finally {
+    fixture.cleanup();
+  }
+
+  const noMap = fakeMap(false);
+  fixture = createSearchFixture(noMap.showAllOnMap, bhawanPlaces);
+  try {
+    fixture.input.value = 'govind';
+    fixture.input.dispatch('input');
+    assert.equal(fixture.list.children.length, 2);
+    assert.equal(fixture.status.textContent, '2 matches');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('a new search, choosing a place or Clear puts the map back', () => {
+  const { calls, showAllOnMap } = fakeMap();
+  const { input, list, clearButton, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces);
+  try {
+    input.value = 'govind';
+    input.dispatch('input');
+    assert.equal(calls.resets, 1);
+    list.children[0]!.dispatch('click');
+    assert.equal(calls.shown.length, 1);
+
+    // Reopening the same results with the arrow keys keeps them on the map.
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(calls.resets, 1);
+
+    list.children[2]!.dispatch('click');
+    assert.equal(calls.resets, 2);
+
+    input.value = 'gov';
+    input.dispatch('input');
+    assert.equal(calls.resets, 3);
+
+    clearButton.dispatch('click');
+    assert.equal(calls.resets, 4);
+  } finally {
+    cleanup();
+  }
+});
+
+test('mapped names use relative positions and stay out of the directory Show all action', async t => {
+  const { calls, showAllOnMap } = fakeMap();
+  const blocks = [0.002, 0, 0.001].map((offset, i) => ({
+    name: 'Govind Bhawan', osm: `way/${i + 10}`,
+    geometry: { type: 'Polygon', coordinates: [
+      mapped.geometry.coordinates[0]!.map(([x, y]) => [x, y! + offset]),
+    ] },
+  }));
+  const { input, list, status, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces, {
+    load: async () => blocks, choose() {},
+  });
+  t.after(cleanup);
+  input.dispatch('focus');
+  input.value = 'govind';
+  input.dispatch('input');
+  await Promise.resolve();
+  assert.equal(status.textContent, '5 matches');
+  const group = list.children.at(-1)!;
+  assert.deepEqual(group.children.slice(1).map(option => option.children[0]!.textContent),
+    ['North building', 'South building', 'Middle building']);
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.equal(input.value, 'govind');
+  assert.deepEqual(calls.shown[0]?.ids, ['govind-bhawan', 'govind-bhawan-canteen']);
 });

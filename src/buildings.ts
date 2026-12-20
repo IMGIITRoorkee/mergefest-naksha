@@ -40,3 +40,26 @@ export function parseBuildings(data: unknown): MappedBuilding[] {
   if (new Set(data.map(b => b.osm)).size !== data.length) throw new Error('Duplicate OSM ID in buildings.json');
   return data;
 }
+
+/** Relative positions distinguish nearby outlines without inventing official block names. */
+export function buildingDetail(building: MappedBuilding, matches: MappedBuilding[]): string {
+  const peers = matches.filter(other => other.name === building.name);
+  if (peers.length === 1) return 'Building';
+
+  const centres = peers.map(peer => {
+    const points = polygons(peer.geometry).flatMap(part => part[0]!);
+    const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+    return { peer, x: middle(points.map(p => p[0])), y: middle(points.map(p => p[1])) };
+  });
+  const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+  const horizontal = spread(centres.map(c => c.x)) > spread(centres.map(c => c.y));
+  const axis = horizontal ? 'x' : 'y';
+  centres.sort((a, b) => a[axis] - b[axis]);
+  const index = centres.findIndex(c => c.peer === building);
+  if (peers.length > 3 || new Set(centres.map(c => c[axis])).size !== peers.length) {
+    return `Building ${index + 1} of ${peers.length}`;
+  }
+  if (index === 0) return horizontal ? 'West building' : 'South building';
+  if (index === peers.length - 1) return horizontal ? 'East building' : 'North building';
+  return 'Middle building';
+}
