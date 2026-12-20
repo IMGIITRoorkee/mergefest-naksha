@@ -93,6 +93,16 @@
       </div>
     </dialog>
     <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="list-picker" class="place-list" aria-labelledby="list-picker-title">
+      <div class="place-list-header">
+        <h2 id="list-picker-title" tabindex="-1">Add to list</h2>
+        <button class="place-list-close" type="button">Done</button>
+      </div>
+      <div class="place-list-body">
+        <div class="list-choices"></div>
+        <button type="button" class="new-list">New list</button>
+      </div>
+    </dialog>
     <dialog id="today-list" class="place-list today-list"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
