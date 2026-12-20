@@ -19,6 +19,7 @@ import './style.css';
 import eventsText from '../data/events.json?raw';
 import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
+import tourData from '../data/tour.json';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
 import { entranceMarkers } from './entrances.ts';
@@ -517,6 +518,90 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
+
+  const tour = document.querySelector<HTMLElement>('#campus-tour')!;
+  const tourTitle = document.querySelector<HTMLElement>('#tour-title')!;
+  const tourDescription = document.querySelector<HTMLElement>('#tour-description')!;
+  const tourPosition = document.querySelector<HTMLElement>('#tour-position')!;
+  const tourStops = tourData.map((stop) => ({ ...stop, place: findPlace(stop.placeId)! }));
+  const requestedStop = Number(new URLSearchParams(location.search).get('tour') || 1);
+  let tourIndex = Number.isInteger(requestedStop) && requestedStop >= 1 && requestedStop <= tourStops.length ? requestedStop - 1 : 0;
+  let tourPlaying = false;
+  let tourTimer = 0;
+  let tourRotation = 0;
+  let cancelTourMove: (() => void) | undefined;
+  function showTourStop(animate = true): void {
+    const stop = tourStops[tourIndex]!;
+    tourTitle.textContent = stop.title;
+    tourDescription.textContent = stop.description;
+    tourPosition.textContent = `Stop ${tourIndex + 1} of ${tourStops.length}`;
+    const camera = { center: stop.place.geometry.coordinates, zoom: stop.camera.zoom, bearing: stop.camera.bearing, pitch: stop.camera.pitch };
+    cancelTourMove?.();
+    cancelTourMove = moveMap(map, camera, !animate || prefersReducedMotion(), () => {
+      if (tourPlaying) {
+        if (!prefersReducedMotion()) {
+          tourRotation = window.setInterval(() => map.easeTo({ bearing: (map.getBearing() + 3) % 360, duration: 1000 }), 1000);
+        }
+        tourTimer = window.setTimeout(() => nextTourStop(1), 8000);
+      }
+    });
+  }
+  function stopTour(): void {
+    tourPlaying = false;
+    window.clearTimeout(tourTimer);
+    window.clearInterval(tourRotation);
+    cancelTourMove?.();
+    map.stop();
+  }
+  function pauseTour(): void {
+    tourPlaying = false;
+    window.clearTimeout(tourTimer);
+    window.clearInterval(tourRotation);
+    cancelTourMove?.();
+    map.stop();
+    tourPosition.textContent = `Paused. Stop ${tourIndex + 1} of ${tourStops.length}`;
+  }
+  function playTour(): void {
+    window.clearTimeout(tourTimer);
+    window.clearInterval(tourRotation);
+    tourPlaying = true;
+    showTourStop();
+  }
+  function nextTourStop(delta: number): void {
+    window.clearTimeout(tourTimer);
+    window.clearInterval(tourRotation);
+    tourIndex = (tourIndex + delta + tourStops.length) % tourStops.length;
+    showTourStop();
+  }
+  document.querySelector('#tour-play')!.addEventListener('click', () => {
+    playTour();
+  });
+  document.querySelector('#tour-pause')!.addEventListener('click', pauseTour);
+  document.querySelector('#tour-stop')!.addEventListener('click', () => {
+    stopTour();
+    tour.hidden = true;
+    document.querySelector<HTMLButtonElement>('#tour-open')!.setAttribute('aria-expanded', 'false');
+  });
+  document.querySelector('#tour-open')!.addEventListener('click', (event) => {
+    tour.hidden = !tour.hidden;
+    (event.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!tour.hidden));
+    if (!tour.hidden) playTour();
+    else stopTour();
+  });
+  document.querySelector('#tour-next')!.addEventListener('click', () => nextTourStop(1));
+  document.querySelector('#tour-previous')!.addEventListener('click', () => nextTourStop(-1));
+  const cancelTourOnMap = () => { if (!tour.hidden) stopTour(); };
+  for (const type of ['dragstart', 'touchstart', 'click'] as const) map.on(type, cancelTourOnMap);
+  document.addEventListener('keydown', (event) => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='].includes(event.key)) cancelTourOnMap();
+  });
+  document.querySelector<HTMLInputElement>('#place-search')!.addEventListener('input', cancelTourOnMap);
+  if (new URLSearchParams(location.search).has('tour')) {
+    tour.hidden = false;
+    tourPlaying = true;
+    document.querySelector<HTMLButtonElement>('#tour-open')!.setAttribute('aria-expanded', 'true');
+    showTourStop();
+  }
 
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();

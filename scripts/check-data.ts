@@ -75,6 +75,25 @@ if (formatted !== text) {
 const count = collection.features.length;
 console.log(`data/places.geojson is fine: ${count} places.`);
 
+const tourPath = 'data/tour.json';
+const tour = parseJson(readFileSync(new URL(tourPath, root), 'utf8'), tourPath);
+const tourErrors: string[] = [];
+if (!Array.isArray(tour) || tour.length < 8) tourErrors.push('must contain at least 8 stops');
+else tour.forEach((stop, index) => {
+  const label = `stop ${index + 1}`;
+  if (!stop || typeof stop !== 'object') { tourErrors.push(`${label} must be an object`); return; }
+  if (typeof stop.placeId !== 'string' || !active.has(stop.placeId)) tourErrors.push(`${label} has an unknown placeId`);
+  if (typeof stop.title !== 'string' || !stop.title.trim()) tourErrors.push(`${label} needs a title`);
+  if (typeof stop.description !== 'string' || stop.description.trim().length < 40 || stop.description.length > 320) tourErrors.push(`${label} description must be 40–320 characters`);
+  const camera = stop.camera;
+  if (!camera || typeof camera !== 'object') { tourErrors.push(`${label} needs a camera`); return; }
+  for (const [key, minimum, maximum] of [['zoom', 0, 24], ['bearing', -180, 180], ['pitch', 0, 85]] as const) {
+    if (typeof camera[key] !== 'number' || !Number.isFinite(camera[key]) || camera[key] < minimum || camera[key] > maximum) tourErrors.push(`${label} camera.${key} must be ${minimum}–${maximum}`);
+  }
+});
+reportErrors(tourPath, tourErrors);
+console.log(`${tourPath} is fine: ${(tour as unknown[]).length} stops.`);
+
 const eventsPath = 'data/events.json';
 const eventsFile = new URL(eventsPath, root);
 const eventsText = readFileSync(eventsFile, 'utf8');
