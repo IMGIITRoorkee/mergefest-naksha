@@ -378,6 +378,13 @@ body {
   background: var(--hover);
 }
 
+.place-search li.place-result-show-all {
+  border-bottom: 1px solid var(--line);
+  border-radius: 4px 4px 0 0;
+  color: var(--navy);
+  font-weight: 600;
+}
+
 .place-search p {
   margin: 0;
 }
@@ -778,6 +785,10 @@ body {
   font-size: 12px;
 }
 
+.fallback-label-faded {
+  opacity: 0.4;
+}
+
 .fallback-label {
   position: absolute;
   top: 0;
@@ -919,6 +930,15 @@ body {
 
 .holiday-notice {
   border-color: var(--navy);
+}
+
+.title-card .search-note button {
+  flex: none;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .no-webgl .holiday-notice {
