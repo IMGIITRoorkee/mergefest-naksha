@@ -1,5 +1,6 @@
 import {
   FullscreenControl,
+  GeolocateControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -24,6 +25,7 @@ import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters } from './category-filters.ts';
+import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
 import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
@@ -488,6 +490,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
+
+  // "Locate me" shows where you are. It sits in the same stack as the zoom buttons, so they never overlap.
+  const locateStatus = document.querySelector<HTMLElement>('#locate-status')!;
+  let hideLocateStatus: number | undefined;
+  function showLocateStatus(text: string): void {
+    window.clearTimeout(hideLocateStatus);
+    locateStatus.textContent = text;
+    locateStatus.hidden = false;
+    hideLocateStatus = window.setTimeout(() => (locateStatus.hidden = true), 8000);
+  }
+  const locate = new GeolocateControl({
+    positionOptions: { enableHighAccuracy: true, timeout: 10000 },
+    fitBoundsOptions: { maxZoom: 17 },
+  });
+  locate.on('error', (error) => showLocateStatus(locateErrorMessage(error.code, window.isSecureContext)));
+  locate.on('outofmaxbounds', () => showLocateStatus(OFF_CAMPUS_MESSAGE));
+  locate.on('geolocate', () => {
+    window.clearTimeout(hideLocateStatus);
+    locateStatus.hidden = true;
+  });
+  map.addControl(locate, 'bottom-right');
   if (document.fullscreenEnabled) {
     map.addControl(
       new FullscreenControl({ container: document.documentElement }),
