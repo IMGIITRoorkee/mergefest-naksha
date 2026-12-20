@@ -14,6 +14,7 @@ export function setUpPlaceSearch(
   places: readonly Place[],
   onChoose: (place: Place) => void,
   onChooseDigipin?: (code: string) => void,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): void {
   let matches: Choice[] = [];
   let activeIndex = -1;
@@ -40,7 +41,7 @@ export function setUpPlaceSearch(
   }
 
   function choose(place: Place): void {
-    input.value = place.properties.name;
+    input.value = getPlaceName(place);
     syncClearButton();
     closeResults();
     onChoose(place);
@@ -62,7 +63,7 @@ export function setUpPlaceSearch(
       ...digipin,
       ...findPlaces(places, input.value).map((place) => ({
         id: `place-result-${place.properties.id}`,
-        label: place.properties.name,
+        label: getPlaceName(place),
         detail: CATEGORIES[place.properties.category].label,
         choose: () => choose(place),
       })),
