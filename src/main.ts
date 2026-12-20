@@ -1,5 +1,7 @@
 import {
   FullscreenControl,
+  GeolocateControl,
+  LngLat,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -24,6 +26,7 @@ import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters } from './category-filters.ts';
+import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
 import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
@@ -51,6 +54,16 @@ import {
 import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
 import { setUpPlaceSearch } from './place-search.ts';
+import {
+  fitPadding,
+  highlightOpacity,
+  labelFilter,
+  labelSortKey,
+  matchBounds,
+  searchNoteText,
+  splitByFilters,
+  type SearchHighlight,
+} from './search-results.ts';
 import { setUpPrint } from './print.ts';
 import { setUpTodayList } from './today-list.ts';
 import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
@@ -249,6 +262,8 @@ moreButton.addEventListener('click', () => showActions(titlePanel.hidden === tru
 searchInput.addEventListener('focus', () => showActions(false));
 titleCard.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
+    // Handled: the same press shouldn't also clear the map.
+    event.preventDefault();
     showActions(false);
     moreButton.focus();
   }
@@ -529,6 +544,53 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
+
+  // "Locate me" shows where you are. It sits in the same stack as the zoom buttons.
+  const locateStatus = document.querySelector<HTMLElement>('#locate-status')!;
+  let hideLocateStatus: number | undefined;
+
+  function showLocateStatus(text: string): void {
+    window.clearTimeout(hideLocateStatus);
+    locateStatus.textContent = text;
+    locateStatus.hidden = false;
+    hideLocateStatus = window.setTimeout(() => (locateStatus.hidden = true), 8000);
+  }
+
+  const locate = new GeolocateControl({
+    positionOptions: { enableHighAccuracy: true, timeout: 10000 },
+    fitBoundsOptions: { maxZoom: 17 },
+  });
+
+  locate.on('error', (error) =>
+    showLocateStatus(locateErrorMessage(error.code, window.isSecureContext))
+  );
+  locate.on('outofmaxbounds', () => showLocateStatus(OFF_CAMPUS_MESSAGE));
+  locate.on('geolocate', () => {
+    window.clearTimeout(hideLocateStatus);
+    locateStatus.hidden = true;
+  });
+
+  map.addControl(locate, 'bottom-right');
+
+   // MapLibre switches the button off when location is blocked, and again after a refusal. A tap on it
+  // still reaches the browser, which answers straight away, and the message above then tells the person
+  // what to do. So the button is kept usable, and nothing is shown until it is tapped.
+  const locateButton = map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-geolocate');
+  if (locateButton && 'geolocation' in navigator) {
+    const FIND_MY_LOCATION = 'Find my location';
+    const keepLocateButtonUsable = (): void => {
+      if (locateButton.disabled) locateButton.disabled = false;
+      if (locateButton.title !== FIND_MY_LOCATION) locateButton.title = FIND_MY_LOCATION;
+      if (locateButton.getAttribute('aria-label') !== FIND_MY_LOCATION) {
+        locateButton.setAttribute('aria-label', FIND_MY_LOCATION);
+      }
+    };
+    new MutationObserver(keepLocateButtonUsable).observe(locateButton, {
+      attributes: true,
+      attributeFilter: ['disabled', 'title', 'aria-label'],
+    });
+  }
+
   if (document.fullscreenEnabled) {
     map.addControl(
       new FullscreenControl({ container: document.documentElement }),
@@ -570,6 +632,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const LABEL_ZOOM_FILTER: ExpressionSpecification = ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]];
   let openNowOnly = false;
   let openNowTimer: number | undefined;
+  // The places from "Show all N on the map", until the search is cleared.
+  let searchHighlight: SearchHighlight | undefined;
+  const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 
   function applyMapFilters(): void {
     const enabled = categoryFilters.enabled();
@@ -601,14 +666,106 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
 
     if (map.getLayer('place-labels')) {
-      map.setFilter('place-labels', [
-        'all',
-        LABEL_ZOOM_FILTER,
-        combinedFilter,
-      ]);
+      map.setFilter('place-labels', labelFilter(LABEL_ZOOM_FILTER, combinedFilter, searchHighlight));
     }
+    applySearchHighlight();
 
-    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
+    const openSet = openIds ? new Set(openIds) : undefined;
+    syncFallbackLabels(openSet);
+    syncSearchNote(openSet);
+  }
+
+  /** Fades the places a "Show all" search didn't find. Runs again when style.load re-adds the layers. */
+  function applySearchHighlight(): void {
+    const opacity = highlightOpacity(searchHighlight);
+    if (map.getLayer('places')) {
+      map.setPaintProperty('places', 'circle-opacity', opacity);
+      map.setPaintProperty('places', 'circle-stroke-opacity', opacity);
+    }
+    if (map.getLayer('place-icons')) map.setPaintProperty('place-icons', 'icon-opacity', opacity);
+    if (map.getLayer('event-rings')) map.setPaintProperty('event-rings', 'circle-stroke-opacity', opacity);
+    if (map.getLayer('place-labels')) {
+      map.setPaintProperty('place-labels', 'text-opacity', highlightOpacity(searchHighlight, 0.4));
+      map.setLayoutProperty('place-labels', 'symbol-sort-key', labelSortKey(searchHighlight));
+    }
+  }
+
+  /** Whether the legend and Open now let the map show this place. */
+  function passesFilters(place: Place, openIds?: Set<string>): boolean {
+    return categoryFilters.isEnabled(place.properties.category)
+      && (!openIds || openIds.has(place.properties.id));
+  }
+
+  function syncSearchNote(openIds?: Set<string>): void {
+    if (!searchHighlight) {
+      searchNote.hidden = true;
+      return;
+    }
+    const { places: found, query } = searchHighlight;
+    const { shown } = splitByFilters(found, (place) => passesFilters(place, openIds));
+    const text = searchNoteText(query, found.length, shown.length);
+    const label = searchNote.querySelector('span');
+    if (searchNote.hidden || !label) {
+      searchNote.hidden = false;
+      const span = document.createElement('span');
+      span.textContent = text;
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.textContent = 'Clear';
+      clear.setAttribute('aria-label', 'Clear the places shown on the map');
+      clear.addEventListener('click', () => {
+        clearSearchHighlight();
+        focusWhenNoChips().focus();
+      });
+      searchNote.replaceChildren(span, clear);
+    } else if (label.textContent !== text) {
+      label.textContent = text;
+    }
+  }
+
+  function currentOpenIds(): Set<string> | undefined {
+    return openNowOnly ? new Set(getOpenPlaceIds(places.features, new Date(), holidays)) : undefined;
+  }
+
+  /** The title card, legend and map buttons: the parts of the map that are covered. */
+  function mapCovers(): DOMRect[] {
+    return [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+      .map((element) => element.getBoundingClientRect())
+      .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+  }
+
+  function showSearchResults(found: Place[], query: string): void {
+    // An open popup would cover some of the matches. Close it with history,
+    // so the address drops the old place too.
+    openedPopup?.remove();
+    searchHighlight = { query, places: found };
+    applyMapFilters();
+    positionBelowTitleCard();
+    // On a phone, put the keyboard away so the map can be seen.
+    if (lastInputWasTouch) map.getCanvas().focus({ preventScroll: true });
+
+    const { shown } = splitByFilters(found, (place) => passesFilters(place, currentOpenIds()));
+    const bounds = matchBounds(shown);
+    if (!bounds) return;
+    const { clientWidth: width, clientHeight: height } = map.getContainer();
+    const camera = map.cameraForBounds(bounds, {
+      padding: fitPadding(mapCovers(), { width, height }),
+      maxZoom: 17,
+      bearing: map.getBearing(),
+    });
+    if (!camera?.center || camera.zoom === undefined) return;
+    const { lng, lat } = LngLat.convert(camera.center);
+    cancelMove?.();
+    cancelMove = moveMap(map, { center: [lng, lat], zoom: camera.zoom }, prefersReducedMotion(), () => {
+      cancelMove = undefined;
+    });
+  }
+
+  function clearSearchHighlight(): void {
+    if (!searchHighlight) return;
+    searchHighlight = undefined;
+    applyMapFilters();
+    positionBelowTitleCard();
   }
 
   const legend = renderLegend(places.features, applyMapFilters);
@@ -738,10 +895,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
 
   function syncFallbackLabels(openIds?: Set<string>): void {
+    const highlighted = searchHighlight && new Set(searchHighlight.places.map((place) => place.properties.id));
     labels.forEach((label, index) => {
       const element = label.getElement();
       const category = element.dataset.category as keyof typeof CATEGORIES;
       const id = places.features[index]?.properties.id;
+      // Names drawn before the background map arrives follow the highlight too.
+      element.classList.toggle('fallback-label-faded', Boolean(highlighted && id !== undefined && !highlighted.has(id)));
 
       const categoryEnabled = categoryFilters.isEnabled(category);
       element.hidden = !categoryEnabled;
@@ -864,6 +1024,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     if (visible) {
       cancelMove?.();
+      clearSearchHighlight();
       closePopupWithoutHistory();
       listDialog.close();
       showActions(false);
@@ -953,7 +1114,26 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       showPinFromCode(code, searchInput);
     },
     (p) => displayPlaceName(p, currentLang),
+    {
+      // While the map is interrupted only the list of places is on screen.
+      available: () => noWebgl.hidden === true,
+      show: showSearchResults,
+      reset: clearSearchHighlight,
+    },
   );
+  // Escape puts the map back from "Show all", from the search box or the map,
+  // but not from a popup, another field or a dialog. It runs before the
+  // pin's Escape, so one press undoes one thing.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !searchHighlight || event.defaultPrevented) return;
+    // The path from when the key was pressed: a popup's own Escape has
+    // already removed it from the page by the time this runs.
+    const inside = event.composedPath().some((node) => node !== searchInput && node instanceof Element
+      && node.matches('.maplibregl-popup, input, textarea, select, dialog, [contenteditable="true"]'));
+    if (inside) return;
+    event.preventDefault();
+    clearSearchHighlight();
+  });
   savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
@@ -1018,9 +1198,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       bottom: Math.max(title.bottom, close.bottom),
     };
     const { clientWidth: width, clientHeight: height } = map.getContainer();
-    const covers = [mapTools, legend, ...map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
-      .map((element) => element.getBoundingClientRect())
-      .filter((c) => c.width && c.height); // skips hidden ones, like the north button
+    const covers = mapCovers();
     // Panning moves the popup and doors together. Prefer keeping both visible.
     const entrances = [...map.getContainer().querySelectorAll('.maplibregl-marker.entrance-badge')]
       .map(marker => marker.getBoundingClientRect());
