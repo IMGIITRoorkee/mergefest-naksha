@@ -11,7 +11,7 @@ function samplePlace(overrides: Partial<Place['properties']> = {}): Place {
     properties: {
       id: 'central-library',
       name: 'Mahatma Gandhi Central Library',
-      name_hi: 'महात्मा गांधी केंद्रीय पुस्तकालय',
+      name_hi: 'महात्मा गाँधी केन्द्रीय पुस्तकालय',
       category: 'academic',
       ...overrides,
     },
@@ -24,13 +24,12 @@ describe('Hindi names (name_hi) and language switching', () => {
     assert.deepEqual(validatePlaces({ type: 'FeatureCollection', features: [samplePlace()] }), []);
     assert.deepEqual(validatePlaces({ type: 'FeatureCollection', features: [samplePlace({ name_hi: undefined })] }), []);
 
-    // Devanagari with hyphen or Devanagari digits is valid
     assert.deepEqual(
       validatePlaces({ type: 'FeatureCollection', features: [samplePlace({ name_hi: 'बहु-गतिविधि केंद्र' })] }),
       [],
     );
 
-    for (const invalid of ['', '   ', 'Central Library', 'केंद्रीय Library', '12345', ' कॉटले भवन ', 42 as unknown as string]) {
+    for (const invalid of ['', '   ', 'Central Library', 'केन्द्रीय Library', '12345', ' दीक्षान्त भवन ', 42 as unknown as string]) {
       const errors = validatePlaces({
         type: 'FeatureCollection',
         features: [samplePlace({ name_hi: invalid })],
@@ -39,25 +38,20 @@ describe('Hindi names (name_hi) and language switching', () => {
     }
   });
 
-  it('validates data/places.geojson: official places have Devanagari name_hi and unverified cafes/canteens omit it', () => {
+  it('validates data/places.geojson with verified Devanagari name_hi entries and clean fallback for others', () => {
     const raw = JSON.parse(fs.readFileSync('data/places.geojson', 'utf8')) as PlaceCollection;
     assert.deepEqual(validatePlaces(raw), []);
 
     const byId = new Map(raw.features.map((f) => [f.properties.id, f]));
     assert.equal(byId.get('architecture-and-planning')?.properties.name_hi, 'वास्तुकला एवं नियोजन');
-    assert.equal(byId.get('himalaya-bhawan')?.properties.name_hi, 'हिमालय भवन');
-    assert.equal(byId.get('mathematics')?.properties.name_hi, 'गणित विभाग');
-
-    for (const omittedId of [
-      'cafe-coffee-day',
-      'green-gala-cafe',
-      'govind-bhawan-canteen',
-      'rajendra-bhawan-canteen',
-      'ravindra-bhawan-canteen',
-      'vigyan-kunj-canteen',
-    ]) {
-      assert.equal(byId.get(omittedId)?.properties.name_hi, undefined, `${omittedId} should omit name_hi`);
-    }
+    assert.equal(byId.get('century-gate')?.properties.name_hi, 'शताब्दी द्वार');
+    assert.equal(byId.get('radhakrishnan-bhawan')?.properties.name_hi, 'राधाकृष्णन भवन');
+    assert.equal(byId.get('electrical-engineering')?.properties.name_hi, 'विद्युत अभियांत्रिकी विभाग');
+    assert.equal(byId.get('hydro-and-renewable-energy')?.properties.name_hi, 'जल एवं नवीकरणीय ऊर्जा विभाग');
+    assert.equal(byId.get('physics')?.properties.name_hi, 'भौतिक विज्ञान विभाग');
+    assert.equal(byId.get('convocation-hall')?.properties.name_hi, 'दीक्षान्त भवन');
+    assert.equal(byId.get('central-library')?.properties.name_hi, 'महात्मा गाँधी केन्द्रीय पुस्तकालय');
+    assert.equal(byId.get('cafe-coffee-day')?.properties.name_hi, undefined);
   });
 
   it('returns name_hi in Hindi mode and falls back to English name when name_hi is omitted', () => {
@@ -65,7 +59,7 @@ describe('Hindi names (name_hi) and language switching', () => {
     const withoutHindi = samplePlace({ id: 'cafe-coffee-day', name: 'Cafe Coffee Day', name_hi: undefined });
 
     assert.equal(displayPlaceName(withHindi, 'en'), 'Mahatma Gandhi Central Library');
-    assert.equal(displayPlaceName(withHindi, 'hi'), 'महात्मा गांधी केंद्रीय पुस्तकालय');
+    assert.equal(displayPlaceName(withHindi, 'hi'), 'महात्मा गाँधी केन्द्रीय पुस्तकालय');
     assert.equal(displayPlaceName(withoutHindi, 'hi'), 'Cafe Coffee Day');
   });
 
@@ -92,7 +86,7 @@ describe('Hindi names (name_hi) and language switching', () => {
     const lib = samplePlace();
     const ccd = samplePlace({ id: 'cafe-coffee-day', name: 'Cafe Coffee Day', name_hi: undefined });
     assert.equal(findPlaces([lib, ccd], 'पुस्तकालय').length, 1);
-    assert.equal(findPlaces([lib, ccd], '  महात्मा   गांधी ').length, 1);
+    assert.equal(findPlaces([lib, ccd], '  महात्मा   गाँधी ').length, 1);
     assert.equal(findPlaces([lib, ccd], 'Cafe Coffee').length, 1);
   });
 });
