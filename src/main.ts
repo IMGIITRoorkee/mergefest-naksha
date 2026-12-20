@@ -812,6 +812,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const active = chosenTime !== undefined;
     openAtBanner.hidden = !active;
     openAtButton.dataset.active = String(active);
+    openNowButton.setAttribute('aria-pressed', String(openNowOnly && !active));
     if (chosenTime) {
       openAtBannerText.textContent = `Previewing ${formatChosenTimeLabel(chosenTime)}`;
       openAtInput.value = formatIstInputValue(chosenTime);
@@ -849,7 +850,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   function setOpenNow(enabled: boolean): void {
     openNowOnly = enabled;
-    openNowButton.setAttribute('aria-pressed', String(enabled));
+    openNowButton.setAttribute('aria-pressed', String(enabled && !chosenTime));
     syncMapToolbar(mapToolbar, true, enabled);
     window.clearInterval(openNowTimer);
     openNowTimer = undefined;
@@ -869,7 +870,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (open) openAtInput.focus();
   }
 
-  openNowButton.addEventListener('click', () => setOpenNow(!openNowOnly));
+  openNowButton.addEventListener('click', () => {
+    if (chosenTime) {
+      setPickerOpen(false);
+      setChosenTime(undefined);
+      return;
+    }
+    setOpenNow(!openNowOnly);
+  });
   openAtButton.addEventListener('click', () => setPickerOpen(Boolean(openAtPicker.hidden)));
   openAtCancel.addEventListener('click', () => {
     setPickerOpen(false);
