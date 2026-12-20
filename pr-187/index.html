@@ -16,8 +16,8 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-187/assets/index-CYalXZxE.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-187/assets/index-CmcGdbVF.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-187/assets/index-BlHmVSI4.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-187/assets/index-KwaTtd6k.css">
   </head>
   <body>
     <div id="map"></div>
@@ -58,6 +58,7 @@
           <div class="title-card-actions">
             <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button">Print</button>
@@ -65,6 +66,7 @@
           </div>
         </div>
         <p id="open-now-note" class="open-now-note" role="status" hidden>Showing only places with known opening hours that are open right now.</p>
+        <div id="holiday-notice" class="place-notice holiday-notice" role="status" hidden></div>
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
@@ -76,9 +78,11 @@
     <section id="no-webgl" class="no-webgl" hidden>
       <h1>Naksha · IIT Roorkee campus map</h1>
       <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
+      <p id="no-webgl-holiday-notice" class="place-notice holiday-notice" role="status" hidden></p>
       <ul id="places-list"></ul>
       <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
     <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="today-list" class="place-list today-list"></dialog>
   </body>
 </html>
