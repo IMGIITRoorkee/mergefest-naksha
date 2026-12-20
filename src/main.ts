@@ -1,4 +1,5 @@
 import {
+  FullscreenControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -21,32 +22,25 @@ import { highlightBuilding } from './building-highlight.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
-import { CATEGORIES } from './categories.ts';
+import { CATEGORIES, type Category } from './categories.ts';
+import { openCategoryFilters } from './category-filters.ts';
 import { eventList } from './event-list.ts';
-import {
-  eventsOnDay,
-  eventsToShow,
-  formatDay,
-  groupByPlace,
-  nextChange,
-  previewDayFrom,
-  type CampusEvent,
-} from './events.ts';
-import type { Holiday } from './holidays.ts';
+import { watchEvents } from './event-watch.ts';
+import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import { describeNearby, nearbyPlaces } from './nearby.ts';
 import { getOpenPlaceIds } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
 import { formatDigipin } from './digipin.ts';
 import {
-  describeNearestPlace,
-  formatCoordinates,
   formatPinHash,
   lookUpPin,
   pinAt,
@@ -54,12 +48,16 @@ import {
   pinShareUrl,
   type DroppedPin,
 } from './dropped-pin.ts';
+import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
+import { setUpTodayList } from './today-list.ts';
 import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
-import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
+import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
+import { SolarLighting } from './solar-lighting.ts';
+import { previewTimeFrom } from './solar.ts';
 import {
   BasemapLoader,
   checkTileAvailability,
@@ -67,7 +65,9 @@ import {
   FALLBACK_STYLE,
   fallbackPlaceNames,
   supportsWebGL2,
+  syncMapToolbar,
   watchMapContext,
+  type MapToolbar,
 } from './map-fallback.ts';
 import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
 
@@ -77,6 +77,7 @@ let isDark =
   (!document.documentElement.dataset.theme && darkQuery.matches);
 
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+const categoryFilters = openCategoryFilters();
 let onThemeChange: (() => void) | undefined;
 
 function hasSavedTheme(): boolean {
@@ -128,9 +129,12 @@ const events = JSON.parse(eventsText) as CampusEvent[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
 const previewDay = previewDayFrom(location.search);
-// What's on, by place id. refreshEvents() keeps it up to date.
-let eventsByPlace = new Map<string, CampusEvent[]>();
-let eventTimer: ReturnType<typeof setTimeout> | undefined;
+// Draws what's on again on the map, if there is one.
+let redrawMapEvents: (() => void) | undefined;
+const eventWatch = watchEvents(events, previewDay, () => {
+  redrawMapEvents?.();
+  refreshFallbackEvents();
+});
 
 function findPlace(id: string | undefined): Place | undefined {
   const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
@@ -160,15 +164,22 @@ const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggl
 const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const holidayNotice = document.querySelector<HTMLElement>('#holiday-notice')!;
+const noWebglHolidayNotice = document.querySelector<HTMLElement>('#no-webgl-holiday-notice')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
+const todayButton = document.querySelector<HTMLButtonElement>('#today-button')!;
+const todayDialog = document.querySelector<HTMLDialogElement>('#today-list')!;
 const pinButton = document.querySelector<HTMLButtonElement>('#drop-pin-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
+const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
 let fallbackHoursTimer: number | undefined;
+// The place whose details are open in the list, so refreshFallbackEvents() can update them.
+let fallbackPlace: Place | undefined;
 
 const savedPlaces = openSavedPlaces((id) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds));
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
@@ -202,6 +213,60 @@ titleCard.addEventListener('keydown', (event) => {
     moreButton.focus();
   }
 });
+
+const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
+
+function readDismissedHolidayDate(): string | null {
+  try {
+    return sessionStorage.getItem(DISMISSED_HOLIDAY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedHolidayDate(date: string): void {
+  try {
+    sessionStorage.setItem(DISMISSED_HOLIDAY_KEY, date);
+  } catch {}
+}
+
+let dismissedHolidayDate: string | null = readDismissedHolidayDate();
+let renderedHolidayKey: string | null = null;
+
+function syncHolidayNotice(): void {
+  const activeDate = previewDay ?? dateInIst(new Date());
+  const isDismissed = dismissedHolidayDate === activeDate;
+  const message = isDismissed ? null : formatHolidayNotice(activeDate, holidays);
+  const nextKey = `${activeDate}:${isDismissed ? 'dismissed' : (message ?? 'none')}`;
+  if (nextKey === renderedHolidayKey) return;
+  renderedHolidayKey = nextKey;
+
+  if (!message) {
+    holidayNotice.hidden = true;
+    noWebglHolidayNotice.hidden = true;
+    positionBelowTitleCard();
+    return;
+  }
+
+  holidayNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = message;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss holiday notice');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', () => {
+    dismissedHolidayDate = activeDate;
+    writeDismissedHolidayDate(activeDate);
+    syncHolidayNotice();
+  });
+  holidayNotice.append(text, dismiss);
+  holidayNotice.hidden = false;
+
+  noWebglHolidayNotice.textContent = message;
+  noWebglHolidayNotice.hidden = false;
+  positionBelowTitleCard();
+}
 
 function showPlaceNotFound(id: string): void {
   showNotice(`Place not found: "${id}"`);
@@ -240,12 +305,17 @@ const titleObserver = new ResizeObserver(positionBelowTitleCard);
 titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
+syncHolidayNotice();
+window.setInterval(syncHolidayNotice, 60_000);
 
 const placeButtons = new Map<string, HTMLButtonElement>();
 let lastHandledHash = window.location.hash;
 
 function rememberPlace(place: Place): void {
-  const nextHash = formatPlaceHash(place.properties.id);
+  rememberHash(formatPlaceHash(place.properties.id));
+}
+
+function rememberHash(nextHash: string): void {
   if (window.location.hash !== nextHash) {
     history.pushState(null, '', nextHash);
     lastHandledHash = window.location.hash;
@@ -254,6 +324,7 @@ function rememberPlace(place: Place): void {
 
 function openFallbackPlace(place: Place, updateHistory = true): void {
   hidePlaceNotFound();
+  clearFallbackPin();
   if (updateHistory) rememberPlace(place);
   savedPlacesUi?.opened(place);
   placeButtons.get(place.properties.id)!.after(placeDetails);
@@ -263,13 +334,48 @@ function openFallbackPlace(place: Place, updateHistory = true): void {
 function clearFallbackPlace(): void {
   window.clearInterval(fallbackHoursTimer);
   placeDetails.hidden = true;
+  fallbackPlace = undefined;
 }
 
+/** Shows a pin from a link or a typed DIGIPIN above the list, or says why it can't. */
+function openFallbackPin(code: string, updateHistory = true): void {
+  clearFallbackPlace();
+  clearFallbackPin();
+  const found = lookUpPin(code);
+  if ('error' in found) return showNotice(found.error);
+  hidePlaceNotFound();
+  if (updateHistory) rememberHash(formatPinHash(found.pin));
+  const content = pinCardContent(found.pin, places.features, createPinLinkControl(found.pin), () => {
+    clearFallbackPin();
+    history.pushState(null, '', clearedPlaceUrl(window.location));
+    lastHandledHash = window.location.hash;
+    focusWhenNoChips().focus();
+  });
+  fallbackPin.append(content);
+  fallbackPin.hidden = false;
+  noWebgl.scrollTop = 0;
+  content.focus({ preventScroll: true });
+}
+
+function clearFallbackPin(): void {
+  fallbackPin.hidden = true;
+  fallbackPin.replaceChildren();
+}
+
+function createPinLinkControl(pin: DroppedPin): HTMLElement {
+  return createLinkControl({
+    buttonText: 'Copy link',
+    buttonLabel: 'Copy a link to this pin',
+    title: 'Dropped pin',
+    url: () => pinShareUrl(window.location, pin),
+    copyOnly: true,
+  });
+}
+
+const mapToolbar: MapToolbar = { buttons: [listButton, printButton, openNowButton, pinButton], openNowNote };
+
 function showTextView(): void {
-  listButton.hidden = true;
-  printButton.hidden = true;
-  openNowButton.hidden = true;
-  openNowNote.hidden = true;
+  syncMapToolbar(mapToolbar, false, false);
   noWebgl.hidden = false;
   noWebgl.scrollTop = 0;
   positionBelowTitleCard();
@@ -289,6 +395,9 @@ function showTextView(): void {
 }
 
 function syncFallbackFromLocation(): void {
+  const pinCode = pinHashCode(window.location.hash);
+  if (pinCode !== undefined) return openFallbackPin(pinCode, false);
+  clearFallbackPin();
   const id = parsePlaceId(window.location.hash);
   const place = findPlace(id);
   if (place) {
@@ -300,10 +409,28 @@ function syncFallbackFromLocation(): void {
   }
 }
 
+// Timers are paused while a laptop sleeps, so check again when the page comes back.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') eventWatch.refresh();
+});
+
+// Says which day is being previewed, with a way back to today.
+if (previewDay) {
+  const note = document.createElement('p');
+  note.className = 'preview-note';
+  note.append(`Previewing events for ${formatDay(previewDay)}. `);
+  const back = document.createElement('a');
+  back.href = location.pathname;
+  back.textContent = 'Back to today';
+  note.append(back);
+  titleCard.after(note);
+}
+
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   showTextView();
-  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place), openFallbackPin);
+  setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
     savedContainer,
@@ -329,6 +456,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     bearing: savedView?.bearing ?? 0,
     pitch: savedView?.pitch ?? 0,
     minZoom: 14,
+    // At higher pitches MapLibre can show the horizon and its sky.
+    maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
 
@@ -337,10 +466,34 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
   });
 
+  const solarMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const lighting = new SolarLighting(
+    map,
+    () => ({ dark: isDark, reducedMotion: solarMotion.matches }),
+    previewTimeFrom(location.search),
+  );
+  const refreshLighting = () => lighting.refresh();
+  const onLightingVisibility = () => {
+    if (!document.hidden) refreshLighting();
+  };
+  map.on('pitch', () => lighting.pitchChanged());
+  solarMotion.addEventListener('change', refreshLighting);
+  document.addEventListener('visibilitychange', onLightingVisibility);
+  map.on('remove', () => {
+    lighting.styleChanging();
+    solarMotion.removeEventListener('change', refreshLighting);
+    document.removeEventListener('visibilitychange', onLightingVisibility);
+  });
+
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  const legend = renderLegend();
+  if (document.fullscreenEnabled) {
+    map.addControl(
+      new FullscreenControl({ container: document.documentElement }),
+      'bottom-right'
+    );
+  }
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -377,33 +530,57 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let openNowOnly = false;
   let openNowTimer: number | undefined;
 
-  function applyOpenNowFilter(): void {
-    const openIds = openNowOnly ? getOpenPlaceIds(places.features, new Date(), holidays) : undefined;
-    const idFilter: ExpressionSpecification | undefined = openIds
+  function applyMapFilters(): void {
+    const enabled = categoryFilters.enabled();
+
+    const categoryFilter: ExpressionSpecification = [
+      'in',
+      ['get', 'category'],
+      ['literal', enabled],
+    ];
+
+    const openIds = openNowOnly
+      ? getOpenPlaceIds(places.features, new Date(), holidays)
+      : undefined;
+
+    const openNowFilter: ExpressionSpecification | undefined = openIds
       ? ['in', ['get', 'id'], ['literal', openIds]]
       : undefined;
 
-    if (map.getLayer('places')) map.setFilter('places', idFilter ?? null);
-    if (map.getLayer('place-icons')) map.setFilter('place-icons', idFilter ?? null);
-    if (map.getLayer('place-labels')) map.setFilter('place-labels', idFilter ?? null);
-    if (map.getLayer('event-rings')) map.setFilter('event-rings', idFilter ?? null);
-    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
-    if (map.getLayer('place-labels')) {
-      map.setFilter('place-labels', idFilter ? ['all', LABEL_ZOOM_FILTER, idFilter] : LABEL_ZOOM_FILTER);
+    const combinedFilter: ExpressionSpecification = openNowFilter
+      ? ['all', categoryFilter, openNowFilter]
+      : categoryFilter;
+
+    for (const layerId of ['places', 'place-icons', 'event-rings']) {
+      if (map.getLayer(layerId)) {
+        map.setFilter(layerId, combinedFilter);
+      }
     }
+
+    if (map.getLayer('place-labels')) {
+      map.setFilter('place-labels', [
+        'all',
+        LABEL_ZOOM_FILTER,
+        combinedFilter,
+      ]);
+    }
+
+    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
   }
+
+  const legend = renderLegend(places.features, applyMapFilters);
 
   function setOpenNow(enabled: boolean): void {
     openNowOnly = enabled;
     openNowButton.setAttribute('aria-pressed', String(enabled));
-    openNowNote.hidden = !enabled;
+    syncMapToolbar(mapToolbar, true, enabled);
     positionBelowTitleCard();
     window.clearInterval(openNowTimer);
     openNowTimer = undefined;
     if (enabled) {
-      openNowTimer = window.setInterval(applyOpenNowFilter, 15_000);
+      openNowTimer = window.setInterval(applyMapFilters, 15_000);
     }
-    applyOpenNowFilter();
+    applyMapFilters();
   }
 
   openNowButton.addEventListener('click', () => setOpenNow(!openNowOnly));
@@ -493,13 +670,26 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const labels = places.features.map(({ properties, geometry }) => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
+    element.dataset.category = properties.category;
     element.textContent = properties.name;
+
     return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
+
   function syncFallbackLabels(openIds?: Set<string>): void {
     labels.forEach((label, index) => {
+      const element = label.getElement();
+      const category = element.dataset.category as keyof typeof CATEGORIES;
       const id = places.features[index]?.properties.id;
-      const isVisible = !usingRemoteStyle && (!openIds || (id !== undefined && openIds.has(id)));
+
+      const categoryEnabled = categoryFilters.isEnabled(category);
+      element.hidden = !categoryEnabled;
+
+      const isVisible =
+        !usingRemoteStyle &&
+        categoryEnabled &&
+        (!openIds || (id !== undefined && openIds.has(id)));
+
       if (isVisible) label.addTo(map);
       else label.remove();
     });
@@ -507,7 +697,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.on('load', () => {
     addPlaces();
-    syncFallbackLabels();
+    applyMapFilters();
     void basemapLoader.load();
   });
   map.on('style.load', () => {
@@ -515,8 +705,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
     addPlaces();
-    applyOpenNowFilter();
+    applyMapFilters();
     if (usingRemoteStyle) updateBasemapTheme();
+    lighting.styleLoaded(usingRemoteStyle);
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
@@ -530,11 +721,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       // The tile requests have already proved the service is available. Do
       // not wait for a render frame (which can pause in a background tab).
       // The style.load listener installs the places when MapLibre is ready.
+      lighting.styleChanging();
       map.setStyle(style, { diff: false });
     },
     restoreFallback() {
       if (usingRemoteStyle) {
         usingRemoteStyle = false;
+        lighting.styleChanging();
         map.setStyle(FALLBACK_STYLE, { diff: false });
       }
     },
@@ -567,7 +760,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
   let openedPopup: Popup | undefined;
-  // The place whose popup is open, so refreshEvents() can update its list.
+  // The place whose popup is open, so redrawMapEvents() can update its list.
   let openedPlace: Place | undefined;
   let cancelMove: (() => void) | undefined;
   let suppressCloseHistory = false;
@@ -593,6 +786,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
   setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton));
+  setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => selectPlace(place, todayButton));
   // Paper is white, so the printed map is always the light one.
   setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
 
@@ -619,10 +813,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const focusedList = noWebgl.contains(document.activeElement);
       contextStatus.textContent = '';
       clearFallbackPlace();
+      clearFallbackPin();
       noWebgl.hidden = true;
-      listButton.hidden = printButton.hidden = false;
+      syncMapToolbar(mapToolbar, true, openNowOnly);
       if (editor) editor.querySelector<HTMLButtonElement>('#close-editor')?.focus();
-      else restoreSelection(focusedList);
+      else {
+        restoreSelection(focusedList);
+        restorePin();
+      }
     }
   });
 
@@ -632,6 +830,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.jumpTo({ center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) });
       openPopup(place, map.getCanvas(), { updateHistory: false, focus: document.activeElement !== searchInput });
     } else if (focusedList) map.getCanvas().focus();
+  }
+
+  /** The pin can be removed or changed in the list while the map is away. */
+  function restorePin(): void {
+    const code = pinHashCode(window.location.hash);
+    if (code === undefined) return removePin({ updateHistory: false });
+    const found = lookUpPin(code);
+    if ('error' in found || found.pin.code !== pin?.code) showPinFromCode(code, map.getCanvas(), { updateHistory: false });
   }
 
   addButton.hidden = false;
@@ -719,67 +925,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
+    lighting.refresh();
   };
 
   /** The places that have something on. */
   function eventPlaces(): PlaceCollection {
-    return { ...places, features: places.features.filter((place) => eventsByPlace.has(place.properties.id)) };
+    return { ...places, features: places.features.filter((place) => eventWatch.at(place.properties.id)) };
   }
 
-  /** Works out what's on, redraws the rings and waits for the next time that changes. */
-  function refreshEvents(): void {
-    const now = Date.now();
-    const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
-    eventsByPlace = groupByPlace(shown);
+  redrawMapEvents = () => {
     map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
-    if (openedPopup?.isOpen() && openedPlace) refreshPopupEvents(openedPopup, openedPlace);
-
-    clearTimeout(eventTimer);
-    // A preview shows a whole day, so it never changes.
-    if (!previewDay) eventTimer = setTimeout(refreshEvents, nextChange(events, now) - now);
-  }
-
-  /** Swaps the list in an open popup for an up-to-date one, so ended events go and "On now" moves on. */
-  function refreshPopupEvents(popup: Popup, place: Place): void {
-    const root = popup.getElement().querySelector<HTMLElement>('.place');
-    if (!root) return;
-    const old = root.querySelector('.place-events');
-    const fresh = placeEvents(place);
-    // Removing a focused link would send focus to the page, so keep it in the popup.
-    const hadFocus = old?.contains(document.activeElement) ?? false;
-    if (old && fresh) old.replaceWith(fresh);
-    else if (old) old.remove();
-    else if (fresh) root.querySelector('.place-category')?.after(fresh);
-    if (hadFocus) root.focus({ preventScroll: true });
-    keepPopupClear(popup);
-  }
-
-  /** What's on at a place today, or on the previewed day. Nothing when nothing is on there. */
-  function placeEvents(place: Place): HTMLElement | undefined {
-    const here = eventsByPlace.get(place.properties.id);
-    if (!here) return undefined;
-    const heading = previewDay ? formatDay(previewDay) : 'Today';
-    return eventList(here, heading, previewDay ? null : Date.now());
-  }
-
-  refreshEvents();
-
-  // Timers are paused while a laptop sleeps, so check again when the page comes back.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refreshEvents();
-  });
-
-  // Says which day is being previewed, with a way back to today.
-  if (previewDay) {
-    const note = document.createElement('p');
-    note.className = 'preview-note';
-    note.append(`Previewing events for ${formatDay(previewDay)}. `);
-    const back = document.createElement('a');
-    back.href = location.pathname;
-    back.textContent = 'Back to today';
-    note.append(back);
-    titleCard.after(note);
-  }
+    const root = openedPopup?.isOpen() ? openedPopup.getElement().querySelector<HTMLElement>('.place') : undefined;
+    if (!root || !openedPopup || !openedPlace) return;
+    replaceEvents(root, openedPlace, root.querySelector('.place-category')!, root);
+    keepPopupClear(openedPopup);
+  };
 
   const GAP = 8;
 
@@ -908,12 +1068,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       onResize();
     });
     for (const element of watched) overlayObserver.observe(element);
-    const weeklyHours = content.querySelector('.weekly-hours');
-    weeklyHours?.addEventListener('toggle', onResize);
+    // Opening "Weekly hours" or "Nearby" makes the popup taller.
+    const disclosures = content.querySelectorAll('.weekly-hours, .place-nearby');
+    disclosures.forEach((details) => details.addEventListener('toggle', onResize));
     map.on('resize', onResize);
     popup.on('close', () => {
       overlayObserver.disconnect();
-      weeklyHours?.removeEventListener('toggle', onResize);
+      disclosures.forEach((details) => details.removeEventListener('toggle', onResize));
       map.off('resize', onResize);
       if (frame !== undefined) cancelAnimationFrame(frame);
     });
@@ -1078,50 +1239,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       lastHandledHash = window.location.hash;
     }
 
-    const content = document.createElement('div');
-    content.className = 'place dropped-pin-card';
-    content.tabIndex = -1;
-    const title = document.createElement('h2');
-    title.textContent = 'Dropped pin';
-    content.append(title);
-    const nearest = describeNearestPlace(places.features, shown.point);
-    if (nearest) {
-      const line = document.createElement('p');
-      line.className = 'dropped-pin-nearest';
-      line.textContent = nearest;
-      content.append(line);
-    }
-    const facts = document.createElement('dl');
-    facts.className = 'dropped-pin-facts';
-    for (const [term, value] of [
-      ['DIGIPIN', formatDigipin(shown.code)],
-      ['Coordinates', formatCoordinates(shown.point)],
-    ] as const) {
-      const dt = document.createElement('dt');
-      dt.textContent = term;
-      const dd = document.createElement('dd');
-      dd.textContent = value;
-      facts.append(dt, dd);
-    }
-    content.append(facts);
-    const actions = document.createElement('div');
-    actions.className = 'dropped-pin-actions';
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'place-share-button';
-    remove.textContent = 'Remove pin';
-    remove.addEventListener('click', () => removePin());
-    actions.append(
-      createLinkControl({
-        buttonText: 'Copy link',
-        buttonLabel: 'Copy a link to this pin',
-        title: 'Dropped pin',
-        url: () => pinShareUrl(window.location, shown),
-        copyOnly: true,
-      }),
-      remove,
-    );
-    content.append(actions);
+    const content = pinCardContent(shown, places.features, createPinLinkControl(shown), () => removePin());
 
     const card = new Popup({ offset: PIN_CARD_OFFSET, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false, closeOnClick: false })
       .setLngLat(shown.point)
@@ -1167,6 +1285,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     returnFocusTo: HTMLElement,
     { updateHistory = true }: { updateHistory?: boolean } = {},
   ): void {
+    if (!noWebgl.hidden) return openFallbackPin(code, updateHistory);
     const found = lookUpPin(code);
     if ('error' in found) {
       cancelMove?.();
@@ -1203,7 +1322,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   // Escape removes the pin wherever focus is, e.g. back on the toolbar after
   // closing the card with ×, unless a popup, form field or dialog has it.
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !pin || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || !pin || event.defaultPrevented || !noWebgl.hidden) return;
     const target = event.target instanceof Element ? event.target : undefined;
     if (target?.closest('.maplibregl-popup, input, textarea, select, dialog, [contenteditable="true"]')) return;
     removePin();
@@ -1258,10 +1377,39 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     root.append(createPlaceActions(place));
     const timer = appendHours(root, opening_hours);
+    const nearby = createNearbyList(place, (next) => selectPlace(next, map.getCanvas()));
+    if (nearby) root.append(nearby);
     root.append(createReportLink(place));
 
     return { element: root, cleanup: () => window.clearInterval(timer) };
   }
+}
+
+/** What's on at a place today, or on the previewed day. Nothing when nothing is on there. */
+function placeEvents(place: Place): HTMLElement | undefined {
+  const here = eventWatch.at(place.properties.id);
+  if (!here) return undefined;
+  const heading = previewDay ? formatDay(previewDay) : 'Today';
+  const link = placeShareUrl(location, place.properties.id);
+  return eventList(here, heading, previewDay ? null : Date.now(), place.properties.name, link);
+}
+
+/** Swaps a place's event list for an up-to-date one, so ended events go and "On now" moves on. */
+function replaceEvents(root: HTMLElement, place: Place, category: Element, focusTarget: HTMLElement): void {
+  const old = root.querySelector('.place-events');
+  const fresh = placeEvents(place);
+  // Removing a focused link would send focus to the page, so keep it with the place.
+  const hadFocus = old?.contains(document.activeElement) ?? false;
+  if (old && fresh) old.replaceWith(fresh);
+  else if (old) old.remove();
+  else if (fresh) category.after(fresh);
+  if (hadFocus) focusTarget.focus({ preventScroll: true });
+}
+
+function refreshFallbackEvents(): void {
+  if (!fallbackPlace) return;
+  const title = placeDetails.querySelector('h2')!;
+  replaceEvents(placeDetails, fallbackPlace, title.nextElementSibling!, title);
 }
 
 /** The star and "Share" buttons. */
@@ -1329,6 +1477,46 @@ function appendHours(root: HTMLElement, raw?: string): number | undefined {
   return window.setInterval(updateStatus, 15_000);
 }
 
+/**
+ * "Nearby" with up to three places close to this one. Collapsed in the popup
+ * so it stays small on phones, and open in the card shown without WebGL.
+ */
+function createNearbyList(
+  place: Place,
+  choose: (place: Place) => void,
+  { open = false }: { open?: boolean } = {},
+): HTMLDetailsElement | undefined {
+  const nearby = nearbyPlaces(place, places.features);
+  if (!nearby.length) return undefined;
+
+  const details = document.createElement('details');
+  details.className = 'place-nearby';
+  details.open = open;
+  const summary = document.createElement('summary');
+  summary.textContent = 'Nearby';
+  const list = document.createElement('ul');
+  for (const item of nearby) {
+    const { name } = item.place.properties;
+    const where = describeNearby(item);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', `${name}, ${where}`);
+    const label = document.createElement('span');
+    label.className = 'place-nearby-name';
+    label.textContent = name;
+    const distance = document.createElement('span');
+    distance.className = 'place-nearby-distance';
+    distance.textContent = ` · ${where}`;
+    button.append(label, distance);
+    button.addEventListener('click', () => choose(item.place));
+    const row = document.createElement('li');
+    row.append(button);
+    list.append(row);
+  }
+  details.append(summary, list);
+  return details;
+}
+
 function createReportLink(place: Place): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'place-report';
@@ -1349,6 +1537,9 @@ function showPlaceDetails(place: Place): void {
   const category = document.createElement('p');
   category.textContent = label;
   placeDetails.append(title, category);
+  fallbackPlace = place;
+  const eventsHere = placeEvents(place);
+  if (eventsHere) placeDetails.append(eventsHere);
 
   const url = osmUrl(place.properties.osm);
   if (url !== undefined) {
@@ -1362,6 +1553,8 @@ function showPlaceDetails(place: Place): void {
   }
   placeDetails.append(createPlaceActions(place));
   fallbackHoursTimer = appendHours(placeDetails, place.properties.opening_hours);
+  const nearby = createNearbyList(place, (next) => openFallbackPlace(next), { open: true });
+  if (nearby) placeDetails.append(nearby);
   placeDetails.append(createReportLink(place));
 
   placeDetails.hidden = false;
@@ -1369,15 +1562,15 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(): HTMLElement {
+function renderLegend(places: readonly Place[], applyMapFilters: () => void): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
-  aside.setAttribute('aria-label', 'Map legend');
+  aside.setAttribute('aria-label', 'Category filters');
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'legend-toggle';
-  toggle.textContent = 'Legend';
+  toggle.textContent = 'Categories';
 
   const setOpen = (next: boolean): void => {
     toggle.setAttribute('aria-expanded', String(next));
@@ -1391,19 +1584,75 @@ function renderLegend(): HTMLElement {
     setOpen(aside.dataset.open !== 'true');
   });
 
+  const checkboxes: HTMLInputElement[] = [];
   const list = document.createElement('ul');
   list.className = 'legend-list';
+  const counts = countByCategory(places);
 
-  for (const { label, color, darkColor } of Object.values(CATEGORIES)) {
+  const emptyMessage = document.createElement('p');
+  emptyMessage.className = 'legend-empty';
+  emptyMessage.textContent = 'No categories shown';
+  emptyMessage.setAttribute('role', 'status');
+
+  for (const [category, { label, color, darkColor }] of Object.entries(CATEGORIES) as [
+    Category,
+    (typeof CATEGORIES)[Category],
+  ][]) {
+    const count = counts[category];
     const item = document.createElement('li');
-    item.className = 'legend-item';
-    item.style.setProperty('--dot-light', color);
-    item.style.setProperty('--dot-dark', darkColor);
-    item.textContent = label;
+
+    const categoryLabel = document.createElement('label');
+    categoryLabel.className = 'legend-item';
+    categoryLabel.style.setProperty('--dot-light', color);
+    categoryLabel.style.setProperty('--dot-dark', darkColor);
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'category-filter-checkbox';
+    checkbox.checked = categoryFilters.isEnabled(category);
+    checkbox.setAttribute('aria-label', `${label}, ${count} ${count === 1 ? 'place' : 'places'}`);
+    checkboxes.push(checkbox);
+
+    const text = document.createElement('span');
+    text.textContent = label;
+
+    const badge = document.createElement('span');
+    badge.className = 'legend-count';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = String(count);
+
+    checkbox.addEventListener('change', () => {
+      categoryFilters.setEnabled(category, checkbox.checked);
+
+      applyMapFilters();
+      emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+    });
+
+    categoryLabel.append(checkbox, text, badge);
+    item.append(categoryLabel);
     list.append(item);
   }
 
-  aside.append(toggle, list);
+  const showAllButton = document.createElement('button');
+  showAllButton.type = 'button';
+  showAllButton.className = 'legend-show-all';
+  showAllButton.textContent = 'Show all';
+
+  showAllButton.addEventListener('click', () => {
+    categoryFilters.showAll();
+
+    checkboxes.forEach((checkbox) => {
+      checkbox.checked = true;
+    });
+
+    applyMapFilters();
+    emptyMessage.hidden = true;
+  });
+
+  emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+
+  aside.append(toggle, list, showAllButton, emptyMessage);
   document.body.append(aside);
+
   return aside;
 }
