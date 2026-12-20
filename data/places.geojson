@@ -1,4 +1,5 @@
 {"type": "FeatureCollection", "features": [
+  {"type":"Feature","properties":{"id":"apj-abdul-kalam-block","name":"A.P.J. Abdul Kalam Block","category":"academic","osm":"way/1080933906"},"geometry":{"type":"Point","coordinates":[77.893958,29.865682]}},
   {"type":"Feature","properties":{"id":"architecture-and-planning","name":"Department of Architecture and Planning","category":"academic","osm":"relation/6110955","aliases":["DAP"]},"geometry":{"type":"Point","coordinates":[77.899622,29.863444]}},
   {"type":"Feature","properties":{"id":"azad-bhawan","name":"Azad Bhawan","category":"bhawan","osm":"way/408281986"},"geometry":{"type":"Point","coordinates":[77.891434,29.865257]}},
   {"type":"Feature","properties":{"id":"cafe-coffee-day","name":"Cafe Coffee Day","category":"food","osm":"node/10155643420"},"geometry":{"type":"Point","coordinates":[77.896446,29.870315]}},
