@@ -84,6 +84,7 @@ import {
   type MapToolbar,
 } from './map-fallback.ts';
 import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
+import { SelectionHold } from './selection-hold.ts';
 import { displayPlaceName, readLanguage, saveLanguage, type Language } from './i18n.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1062,22 +1063,29 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if ('error' in found || found.pin.code !== pin?.code) showPinFromCode(code, map.getCanvas(), { updateHistory: false });
   }
 
+  const selectionHold = new SelectionHold(() => {
+    cancelMove?.();
+    opened.popup?.remove();
+    // The address keeps the pin, so that it comes back when the editor closes.
+    removePin({ updateHistory: false });
+  }, showLocation);
+
   addButton.hidden = false;
   addButton.addEventListener('click', async () => {
     addButton.disabled = true;
     try {
       const { openPlaceEditor } = await import('./place-editor.ts');
       if (!noWebgl.hidden) return;
-      cancelMove?.();
-      opened.popup?.remove();
       mapTools.hidden = true;
+      selectionHold.start();
       openPlaceEditor(map, places.features, () => {
         mapTools.hidden = false;
         showActions(true);
         addButton.focus();
-        restoreSelection(false);
+        selectionHold.end();
       });
     } catch {
+      selectionHold.end();
       mapTools.hidden = false;
       addButton.textContent = 'Retry loading place editor';
     } finally {
@@ -1367,7 +1375,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     if (!noWebgl.hidden) return syncFallbackFromLocation();
+    selectionHold.addressChanged();
+  }
 
+  /** Shows the place or pin in the address, and takes any other off the map. */
+  function showLocation(): void {
     const pinCode = pinHashCode(window.location.hash);
     if (pinCode !== undefined) {
       showPinFromCode(pinCode, map.getCanvas(), { updateHistory: false });
