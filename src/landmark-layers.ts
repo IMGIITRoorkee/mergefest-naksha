@@ -19,26 +19,39 @@ type Footprint = Feature<Polygon | MultiPolygon, { osm: string; kind: 'footprint
 
 export const LANDMARK_SOURCE = 'landmarks';
 export const FOOTPRINT_LAYER = 'landmark-footprints';
+export const MODEL_LAYER = 'landmarks';
+
+/**
+ * The ids of the layers that draw the landmarks, in style order: the flat outlines, then the 3D
+ * models. For code that shows, hides or orders layers by id, such as a 2D/3D switch.
+ */
+export const LANDMARK_LAYER_IDS: readonly string[] = Object.freeze([FOOTPRINT_LAYER, MODEL_LAYER]);
 export const MODEL_ZOOM = 16;
 const MAX_HEIGHT = 60;
 
 /** Global state holding the OSM id of the building whose popup is open, so its model can show it. */
 export const SELECTED_BUILDING = 'selectedBuilding';
 
-// `npm run update-landmarks` gives each listed building's outline a `landmark` property.
+// `npm run update-landmarks` gives a `landmark` property to the outline of each listed building
+// it worked out a model for.
 const footprints: Footprint[] = (outlinesData as unknown as FeatureCollection<Polygon | MultiPolygon, { osm: string; landmark?: string }>)
   .features.filter((outline) => outline.properties.landmark)
   .map((outline) => ({ ...outline, properties: { osm: outline.properties.osm, kind: 'footprint' } }));
 
-/** The OSM ids of the buildings drawn as landmarks instead of plain buildings. */
-export const MODELLED: string[] = footprints.map((footprint) => footprint.properties.osm);
+/**
+ * The OSM ids of the buildings with a usable model: listed in scripts/landmarks.ts, with a saved
+ * outline and with pieces. The landmark layers draw these at every zoom (flat until the models
+ * load, or for good if they can't), so any other layer that draws buildings must leave them out
+ * with `NOT_MODELLED`. A listed building without a model isn't here and stays a plain building.
+ */
+export const LANDMARK_OSM_IDS: readonly string[] = Object.freeze(footprints.map((footprint) => footprint.properties.osm));
 
 /**
  * Keeps a modelled building out of a layer that draws plain buildings, at every zoom. It has no
  * zoom in it on purpose: MapLibre works out a filter's zoom per tile in whole zooms, so it could
  * disagree with the model layer's minzoom for a moment and draw both.
  */
-export const NOT_MODELLED: ExpressionSpecification = ['!', ['in', ['get', 'osm'], ['literal', MODELLED]]];
+export const NOT_MODELLED: ExpressionSpecification = ['!', ['in', ['get', 'osm'], ['literal', LANDMARK_OSM_IDS]]];
 
 // Each tone's colour in light and dark mode. Dark tones are a little lighter than dark buildings.
 const TONES: Record<string, [string, string]> = {
@@ -78,7 +91,7 @@ export function landmarkFootprints(paint: FillLayerSpecification['paint']): Fill
 export function landmarkModels(color: (day: string, night: string) => string): FillExtrusionLayerSpecification {
   const tones = Object.entries(TONES).flatMap(([tone, [day, night]]) => [tone, color(day, night)]);
   return {
-    id: 'landmarks', type: 'fill-extrusion', source: LANDMARK_SOURCE, minzoom: MODEL_ZOOM,
+    id: MODEL_LAYER, type: 'fill-extrusion', source: LANDMARK_SOURCE, minzoom: MODEL_ZOOM,
     filter: ['has', 'tone'],
     paint: {
       'fill-extrusion-color': ['case',
@@ -105,13 +118,13 @@ export function parseLandmarkModels(data: unknown): Piece[] {
     const { osm, base, height, tone } = piece?.properties ?? {};
     const problem =
       piece?.type !== 'Feature' || piece.geometry?.type !== 'Polygon' || !isPolygon(piece.geometry.coordinates) ? 'is not a polygon'
-        : !MODELLED.includes(osm!) ? `belongs to ${String(osm)}, which is not a listed landmark`
+        : !LANDMARK_OSM_IDS.includes(osm!) ? `belongs to ${String(osm)}, which is not a listed landmark`
         : !(Number.isFinite(base) && Number.isFinite(height) && base! >= 0 && base! < height! && height! <= MAX_HEIGHT) ? 'has a bad height'
         : !(typeof tone === 'string' && Object.hasOwn(TONES, tone)) ? `has an unknown tone ${String(tone)}`
         : undefined;
     if (problem) throw new Error(`piece ${i} ${problem}`);
   });
-  const missing = MODELLED.filter((osm) => !pieces.some((piece) => piece.properties.osm === osm));
+  const missing = LANDMARK_OSM_IDS.filter((osm) => !pieces.some((piece) => piece.properties.osm === osm));
   if (missing.length) throw new Error(`it has no pieces for ${missing.join(', ')}`);
   return pieces;
 }

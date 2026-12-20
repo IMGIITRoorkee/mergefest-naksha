@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import type { FeatureCollection } from 'geojson';
+import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { basemap } from '../src/basemap.ts';
 import { LANDMARKS } from '../scripts/landmarks.ts';
 import { MODELS_FILE, OUTLINES_FILE, geojsonText, markLandmarks, readOutlines } from '../scripts/update-landmarks.ts';
 import {
-  FOOTPRINT_LAYER, LANDMARK_SOURCE, MODEL_ZOOM, MODELLED, fetchLandmarkModels, parseLandmarkModels,
-  showLandmarkModels, type Piece,
+  FOOTPRINT_LAYER, LANDMARK_LAYER_IDS, LANDMARK_OSM_IDS, LANDMARK_SOURCE, MODEL_LAYER, MODEL_ZOOM, NOT_MODELLED,
+  fetchLandmarkModels, parseLandmarkModels, showLandmarkModels, type Piece,
 } from '../src/landmark-layers.ts';
 
 const saved = JSON.parse(readFileSync(MODELS_FILE, 'utf8')) as FeatureCollection;
@@ -53,7 +55,7 @@ test('the models file is fetched and checked, and gives a piece for every listed
   });
   assert.equal(asked, '/assets/landmark-models-abc.json');
   assert.deepEqual(pieces, saved.features);
-  assert.deepEqual([...new Set(savedPieces.map((piece) => piece.properties.osm))].sort(), [...MODELLED].sort());
+  assert.deepEqual([...new Set(savedPieces.map((piece) => piece.properties.osm))].sort(), [...LANDMARK_OSM_IDS].sort());
 });
 
 test('a models file that fails to load or is wrong leaves the landmarks flat, with a warning', async (t) => {
@@ -65,7 +67,7 @@ test('a models file that fails to load or is wrong leaves the landmarks flat, wi
     ['offline', async () => { throw new TypeError('Failed to fetch'); }, /Failed to fetch/],
     ['not JSON', respond('<!doctype html>'), /JSON/],
     ['not GeoJSON', respond({ pieces: [] }), /not a GeoJSON FeatureCollection/],
-    ['a building left out', respond({ ...saved, features: saved.features.filter((f) => f.properties!.osm !== MODELLED[0]) }), /no pieces for/],
+    ['a building left out', respond({ ...saved, features: saved.features.filter((f) => f.properties!.osm !== LANDMARK_OSM_IDS[0]) }), /no pieces for/],
     ['an unlisted building', respond(withPiece((p) => ({ ...p, properties: { ...p.properties, osm: 'way/1' } }))), /way\/1, which is not a listed landmark/],
     ['a piece upside down', respond(withPiece((p) => ({ ...p, properties: { ...p.properties, base: 5, height: 2 } }))), /bad height/],
     ['an unknown tone', respond(withPiece((p) => ({ ...p, properties: { ...p.properties, tone: 'gold' } }))), /unknown tone gold/],
@@ -84,8 +86,8 @@ test('the flat landmarks give way at zoom 16 only after the map has drawn the mo
   const shown = showLandmarkModels(maplibre, savedPieces);
   await tick();
   const features = source.data!.features;
-  assert.equal(features.length, MODELLED.length + savedPieces.length, 'the flat outlines stay in the source with the pieces');
-  assert.deepEqual(features.filter((f) => f.properties!.kind === 'footprint').map((f) => f.properties!.osm), MODELLED);
+  assert.equal(features.length, LANDMARK_OSM_IDS.length + savedPieces.length, 'the flat outlines stay in the source with the pieces');
+  assert.deepEqual(features.filter((f) => f.properties!.kind === 'footprint').map((f) => f.properties!.osm), LANDMARK_OSM_IDS);
   assert.deepEqual(map.zoomRanges, [], 'until the map is idle, the reloading tiles may still lack the models');
   map.fire('idle');
   assert.equal(await shown, true);
@@ -123,13 +125,38 @@ test('the flat landmarks stay at every zoom if the models fail to draw or the st
   }
 });
 
-test('the saved outlines mark exactly the listed buildings, and the map hides only those', () => {
-  assert.equal(readFileSync(OUTLINES_FILE, 'utf8'), geojsonText(markLandmarks(readOutlines(), LANDMARKS)),
+test('the saved outlines mark exactly the listed buildings with a model, and the map hides only those', () => {
+  assert.equal(readFileSync(OUTLINES_FILE, 'utf8'), geojsonText(markLandmarks(readOutlines(), LANDMARKS, savedPieces)),
     'run npm run update-landmarks -- --offline');
-  assert.deepEqual([...MODELLED].sort(), LANDMARKS.map((landmark) => landmark.osm).sort());
-  const stale = markLandmarks(readOutlines(), LANDMARKS.slice(1));
-  assert.equal(stale.features.find((f) => f.properties!.osm === LANDMARKS[0]!.osm)!.properties!.landmark, undefined,
-    'a building taken off the list loses its mark');
+  assert.deepEqual([...LANDMARK_OSM_IDS].sort(), LANDMARKS.map((landmark) => landmark.osm).sort());
+  const [first, ...others] = LANDMARKS as [typeof LANDMARKS[0], ...typeof LANDMARKS];
+  const markOf = (outlines: FeatureCollection) => outlines.features.find((f) => f.properties!.osm === first.osm)!.properties!.landmark;
+  assert.equal(markOf(markLandmarks(readOutlines(), others, savedPieces)), undefined, 'a building taken off the list loses its mark');
+  const withoutModel = savedPieces.filter((piece) => piece.properties.osm !== first.osm);
+  assert.equal(markOf(markLandmarks(readOutlines(), LANDMARKS, withoutModel)), undefined, 'so does a building left without a model');
+});
+
+test('other building layers can find the landmark layers and leave out the buildings they draw (#144)', () => {
+  for (const dark of [false, true]) {
+    const style = basemap(new URL('https://example.org/map/'), dark, []);
+    const drawing = style.layers.filter((layer) => 'source' in layer && layer.source === LANDMARK_SOURCE).map((layer) => layer.id);
+    assert.deepEqual(drawing, [...LANDMARK_LAYER_IDS], 'every layer that draws the landmarks, in style order');
+  }
+  assert.deepEqual(LANDMARK_LAYER_IDS, [FOOTPRINT_LAYER, MODEL_LAYER]);
+
+  // Each id has a model to show, and nothing else is hidden.
+  const modelled = new Set(savedPieces.map((piece) => piece.properties.osm));
+  assert.ok(LANDMARK_OSM_IDS.length > 0 && LANDMARK_OSM_IDS.every((osm) => modelled.has(osm)));
+  assert.deepEqual([...modelled].sort(), [...LANDMARK_OSM_IDS].sort());
+  const keep = featureFilter(NOT_MODELLED, 'buildings').filter;
+  const building = (osm: string) => ({ type: 'Polygon' as const, properties: { osm, kind: 'building' }, geometry: [] });
+  for (const osm of LANDMARK_OSM_IDS) assert.equal(keep({ zoom: 17 }, building(osm)), false, osm);
+  assert.equal(keep({ zoom: 17 }, building('way/1222039194')), true, 'a building:part used for a model is not a building');
+  assert.equal(keep({ zoom: 17 }, building('way/1')), true);
+
+  // Another module can't change what the landmark layers rely on.
+  assert.ok(Object.isFrozen(LANDMARK_OSM_IDS) && Object.isFrozen(LANDMARK_LAYER_IDS));
+  assert.throws(() => (LANDMARK_OSM_IDS as string[]).push('way/1'), TypeError);
 });
 
 test('the map fetches the models file instead of bundling it', () => {

@@ -10,7 +10,7 @@ import { tilePaths, toTileFeature } from '../scripts/map-data.ts';
 import { basemap, campusTileUrls } from '../src/basemap.ts';
 import { tileBounds } from '../src/building-highlight.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_CENTER, MAP_BOUNDS, TILE_BOUNDS } from '../src/campus.ts';
-import { LANDMARK_SOURCE, MODEL_ZOOM, MODELLED, NOT_MODELLED, SELECTED_BUILDING } from '../src/landmark-layers.ts';
+import { LANDMARK_SOURCE, MODEL_ZOOM, LANDMARK_OSM_IDS, NOT_MODELLED, SELECTED_BUILDING } from '../src/landmark-layers.ts';
 import { LANDMARKS } from '../scripts/landmarks.ts';
 
 function feature(geometry: Geometry, tags: Record<string, string>) {
@@ -147,7 +147,7 @@ test('3D landmarks replace their plain buildings at zoom 16 and sit above the ca
 
     const buildings = layer('buildings');
     assert.deepEqual(buildings && 'filter' in buildings && buildings.filter, NOT_MODELLED);
-    assert.deepEqual([...MODELLED].sort(), LANDMARKS.map((l) => l.osm).sort());
+    assert.deepEqual([...LANDMARK_OSM_IDS].sort(), LANDMARKS.map((l) => l.osm).sort());
     assert.deepEqual(
       buildings?.type === 'fill' && buildings.paint,
       layer('landmark-footprints')?.type === 'fill' && layer('landmark-footprints')!.paint,
@@ -164,7 +164,7 @@ test('3D landmarks replace their plain buildings at zoom 16 and sit above the ca
     const source = style.sources[LANDMARK_SOURCE];
     if (source?.type !== 'geojson') throw new Error('Landmarks must be GeoJSON');
     const features = (source.data as { features: Feature[] }).features;
-    assert.deepEqual(features.map((f) => f.properties!.osm).sort(), [...MODELLED].sort());
+    assert.deepEqual(features.map((f) => f.properties!.osm).sort(), [...LANDMARK_OSM_IDS].sort());
     assert.ok(features.every((f) => f.properties!.kind === 'footprint'), 'the pieces are fetched, not part of the style');
   }
 });

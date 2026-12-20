@@ -6,8 +6,9 @@
 //
 // Both files are saved in data/, so the map loads ready-made pieces and does no geometry itself.
 // The map bundles the outlines, to draw the listed buildings flat at once, and fetches the pieces
-// as a separate file. The outline of each listed building carries a `landmark` property with its
-// name in the list; outlines without one, such as a building:part, are only used for the pieces.
+// as a separate file. The outline of each listed building that got a model carries a `landmark`
+// property with its name in the list; the map hides the plain building for exactly those. Other
+// outlines, such as a building:part, are only used for working out the pieces.
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Feature, FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson';
 import type { LngLat } from '../src/campus.ts';
@@ -103,10 +104,14 @@ function outward(ring: Position[], anticlockwise: boolean): Position[] {
   return (twice > 0) === anticlockwise ? ring : [...ring].reverse();
 }
 
-// Marks the outlines of the listed buildings with their names, and clears the mark from any other.
-// Run on every update, so a building taken off the list stops being hidden on the map.
-export function markLandmarks(outlines: FeatureCollection, landmarks: Landmark[]): FeatureCollection {
-  const names = new Map(landmarks.map((landmark) => [landmark.osm, landmark.name]));
+// Marks the outlines of the listed buildings that have pieces with their names, and clears the mark
+// from any other. Run on every update, so a building taken off the list, or left without a model,
+// stops being hidden on the map.
+export function markLandmarks(
+  outlines: FeatureCollection, landmarks: Landmark[], pieces: { properties: { osm: string } }[],
+): FeatureCollection {
+  const modelled = new Set(pieces.map((piece) => piece.properties.osm));
+  const names = new Map(landmarks.filter((landmark) => modelled.has(landmark.osm)).map((landmark) => [landmark.osm, landmark.name]));
   return {
     type: 'FeatureCollection',
     features: outlines.features.map(({ properties, ...feature }) => {
@@ -129,10 +134,11 @@ export function readOutlines(): FeatureCollection {
 
 if (import.meta.main) {
   const offline = process.argv.includes('--offline');
-  const outlines = markLandmarks(offline ? readOutlines() : await fetchOutlines(outlineRefs(LANDMARKS)), LANDMARKS);
+  const fetched = offline ? readOutlines() : await fetchOutlines(outlineRefs(LANDMARKS));
+  const { pieces, warnings } = buildModels(LANDMARKS, fetched);
+  const outlines = markLandmarks(fetched, LANDMARKS, pieces);
   writeFileSync(OUTLINES_FILE, geojsonText(outlines));
   console.log(`Saved ${outlines.features.length} outlines${offline ? '' : ' from OpenStreetMap'} in data/landmark-outlines.json.`);
-  const { pieces, warnings } = buildModels(LANDMARKS, outlines);
   writeFileSync(MODELS_FILE, geojsonText({ type: 'FeatureCollection', features: pieces }));
   for (const landmark of LANDMARKS) {
     const count = pieces.filter((piece) => piece.properties.osm === landmark.osm).length;
