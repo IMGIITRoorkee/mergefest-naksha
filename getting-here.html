@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Getting to IIT Roorkee · Naksha</title>
+    <meta
+      name="description"
+      content="How to reach IIT Roorkee from the railway station, the bus stand, Jolly Grant airport, Delhi and Haridwar, and which gate to use."
+    />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <header class="page-header">
+      <a class="back" href="./">← Back to the map</a>
+      <h1>Getting to IIT Roorkee</h1>
+      <p class="intro">
+        The questions first-time visitors ask most: how long it takes, what it costs and which gate to use. Every
+        answer ends on the map.
+      </p>
+      <p id="last-checked" class="last-checked"></p>
+    </header>
+    <nav id="sections" class="sections" aria-label="Ways to get here"></nav>
+    <main id="routes"></main>
+    <p id="copy-status" class="copy-status" role="status"></p>
+    <noscript><p class="noscript">This page needs JavaScript to show its sections.</p></noscript>
+    <script type="module" src="/src/getting-here-page.ts"></script>
+  </body>
+</html>

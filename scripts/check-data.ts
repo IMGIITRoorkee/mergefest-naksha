@@ -1,10 +1,11 @@
-// Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
+// Checks data/places.geojson, retired place IDs, data/events.json, data/holidays.json and data/getting-here.json. Run with `npm run check-data`.
 // With --fix it also formats places and events (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { checkEvents, type CampusEvent } from '../src/events.ts';
 import { formatEvents } from './event-data.ts';
+import { checkGettingHere } from '../src/getting-here.ts';
 import { checkHolidays } from '../src/holidays.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
@@ -95,3 +96,10 @@ const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);
 reportErrors(holidaysPath, checkHolidays(holidays));
 console.log(`data/holidays.json is fine: ${(holidays as unknown[]).length} holidays.`);
+
+const gettingHerePath = 'data/getting-here.json';
+const gettingHere = parseJson(readFileSync(new URL(gettingHerePath, root), 'utf8'), gettingHerePath);
+// Sources are dated in Roorkee, so "today" is too.
+const todayInRoorkee = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+reportErrors(gettingHerePath, checkGettingHere(gettingHere, active, todayInRoorkee));
+console.log(`data/getting-here.json is fine: ${(gettingHere as { routes: unknown[] }).routes.length} routes.`);
