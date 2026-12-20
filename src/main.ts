@@ -34,6 +34,7 @@ import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { describeNearby, nearbyPlaces } from './nearby.ts';
 import { getOpenPlaceIds, openNowNoteText } from './open-now.ts';
+import { OpenedPlace } from './opened-place.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
@@ -743,7 +744,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   function showSearchResults(found: Place[], query: string): void {
     // An open popup would cover some of the matches. Close it with history,
     // so the address drops the old place too.
-    openedPopup?.remove();
+    opened.popup?.remove();
     searchHighlight = { query, places: found };
     applyMapFilters();
     positionBelowTitleCard();
@@ -891,8 +892,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const place = findPlace(id);
       if (place) button.textContent = displayPlaceName(place, currentLang);
     }
-    if (openedPlace) {
-      openPopup(openedPlace, map.getCanvas(), { updateHistory: false, focus: false });
+    // Only if its popup is open, not one that was closed or replaced by a pin.
+    if (opened.place) {
+      openPopup(opened.place, map.getCanvas(), { updateHistory: false, focus: false });
     }
     const fallbackPlace = findPlace(parsePlaceId(window.location.hash));
     if (!placeDetails.hidden && fallbackPlace) {
@@ -986,14 +988,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
   map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
-  let openedPopup: Popup | undefined;
-  // The place whose popup is open, so redrawMapEvents() can update its list.
-  let openedPlace: Place | undefined;
+  const opened = new OpenedPlace<Popup>();
   let cancelMove: (() => void) | undefined;
   let suppressCloseHistory = false;
 
   function closePopupWithoutHistory(): void {
-    const previous = openedPopup;
+    const previous = opened.popup;
     if (!previous) return;
     suppressCloseHistory = true;
     previous.remove();
@@ -1077,7 +1077,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const { openPlaceEditor } = await import('./place-editor.ts');
       if (!noWebgl.hidden) return;
       cancelMove?.();
-      openedPopup?.remove();
+      opened.popup?.remove();
       mapTools.hidden = true;
       openPlaceEditor(map, places.features, () => {
         mapTools.hidden = false;
@@ -1185,10 +1185,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   redrawMapEvents = () => {
     map.getSource<GeoJSONSource>('event-places')?.setData(eventPlaces());
-    const root = openedPopup?.isOpen() ? openedPopup.getElement().querySelector<HTMLElement>('.place') : undefined;
-    if (!root || !openedPopup || !openedPlace) return;
-    replaceEvents(root, openedPlace, root.querySelector('.place-category')!, root);
-    keepPopupClear(openedPopup);
+    const { popup, place } = opened;
+    const root = popup?.isOpen() ? popup.getElement().querySelector<HTMLElement>('.place') : undefined;
+    if (!root || !popup || !place) return;
+    replaceEvents(root, place, root.querySelector('.place-category')!, root);
+    keepPopupClear(popup);
   };
 
   const GAP = 8;
@@ -1289,8 +1290,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       .setLngLat(place.geometry.coordinates)
       .setDOMContent(content)
       .addTo(map);
-    openedPopup = popup;
-    openedPlace = place;
+    opened.opened(popup, place);
 
     keepPopupClear(popup);
     // Opening the legend or changing the title card can move either overlay
@@ -1300,7 +1300,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (frame !== undefined) return;
       frame = requestAnimationFrame(() => {
         frame = undefined;
-        if (openedPopup === popup) keepPopupClear(popup);
+        if (opened.popup === popup) keepPopupClear(popup);
       });
     };
     const watched = [legend, mapTools, popup.getElement()];
@@ -1335,7 +1335,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
     let clearHighlight: (() => void) | undefined;
     const startHighlight = (): void => {
-      if (clearHighlight || openedPopup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
+      if (clearHighlight || opened.popup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
       map.off('idle', startHighlight);
       clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances);
     };
@@ -1346,8 +1346,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       cleanup?.();
       map.off('idle', startHighlight);
       clearHighlight?.();
-      if (openedPopup === popup) {
-        openedPopup = undefined;
+      if (opened.closed(popup)) {
         if (!suppressCloseHistory && parsePlaceId(window.location.hash) !== undefined) {
           history.pushState(null, '', clearedPlaceUrl(window.location));
           lastHandledHash = window.location.hash;
