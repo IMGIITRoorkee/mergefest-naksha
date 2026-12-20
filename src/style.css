@@ -201,12 +201,17 @@ body {
   outline-offset: -3px;
 }
 
+#no-webgl-pin,
 #no-webgl-place-details {
   padding: 12px;
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);
+}
+
+#no-webgl-pin {
+  margin-bottom: 12px;
 }
 
 #no-webgl-place-details h2,
