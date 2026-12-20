@@ -39,7 +39,7 @@ export const TILE_BOUNDS: [number, number, number, number] = [
   MAP_BOUNDS[1][1] + 0.003,
 ];
 
-function isInsideCampus([lng, lat]: LngLat): boolean {
+export function isInsideCampus([lng, lat]: LngLat): boolean {
   let inside = false;
   for (let i = 0, j = CAMPUS_BOUNDARY.length - 1; i < CAMPUS_BOUNDARY.length; j = i++) {
     const [xi, yi] = CAMPUS_BOUNDARY[i]!;

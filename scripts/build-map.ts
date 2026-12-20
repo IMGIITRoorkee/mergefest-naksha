@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import type { FeatureCollection } from 'geojson';
 import type { PlaceCollection } from '../src/places.ts';
 import { TILE_BOUNDS } from '../src/campus.ts';
-import { tilePaths, toTileFeatures } from './map-data.ts';
+import { buildingIndex, tilePaths, toTileFeatures } from './map-data.ts';
 import { checkMap } from './check-map.ts';
 
 const region = 'https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf';
@@ -28,6 +28,7 @@ try {
   execFileSync('osmium', ['export', '-a', 'type,id', campus, '-o', geojson], { stdio: 'inherit' });
   const data: FeatureCollection = JSON.parse(readFileSync(geojson, 'utf8'));
   const features = toTileFeatures(data.features);
+  const buildings = buildingIndex(features);
   writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features }));
 
   execFileSync('tippecanoe', [
@@ -35,6 +36,7 @@ try {
     '--clip-bounding-box=' + bounds, '-e', output, geojson,
   ], { stdio: 'inherit' });
   rmSync(join(output, 'metadata.json'));
+  writeFileSync(join(output, 'buildings.json'), JSON.stringify(buildings));
   for (const path of tilePaths()) {
     const file = join(output, path);
     if (!existsSync(file)) {

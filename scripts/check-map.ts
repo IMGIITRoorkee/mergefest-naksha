@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { tilePaths } from './map-data.ts';
+import { parseBuildings } from '../src/buildings.ts';
 
 const minimum = { building: 4000, namedBuildings: 50, gate: 30, path: 60, road: 1000, landcover: 45, poi: 60 };
 
@@ -45,6 +46,10 @@ export function checkMap(directory: string) {
     if (!layers.get('gate')?.has('node/2932791822')) throw new Error('Missing Century Gate');
     console.log(zoom, Object.fromEntries([...layers].map(([name, refs]) => [name, refs.size])));
   }
+  const buildings = parseBuildings(JSON.parse(readFileSync(join(directory, 'buildings.json'), 'utf8')));
+  for (const { osm } of buildings) {
+    if (!zooms.get('17')?.get('namedBuildings')?.has(osm)) throw new Error(`Missing named building in tiles: ${osm}`);
+  }
   for (const file of ['OFL.txt', 'Noto Sans Medium/0-255.pbf']) {
     const size = statSync(join(directory, 'fonts', file)).size;
     if (!size) throw new Error(`Missing font data: ${file}`);
@@ -53,7 +58,7 @@ export function checkMap(directory: string) {
     .filter(entry => entry.isFile())
     .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
   if (bytes > 10_000_000) throw new Error('Basemap exceeds 10 MB');
-  console.log({ tiles, bytes });
+  console.log({ tiles, buildings: buildings.length, bytes });
 }
 
 if (import.meta.main) checkMap('public/map');

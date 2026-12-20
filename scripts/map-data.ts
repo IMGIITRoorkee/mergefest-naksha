@@ -1,5 +1,6 @@
 import type { Feature } from 'geojson';
 import { TILE_BOUNDS } from '../src/campus.ts';
+import { isMappedBuilding, type MappedBuilding } from '../src/buildings.ts';
 
 const paths = new Set(['footway', 'pedestrian', 'steps', 'path', 'cycleway', 'bridleway', 'corridor']);
 const major = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
@@ -91,6 +92,16 @@ export function toTileFeatures(data: Feature[]) {
     }
   }
   return [...features, ...entrances];
+}
+
+export function buildingIndex(features: ReturnType<typeof toTileFeatures>): MappedBuilding[] {
+  const buildings: MappedBuilding[] = [];
+  for (const { properties, geometry } of features) {
+    if (!('kind' in properties) || properties.kind !== 'building') continue;
+    const building = { osm: properties.osm, name: properties.name, geometry };
+    if (isMappedBuilding(building)) buildings.push(building);
+  }
+  return buildings;
 }
 
 export function* tilePaths() {

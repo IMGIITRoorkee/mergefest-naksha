@@ -85,7 +85,9 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 
 The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
+Before tiling, the build collects named campus building outlines in `map/buildings.json`. It uses the same names as the tiles, excluding houses and private buildings. Search fetches this file on first focus and skips OSM IDs already in the directory.
+
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To check a restored bundle, extract its archive into `public/` and run `npm run check:map`. Rebuild older bundles that lack the index.
 
 ## Contributing
 
@@ -117,6 +119,6 @@ The place data comes from OpenStreetMap and is under the [Open Database License]
 
 The code is under the [MIT License](LICENSE).
 
-The light and dark styles are original to Naksha and use the same MIT license. The vector tiles are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
+The light and dark styles are original to Naksha and use the same MIT license. The vector tiles and building index are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
 
 The place data in `data/` comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/) (ODbL), © OpenStreetMap contributors. See [data/README.md](data/README.md).

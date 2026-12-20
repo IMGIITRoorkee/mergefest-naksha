@@ -1,10 +1,15 @@
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
-import { findPlaces, normalizePlaceQuery } from './search.ts';
+import { findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
+import { parseBuildings, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
 
-/** One row in the results: a place, or a spot typed as a DIGIPIN. */
-type Choice = { id: string; label: string; detail: string; choose: () => void };
+type Choice = { id: string; label: string; detail: string; choose: () => void; mapped?: boolean };
+
+export interface BuildingSearch {
+  load: () => Promise<unknown>;
+  choose: (building: MappedBuilding) => void;
+}
 
 export function setUpPlaceSearch(
   input: HTMLInputElement,
@@ -15,8 +20,12 @@ export function setUpPlaceSearch(
   onChoose: (place: Place) => void,
   onChooseDigipin?: (code: string) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  buildings?: BuildingSearch,
 ): void {
   let matches: Choice[] = [];
+  let index: MappedBuilding[] = [];
+  let loading = false;
+  let options: HTMLElement[] = [];
   let activeIndex = -1;
 
   function syncClearButton(): void {
@@ -25,6 +34,7 @@ export function setUpPlaceSearch(
 
   function closeResults(): void {
     matches = [];
+    options = [];
     activeIndex = -1;
     list.hidden = true;
     list.replaceChildren();
@@ -40,24 +50,17 @@ export function setUpPlaceSearch(
     input.focus();
   }
 
-  function choose(place: Place): void {
-    input.value = getPlaceName(place);
+  function choose(match: Choice): void {
+    input.value = match.label;
     syncClearButton();
     closeResults();
-    onChoose(place);
-  }
-
-  function chooseDigipin(code: string): void {
-    input.value = formatDigipin(code);
-    syncClearButton();
-    closeResults();
-    onChooseDigipin!(code);
+    match.choose();
   }
 
   function choices(): Choice[] {
     const code = onChooseDigipin ? parseDigipin(input.value) : undefined;
     const digipin: Choice[] = code
-      ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => chooseDigipin(code) }]
+      ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => onChooseDigipin!(code) }]
       : [];
     return [
       ...digipin,
@@ -65,7 +68,14 @@ export function setUpPlaceSearch(
         id: `place-result-${place.properties.id}`,
         label: getPlaceName(place),
         detail: CATEGORIES[place.properties.category].label,
-        choose: () => choose(place),
+        choose: () => onChoose(place),
+      })),
+      ...findBuildings(index, places, input.value).map(building => ({
+        id: `building-result-${building.osm.replace('/', '-')}`,
+        label: building.name,
+        detail: building.osm,
+        mapped: true,
+        choose: () => buildings!.choose(building),
       })),
     ];
   }
@@ -75,13 +85,26 @@ export function setUpPlaceSearch(
     closeResults();
     matches = choices();
     if (matches.length === 0) {
-      if (normalizePlaceQuery(input.value)) status.textContent = 'No matching places.';
+      if (normalizePlaceQuery(input.value)) {
+        status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
+      }
       return;
     }
 
     status.textContent = matches.length === 1 ? '1 match' : `${matches.length} matches`;
+    let group: HTMLElement | undefined;
     for (const match of matches) {
-      const option = document.createElement('li');
+      if (match.mapped && !group) {
+        group = document.createElement('li');
+        group.setAttribute('role', 'group');
+        const heading = document.createElement('div');
+        heading.textContent = 'Other mapped buildings';
+        heading.setAttribute('aria-hidden', 'true');
+        group.setAttribute('aria-label', heading.textContent);
+        group.append(heading);
+        list.append(group);
+      }
+      const option = document.createElement(match.mapped ? 'div' : 'li');
       option.id = match.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
@@ -89,8 +112,9 @@ export function setUpPlaceSearch(
       const detail = document.createElement('span');
       detail.textContent = match.detail;
       option.append(detail);
-      option.addEventListener('click', match.choose);
-      list.append(option);
+      option.addEventListener('click', () => choose(match));
+      options.push(option);
+      (group ?? list).append(option);
     }
     list.hidden = false;
     list.scrollTop = 0;
@@ -98,6 +122,31 @@ export function setUpPlaceSearch(
   }
 
   syncClearButton();
+
+  if (buildings) {
+    input.addEventListener('focus', async () => {
+      loading = true;
+      try {
+        index = parseBuildings(await buildings.load());
+      } catch {
+        index = [];
+      }
+      loading = false;
+      if (list.hidden && !status.textContent) return;
+      const active = activeIndex;
+      showResults();
+      if (options[active]) activate(active);
+    }, { once: true });
+  }
+
+  function activate(index: number): void {
+    options[activeIndex]?.setAttribute('aria-selected', 'false');
+    activeIndex = index;
+    const option = options[index]!;
+    option.setAttribute('aria-selected', 'true');
+    input.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({ block: 'nearest' });
+  }
 
   // Keep focus on the combobox while a pointer interacts with results or the clear button.
   list.addEventListener('mousedown', (event) => event.preventDefault());
@@ -117,7 +166,7 @@ export function setUpPlaceSearch(
       const match = matches[Math.max(0, activeIndex)];
       if (match) {
         event.preventDefault();
-        match.choose();
+        choose(match);
       }
       return;
     }
@@ -126,15 +175,10 @@ export function setUpPlaceSearch(
     if (matches.length === 0) return;
 
     event.preventDefault();
-    list.children[activeIndex]?.setAttribute('aria-selected', 'false');
     if (event.key === 'ArrowDown') {
-      activeIndex = (activeIndex + 1) % matches.length;
+      activate((activeIndex + 1) % matches.length);
     } else {
-      activeIndex = (Math.max(activeIndex, 0) + matches.length - 1) % matches.length;
+      activate((Math.max(activeIndex, 0) + matches.length - 1) % matches.length);
     }
-    const option = list.children[activeIndex]!;
-    option.setAttribute('aria-selected', 'true');
-    input.setAttribute('aria-activedescendant', option.id);
-    option.scrollIntoView({ block: 'nearest' });
   });
 }
