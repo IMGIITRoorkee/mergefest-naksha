@@ -378,6 +378,13 @@ body {
   background: var(--hover);
 }
 
+.place-search li.place-result-show-all {
+  border-bottom: 1px solid var(--line);
+  border-radius: 4px 4px 0 0;
+  color: var(--navy);
+  font-weight: 600;
+}
+
 .place-search p {
   margin: 0;
 }
@@ -778,6 +785,10 @@ body {
   font-size: 12px;
 }
 
+.fallback-label-faded {
+  opacity: 0.4;
+}
+
 .fallback-label {
   color: var(--ink);
   font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -913,6 +924,15 @@ body {
 
 .holiday-notice {
   border-color: var(--navy);
+}
+
+.title-card .search-note button {
+  flex: none;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .no-webgl .holiday-notice {
@@ -1103,6 +1123,14 @@ body {
   color: #991b1b;
 }
 
+.place-hours[data-state='unsure'] {
+  color: #92400e;
+}
+
+:root[data-theme='dark'] .place-hours[data-state='unsure'] {
+  color: #fbbf24;
+}
+
 :root[data-theme='dark'] .place-hours[data-state='open'] {
   color: #4ade80;
 }
@@ -1206,6 +1234,12 @@ body {
 
 .weekly-hours td {
   text-align: right;
+}
+
+.weekly-hours td small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .weekly-hours [aria-current] {
@@ -1426,4 +1460,94 @@ body {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
+}
+
+#print-picker {
+  box-sizing: border-box;
+  width: min(26rem, 94vw);
+  max-height: 88dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+#print-picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#print-picker::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#print-picker h2 {
+  font-size: 18px;
+  margin: 0;
+}
+
+#print-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+#print-picker label:hover {
+  background: var(--hover);
+}
+
+.print-options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+}
+
+.print-options .legend-item,
+#print-picker > label {
+  font-weight: 600;
+}
+
+.print-options label:not(.legend-item) {
+  margin-left: 18px;
+}
+
+.print-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.print-actions output {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.print-actions button {
+  background: var(--surface);
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.print-actions .print-confirm {
+  background: var(--navy);
+  color: var(--surface);
+}
+
+.print-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
