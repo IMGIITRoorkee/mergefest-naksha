@@ -512,9 +512,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       ? ['in', ['get', 'id'], ['literal', openIds]]
       : undefined;
 
-    const combinedFilter: ExpressionSpecification = openNowFilter
-      ? ['all', categoryFilter, openNowFilter]
-      : categoryFilter;
+    const previewFilter: ExpressionSpecification | undefined = previewPlaceId
+      ? ['!=', ['get', 'id'], previewPlaceId]
+      : undefined;
+
+    const filters: ExpressionSpecification[] = [categoryFilter];
+    if (openNowFilter) filters.push(openNowFilter);
+    if (previewFilter) filters.push(previewFilter);
+
+    const combinedFilter: ExpressionSpecification =
+      filters.length === 1 ? filters[0]! : ['all', ...filters];
 
     for (const layerId of ['places', 'place-icons', 'event-rings']) {
       if (map.getLayer(layerId)) {
