@@ -686,6 +686,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function showSearchResults(found: Place[], query: string): void {
+    // An open popup would cover some of the matches. Close it with history,
+    // so the address drops the old place too.
+    openedPopup?.remove();
     searchHighlight = { query, places: found };
     applyMapFilters();
     positionBelowTitleCard();
