@@ -491,26 +491,62 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
 
-  // "Locate me" shows where you are. It sits in the same stack as the zoom buttons, so they never overlap.
+  // "Locate me" shows where you are. It sits in the same stack as the zoom buttons.
   const locateStatus = document.querySelector<HTMLElement>('#locate-status')!;
   let hideLocateStatus: number | undefined;
+
   function showLocateStatus(text: string): void {
     window.clearTimeout(hideLocateStatus);
     locateStatus.textContent = text;
     locateStatus.hidden = false;
     hideLocateStatus = window.setTimeout(() => (locateStatus.hidden = true), 8000);
   }
+
   const locate = new GeolocateControl({
     positionOptions: { enableHighAccuracy: true, timeout: 10000 },
     fitBoundsOptions: { maxZoom: 17 },
   });
-  locate.on('error', (error) => showLocateStatus(locateErrorMessage(error.code, window.isSecureContext)));
+
+  locate.on('error', (error) =>
+    showLocateStatus(locateErrorMessage(error.code, window.isSecureContext))
+  );
   locate.on('outofmaxbounds', () => showLocateStatus(OFF_CAMPUS_MESSAGE));
   locate.on('geolocate', () => {
     window.clearTimeout(hideLocateStatus);
     locateStatus.hidden = true;
   });
+
   map.addControl(locate, 'bottom-right');
+
+  const locateButton = map.getContainer().querySelector<HTMLButtonElement>(
+    '.maplibregl-ctrl-geolocate'
+  );
+
+  function explainLocationUnavailable(): void {
+    const message = locateErrorMessage(1, window.isSecureContext);
+    showLocateStatus(message);
+
+    if (locateButton) {
+      locateButton.title = message;
+      locateButton.setAttribute('aria-label', message);
+    }
+  }
+
+  if (!window.isSecureContext) {
+    explainLocationUnavailable();
+  } else if ('permissions' in navigator) {
+    navigator.permissions
+      .query({ name: 'geolocation' })
+      .then((permission) => {
+        if (permission.state === 'denied') {
+          explainLocationUnavailable();
+        }
+      })
+      .catch(() => {
+        // Permission status is not available in this browser.
+      });
+  }
+
   if (document.fullscreenEnabled) {
     map.addControl(
       new FullscreenControl({ container: document.documentElement }),
