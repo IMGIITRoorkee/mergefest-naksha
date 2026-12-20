@@ -20,67 +20,56 @@ function samplePlace(overrides: Partial<Place['properties']> = {}): Place {
 }
 
 describe('Hindi names (name_hi) and language switching', () => {
-  it('validates Devanagari name_hi and rejects empty, whitespace-padded, or non-Devanagari strings', () => {
+  it('validates Devanagari name_hi and rejects empty, whitespace, non-string, or non-Devanagari values', () => {
     assert.deepEqual(validatePlaces({ type: 'FeatureCollection', features: [samplePlace()] }), []);
     assert.deepEqual(validatePlaces({ type: 'FeatureCollection', features: [samplePlace({ name_hi: undefined })] }), []);
 
-    // Devanagari with hyphen/punctuation is allowed
+    // Devanagari with hyphen or Devanagari digits is valid
     assert.deepEqual(
       validatePlaces({ type: 'FeatureCollection', features: [samplePlace({ name_hi: 'बहु-गतिविधि केंद्र' })] }),
       [],
     );
 
-    const emptyError = validatePlaces({
-      type: 'FeatureCollection',
-      features: [samplePlace({ name_hi: '' })],
-    });
-    assert.equal(emptyError.some((msg) => msg.includes('name_hi')), true);
-
-    const latinError = validatePlaces({
-      type: 'FeatureCollection',
-      features: [samplePlace({ name_hi: 'Central Library' })],
-    });
-    assert.equal(latinError.some((msg) => msg.includes('Devanagari')), true);
-
-    const mixedError = validatePlaces({
-      type: 'FeatureCollection',
-      features: [samplePlace({ name_hi: 'केंद्रीय Library' })],
-    });
-    assert.equal(mixedError.some((msg) => msg.includes('Devanagari')), true);
-
-    const digitsOnlyError = validatePlaces({
-      type: 'FeatureCollection',
-      features: [samplePlace({ name_hi: '12345' })],
-    });
-    assert.equal(digitsOnlyError.some((msg) => msg.includes('Devanagari')), true);
-
-    const trimError = validatePlaces({
-      type: 'FeatureCollection',
-      features: [samplePlace({ name_hi: ' कॉटले भवन ' })],
-    });
-    assert.equal(trimError.some((msg) => msg.includes('spaces')), true);
-  });
-
-  it('every place in data/places.geojson has a valid Devanagari name_hi', () => {
-    const raw = JSON.parse(fs.readFileSync('data/places.geojson', 'utf8')) as PlaceCollection;
-    assert.ok(raw.features.length > 0);
-    for (const feature of raw.features) {
-      assert.equal(typeof feature.properties.name_hi, 'string', `${feature.properties.id} missing name_hi`);
-      assert.ok(feature.properties.name_hi!.trim().length > 0);
+    for (const invalid of ['', '   ', 'Central Library', 'केंद्रीय Library', '12345', ' कॉटले भवन ', 42 as unknown as string]) {
+      const errors = validatePlaces({
+        type: 'FeatureCollection',
+        features: [samplePlace({ name_hi: invalid })],
+      });
+      assert.equal(errors.some((msg) => msg.includes('name_hi')), true, `Expected error for ${JSON.stringify(invalid)}`);
     }
-    assert.deepEqual(validatePlaces(raw), []);
   });
 
-  it('returns name_hi in Hindi mode and falls back to name when name_hi is absent or empty', () => {
+  it('validates data/places.geojson: official places have Devanagari name_hi and unverified cafes/canteens omit it', () => {
+    const raw = JSON.parse(fs.readFileSync('data/places.geojson', 'utf8')) as PlaceCollection;
+    assert.deepEqual(validatePlaces(raw), []);
+
+    const byId = new Map(raw.features.map((f) => [f.properties.id, f]));
+    assert.equal(byId.get('architecture-and-planning')?.properties.name_hi, 'वास्तुकला एवं नियोजन');
+    assert.equal(byId.get('himalaya-bhawan')?.properties.name_hi, 'हिमालय भवन');
+    assert.equal(byId.get('mathematics')?.properties.name_hi, 'गणित विभाग');
+
+    for (const omittedId of [
+      'cafe-coffee-day',
+      'green-gala-cafe',
+      'govind-bhawan-canteen',
+      'rajendra-bhawan-canteen',
+      'ravindra-bhawan-canteen',
+      'vigyan-kunj-canteen',
+    ]) {
+      assert.equal(byId.get(omittedId)?.properties.name_hi, undefined, `${omittedId} should omit name_hi`);
+    }
+  });
+
+  it('returns name_hi in Hindi mode and falls back to English name when name_hi is omitted', () => {
     const withHindi = samplePlace();
-    const withoutHindi = samplePlace({ name_hi: undefined });
+    const withoutHindi = samplePlace({ id: 'cafe-coffee-day', name: 'Cafe Coffee Day', name_hi: undefined });
 
     assert.equal(displayPlaceName(withHindi, 'en'), 'Mahatma Gandhi Central Library');
     assert.equal(displayPlaceName(withHindi, 'hi'), 'महात्मा गांधी केंद्रीय पुस्तकालय');
-    assert.equal(displayPlaceName(withoutHindi, 'hi'), 'Mahatma Gandhi Central Library');
+    assert.equal(displayPlaceName(withoutHindi, 'hi'), 'Cafe Coffee Day');
   });
 
-  it('persists language preference in storage and defaults unknown values to en', () => {
+  it('persists language preference in storage and ignores unknown stored values', () => {
     const store = new Map<string, string>();
     const storage = {
       getItem: (k: string) => store.get(k) ?? null,
@@ -90,7 +79,7 @@ describe('Hindi names (name_hi) and language switching', () => {
     };
 
     assert.equal(readLanguage(storage), 'en');
-    store.set('language', 'fr');
+    store.set('language', 'invalid');
     assert.equal(readLanguage(storage), 'en');
 
     saveLanguage('hi', storage);
@@ -99,9 +88,11 @@ describe('Hindi names (name_hi) and language switching', () => {
     assert.equal(readLanguage(storage), 'en');
   });
 
-  it('finds places when searching in Devanagari regardless of extra spaces', () => {
-    const places = [samplePlace()];
-    assert.equal(findPlaces(places, 'पुस्तकालय').length, 1);
-    assert.equal(findPlaces(places, '  महात्मा   गांधी ').length, 1);
+  it('matches places searched in either Devanagari or English even when name_hi is omitted', () => {
+    const lib = samplePlace();
+    const ccd = samplePlace({ id: 'cafe-coffee-day', name: 'Cafe Coffee Day', name_hi: undefined });
+    assert.equal(findPlaces([lib, ccd], 'पुस्तकालय').length, 1);
+    assert.equal(findPlaces([lib, ccd], '  महात्मा   गांधी ').length, 1);
+    assert.equal(findPlaces([lib, ccd], 'Cafe Coffee').length, 1);
   });
 });
