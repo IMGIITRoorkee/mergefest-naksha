@@ -864,8 +864,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     openAtPicker.hidden = !open;
     openAtButton.setAttribute('aria-expanded', String(open));
     openNowButton.setAttribute('aria-pressed', String(openNowOnly && !chosenTime && !open));
-    if (open && !openAtInput.value) {
-      openAtInput.value = formatIstInputValue(effectiveTime());
+    if (open) {
+      const now = new Date();
+      const maxDate = new Date(now.getTime() + 365 * 86_400_000);
+      openAtInput.min = formatIstInputValue(now);
+      openAtInput.max = formatIstInputValue(maxDate);
+      if (!openAtInput.value) openAtInput.value = formatIstInputValue(effectiveTime());
     }
     positionBelowTitleCard();
     if (open) openAtInput.focus();
