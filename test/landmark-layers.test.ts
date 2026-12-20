@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import type { FeatureCollection } from 'geojson';
-import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
+import {
+  Color, createExpression, featureFilter, v8, type BackgroundLayerSpecification, type Feature,
+  type FillExtrusionLayerSpecification, type FillLayerSpecification,
+} from '@maplibre/maplibre-gl-style-spec';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { basemap } from '../src/basemap.ts';
 import { LANDMARKS } from '../scripts/landmarks.ts';
 import { MODELS_FILE, OUTLINES_FILE, geojsonText, markLandmarks, readOutlines } from '../scripts/update-landmarks.ts';
 import {
-  FOOTPRINT_LAYER, LANDMARK_LAYER_IDS, LANDMARK_OSM_IDS, LANDMARK_SOURCE, MODEL_LAYER, MODEL_ZOOM, NOT_MODELLED,
+  FOOTPRINT_LAYER, LANDMARK_LAYER_IDS, LANDMARK_OSM_IDS, LANDMARK_SOURCE, MODEL_LAYER, MODEL_ZOOM, NOT_MODELLED, SELECTED_BUILDING,
   fetchLandmarkModels, parseLandmarkModels, showLandmarkModels, type Piece,
 } from '../src/landmark-layers.ts';
 
@@ -157,6 +160,56 @@ test('other building layers can find the landmark layers and leave out the build
   // Another module can't change what the landmark layers rely on.
   assert.ok(Object.isFrozen(LANDMARK_OSM_IDS) && Object.isFrozen(LANDMARK_LAYER_IDS));
   assert.throws(() => (LANDMARK_OSM_IDS as string[]).push('way/1'), TypeError);
+});
+
+// A roof's colour as MapLibre draws it (fill_extrusion.vertex.glsl, for a face pointing straight up),
+// in 0–255 sRGB, under a white light.
+function roofColour(colour: Color, light: { position: number[]; intensity: number }): number[] {
+  const { r, g, b } = colour;
+  const value = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const facing = Math.min(1, Math.max(0, light.position[0]! * Math.cos((light.position[2]! * Math.PI) / 180)));
+  const directional = (1 - light.intensity) + (Math.max(1 - value + light.intensity, 1) - (1 - light.intensity)) * facing;
+  return [r, g, b].map((channel) => Math.round(255 * Math.min(1, (channel + 0.03) * directional)));
+}
+
+// WCAG's contrast ratio between two 0–255 sRGB colours.
+function contrast(a: number[], b: number[]): number {
+  const luminance = (rgb: number[]) => {
+    const [r, g, bl] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+test('seen from straight above, every landmark roof stands out from the ground like a plain building does', () => {
+  // Without a tilt the map uses the style's light, which is MapLibre's default.
+  const defaultLight = { position: v8.light.position.default as number[], intensity: v8.light.intensity.default as number };
+  const rgb = (colour: Color) => [colour.r, colour.g, colour.b].map((v) => Math.round(v * 255));
+  // The formula gives what was measured on screen for the old light-mode white, #f2efe8, at zoom 16.5.
+  assert.deepEqual(roofColour(Color.parse('#f2efe8')!, defaultLight), [249, 246, 239]);
+
+  const tones = new Set(['white', ...savedPieces.map((piece) => piece.properties.tone)]);
+  for (const dark of [false, true]) {
+    const style = basemap(new URL('https://example.org/map/'), dark, []);
+    assert.equal(style.light, undefined, 'the flat map keeps the default light');
+    const layer = (id: string) => style.layers.find((l) => l.id === id)!;
+    const ground = rgb(Color.parse((layer('land') as BackgroundLayerSpecification).paint!['background-color'] as string)!);
+    const plain = rgb(Color.parse((layer('buildings') as FillLayerSpecification).paint!['fill-color'] as string)!);
+    const paint = (layer(MODEL_LAYER) as FillExtrusionLayerSpecification).paint!['fill-extrusion-color'];
+    const spec = v8['paint_fill-extrusion']['fill-extrusion-color'] as Parameters<typeof createExpression>[2];
+    const colour = createExpression(paint, 'fill-extrusion-color', spec, { [SELECTED_BUILDING]: '' });
+    if (colour.result !== 'success') throw new Error(JSON.stringify(colour.value));
+    // Plain buildings are about 1.27 in light mode, and the old white roof was 1.03, nearly invisible.
+    const enough = 1.2;
+    assert.ok(contrast(plain, ground) >= enough, 'plain buildings themselves pass');
+    for (const tone of tones) {
+      const piece = { type: 'Polygon', properties: { tone, osm: 'way/1' } } as Feature;
+      const roof = roofColour(colour.value.evaluate({ zoom: 17 }, piece), defaultLight);
+      const ratio = contrast(roof, ground);
+      assert.ok(ratio >= enough, `${dark ? 'dark' : 'light'} ${tone} roof rgb(${roof.join(',')}) on rgb(${ground.join(',')}) is only ${ratio.toFixed(2)}:1`);
+    }
+  }
 });
 
 test('the map fetches the models file instead of bundling it', () => {

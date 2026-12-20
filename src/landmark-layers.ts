@@ -54,8 +54,10 @@ export const LANDMARK_OSM_IDS: readonly string[] = Object.freeze(footprints.map(
 export const NOT_MODELLED: ExpressionSpecification = ['!', ['in', ['get', 'osm'], ['literal', LANDMARK_OSM_IDS]]];
 
 // Each tone's colour in light and dark mode. Dark tones are a little lighter than dark buildings.
+// Seen from straight above, MapLibre draws a roof a little lighter than its colour, so light-mode
+// white is darker than it looks: its roof comes out the plain building grey, not the ground's cream.
 const TONES: Record<string, [string, string]> = {
-  white: ['#f2efe8', '#64717e'],
+  white: ['#d7d2ca', '#64717e'],
   pink: ['#e6cbbd', '#77626a'],
   grey: ['#a6aeb5', '#4f5d6b'],
   sandstone: ['#dcc7a0', '#7a6b56'],
