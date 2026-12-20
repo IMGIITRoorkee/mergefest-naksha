@@ -19,6 +19,7 @@ import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
+import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -495,7 +496,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     center: initialPlace ? initialPlace.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
     zoom: initialPlace ? 17 : savedView?.zoom ?? 15.5,
     bearing: savedView?.bearing ?? 0,
-    pitch: savedView?.pitch ?? 0,
+    pitch: initialPitch(savedView?.pitch),
     minZoom: 14,
     // At higher pitches MapLibre can show the horizon and its sky.
     maxPitch: 80,
@@ -528,6 +529,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+  map.addControl(buildingControl(), 'bottom-right');
   map.addControl(new ResetNorthControl(), 'bottom-right');
   if (document.fullscreenEnabled) {
     map.addControl(

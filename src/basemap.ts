@@ -62,6 +62,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
   };
   return {
     version: 8,
+    state: { selectedBuilding: { default: '' } },
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       'campus-mask': outsideCampusMask(),
@@ -138,6 +139,17 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
           'line-color': color('#60736b', '#d8c69f'),
           'line-opacity': 0.8,
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 2.5],
+        },
+      },
+      {
+        id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
+          'fill-extrusion-color': ['case',
+            ['==', ['get', 'osm'], ['global-state', 'selectedBuilding']],
+            color('#569dcc', '#6acaef'), color('#e1d5bf', '#566e86')],
         },
       },
       {

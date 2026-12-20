@@ -90,11 +90,16 @@ test('selection follows the highlighted building across tile cuts, late loads, s
     tile: t, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { osm: 'way/42' },
   }));
   const idle = new Set<() => void>();
+  const selected: string[] = [];
   let doors: Feature[] = [];
   const map = {
     on: (_: string, fn: () => void) => idle.add(fn),
     off: (_: string, fn: () => void) => idle.delete(fn),
     getSource: () => ({ setData() {} }),
+    setGlobalStateProperty: (key: string, value: string) => {
+      assert.equal(key, 'selectedBuilding');
+      selected.push(value);
+    },
     getBounds: () => ({ contains: () => true }),
     isMoving: () => false, areTilesLoaded: () => true,
     querySourceFeatures: (_: string, { sourceLayer }: { sourceLayer: string }) =>
@@ -103,13 +108,16 @@ test('selection follows the highlighted building across tile cuts, late loads, s
   const shown: string[][] = [];
   const render = (items: Entrance[]) => shown.push(items.map(d => d.osm));
   const close = highlightBuilding(map, [west + .0001, y], render);
+  assert.equal(selected.at(-1), 'way/42');
   assert.equal(shown.length, 0);
   doors = [door(), door()];
   idle.forEach(fn => fn());
   idle.forEach(fn => fn());
   close();
+  assert.equal(selected.at(-1), '');
   const next = highlightBuilding(map, [west + .0008, y], render);
   next();
   assert.deepEqual(shown, [['node/1'], []]);
+  assert.equal(selected.at(-1), '');
   assert.equal(idle.size, 0);
 });

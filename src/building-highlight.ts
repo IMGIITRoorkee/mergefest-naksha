@@ -336,6 +336,7 @@ function findBuilding(map: MapLibreMap, point: LngLat, shown: Building): Buildin
 
 /** Puts a building into the highlight layers. An empty one clears them. */
 function draw(map: MapLibreMap, building: Building): void {
+  if (map.getSource(SOURCE)) map.setGlobalStateProperty('selectedBuilding', building[0]?.osm ?? '');
   const data = {
     type: 'FeatureCollection' as const,
     features: building.flatMap((piece) => [

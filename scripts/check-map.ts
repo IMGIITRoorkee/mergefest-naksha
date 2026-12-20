@@ -6,6 +6,20 @@ import { tilePaths } from './map-data.ts';
 
 const minimum = { building: 4000, namedBuildings: 50, gate: 30, path: 60, road: 1000, landcover: 45, poi: 60 };
 
+export function checkDimensions(properties: Record<string, unknown>, path: string) {
+  const { render_height: top, render_base: base } = properties;
+  if (typeof top !== 'number' || !Number.isFinite(top) || typeof base !== 'number'
+    || !Number.isFinite(base) || base < 0 || base >= top) {
+    throw new Error(`Invalid building dimensions for ${properties.osm} in ${path}`);
+  }
+  for (const key of ['height', 'min_height', 'building:levels', 'building:min_level']) {
+    const value = properties[key];
+    if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+      throw new Error(`Invalid ${key} for ${properties.osm} in ${path}`);
+    }
+  }
+}
+
 export function checkMap(directory: string) {
   let tiles = 0;
   const zooms = new Map<string, Map<string, Set<string>>>();
@@ -24,6 +38,7 @@ export function checkMap(directory: string) {
         const { osm, name: label } = feature.properties;
         if (typeof osm !== 'string') throw new Error(`Missing OSM reference in ${path}`);
         ids.add(osm);
+        if (name === 'building') checkDimensions(feature.properties, path);
         if (name === 'building' && label) {
           const named = layers.get('namedBuildings') ?? new Set<string>();
           named.add(osm);
