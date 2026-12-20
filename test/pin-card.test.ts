@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import { CAMPUS_CENTER } from '../src/campus.ts';
+import { formatDigipin } from '../src/digipin.ts';
+import { pinAt } from '../src/dropped-pin.ts';
+import { pinCardContent } from '../src/pin-card.ts';
+import type { Place } from '../src/places.ts';
+
+/** Just enough of an element to build the card without a browser, or a map. */
+class FakeElement {
+  className = '';
+  type = '';
+  tabIndex = 0;
+  textContent = '';
+  children: FakeElement[] = [];
+  listeners = new Map<string, () => void>();
+  tag: string;
+
+  constructor(tag: string) {
+    this.tag = tag;
+  }
+
+  append(...nodes: FakeElement[]): void {
+    this.children.push(...nodes);
+  }
+
+  addEventListener(type: string, listener: () => void): void {
+    this.listeners.set(type, listener);
+  }
+
+  all(): FakeElement[] {
+    return [this, ...this.children.flatMap((child) => child.all())];
+  }
+}
+
+const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+beforeEach(() => {
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: (tag: string) => new FakeElement(tag) },
+  });
+});
+afterEach(() => {
+  if (original) Object.defineProperty(globalThis, 'document', original);
+  else Reflect.deleteProperty(globalThis, 'document');
+});
+
+const pin = pinAt(CAMPUS_CENTER)!;
+
+function card(places: Place[], onRemove = () => {}) {
+  const link = new FakeElement('div');
+  const content = pinCardContent(pin, places, link as unknown as HTMLElement, onRemove);
+  return { link, parts: (content as unknown as FakeElement).all() };
+}
+
+test('the card gives the pin\'s DIGIPIN, coordinates, nearest place and link', () => {
+  const here = {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: pin.point },
+    properties: { id: 'made-up-hall', name: 'Made-up Hall' },
+  } as unknown as Place;
+  const { link, parts } = card([here]);
+  const text = parts.map((part) => part.textContent);
+  assert.ok(text.includes('Dropped pin'));
+  assert.ok(text.includes('At Made-up Hall'));
+  assert.ok(text.includes(formatDigipin(pin.code)));
+  assert.ok(text.some((line) => /^29\.\d{5}° N, 77\.\d{5}° E$/.test(line)));
+  assert.ok(parts.includes(link));
+});
+
+test('"Remove pin" removes it', () => {
+  let removed = 0;
+  const { parts } = card([], () => removed++);
+  parts.find((part) => part.textContent === 'Remove pin')!.listeners.get('click')!();
+  assert.equal(removed, 1);
+});
