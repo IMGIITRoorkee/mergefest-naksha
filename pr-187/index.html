@@ -16,8 +16,8 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-187/assets/index-BlHmVSI4.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-187/assets/index-KwaTtd6k.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-187/assets/index-E0FLqMR0.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-187/assets/index-C2xRlm8Q.css">
   </head>
   <body>
     <div id="map"></div>
@@ -61,7 +61,8 @@
             <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
-            <button type="button" id="print-button">Print</button>
+            <button type="button" id="print-button" aria-haspopup="dialog">Print</button>
+            <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
           </div>
         </div>
@@ -79,9 +80,20 @@
       <h1>Naksha · IIT Roorkee campus map</h1>
       <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
       <p id="no-webgl-holiday-notice" class="place-notice holiday-notice" role="status" hidden></p>
+      <div id="no-webgl-pin" hidden></div>
       <ul id="places-list"></ul>
       <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
+    <dialog id="print-picker" aria-labelledby="print-heading">
+      <h2 id="print-heading">Print campus map</h2>
+      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-options"></div>
+      <div class="print-actions">
+        <output></output>
+        <button type="button">Cancel</button>
+        <button type="button" class="print-confirm">Print</button>
+      </div>
+    </dialog>
     <dialog id="place-list" class="place-list"></dialog>
     <dialog id="today-list" class="place-list today-list"></dialog>
   </body>
