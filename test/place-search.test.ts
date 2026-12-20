@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setUpPlaceSearch } from '../src/place-search.ts';
+import { setUpPlaceSearch, type ShowAllOnMap } from '../src/place-search.ts';
 import type { Place } from '../src/places.ts';
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -66,7 +66,7 @@ const samplePlaces: Place[] = [
   },
 ];
 
-function createSearchFixture() {
+function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -85,9 +85,11 @@ function createSearchFixture() {
     clearButton as unknown as HTMLButtonElement,
     list as unknown as HTMLUListElement,
     status as unknown as HTMLParagraphElement,
-    samplePlaces,
+    places,
     (place) => chosen.push(place),
     (code) => digipins.push(code),
+    undefined,
+    showAllOnMap,
   );
 
   return {
@@ -213,6 +215,122 @@ test('text that only looks a bit like a DIGIPIN is searched as a place name', ()
       assert.equal(list.children.length, 0);
     }
     assert.deepEqual(digipins, []);
+  } finally {
+    cleanup();
+  }
+});
+
+const bhawanPlaces: Place[] = [
+  {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [77.8975, 29.8605] },
+    properties: { id: 'govind-bhawan', name: 'Govind Bhawan', category: 'bhawan' },
+  },
+  {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [77.8971, 29.8609] },
+    properties: { id: 'govind-bhawan-canteen', name: 'Govind Bhawan Canteen', category: 'food' },
+  },
+];
+
+function fakeMap(available = true) {
+  const calls = { shown: [] as { ids: string[]; query: string }[], resets: 0 };
+  const showAllOnMap: ShowAllOnMap = {
+    available: () => available,
+    show: (found, query) => calls.shown.push({ ids: found.map((p) => p.properties.id), query }),
+    reset: () => {
+      calls.resets += 1;
+    },
+  };
+  return { calls, showAllOnMap };
+}
+
+test('two or more matches get a "Show all" row first, which the arrow keys and Enter choose', () => {
+  const { calls, showAllOnMap } = fakeMap();
+  const { input, list, status, chosen, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces);
+  try {
+    input.value = 'govind';
+    input.dispatch('input');
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0]!.id, 'place-result-show-all');
+    assert.equal(list.children[0]!.textContent, 'Show all 2 on the map');
+    // The count is still the number of places.
+    assert.equal(status.textContent, '2 matches');
+
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(input.attributes.get('aria-activedescendant'), 'place-result-show-all');
+    input.dispatch('keydown', { key: 'Enter' });
+
+    assert.deepEqual(calls.shown, [{ ids: ['govind-bhawan', 'govind-bhawan-canteen'], query: 'govind' }]);
+    assert.equal(chosen.length, 0);
+    assert.equal(list.hidden, true);
+    // The query stays in the box, so it's clear what the map is showing.
+    assert.equal(input.value, 'govind');
+  } finally {
+    cleanup();
+  }
+});
+
+test('Enter without picking a row still opens the first place', () => {
+  const { calls, showAllOnMap } = fakeMap();
+  const { input, chosen, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces);
+  try {
+    input.value = 'govind bhawan';
+    input.dispatch('input');
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(chosen.map((p) => p.properties.id), ['govind-bhawan']);
+    assert.deepEqual(calls.shown, []);
+  } finally {
+    cleanup();
+  }
+});
+
+test('one match, or no map to show them on, gets no "Show all" row', () => {
+  const withMap = fakeMap();
+  let fixture = createSearchFixture(withMap.showAllOnMap, bhawanPlaces);
+  try {
+    fixture.input.value = 'govind bhawan canteen';
+    fixture.input.dispatch('input');
+    assert.deepEqual(fixture.list.children.map((c) => c.id), ['place-result-govind-bhawan-canteen']);
+  } finally {
+    fixture.cleanup();
+  }
+
+  const noMap = fakeMap(false);
+  fixture = createSearchFixture(noMap.showAllOnMap, bhawanPlaces);
+  try {
+    fixture.input.value = 'govind';
+    fixture.input.dispatch('input');
+    assert.equal(fixture.list.children.length, 2);
+    assert.equal(fixture.status.textContent, '2 matches');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('a new search, choosing a place or Clear puts the map back', () => {
+  const { calls, showAllOnMap } = fakeMap();
+  const { input, list, clearButton, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces);
+  try {
+    input.value = 'govind';
+    input.dispatch('input');
+    assert.equal(calls.resets, 1);
+    list.children[0]!.dispatch('click');
+    assert.equal(calls.shown.length, 1);
+
+    // Reopening the same results with the arrow keys keeps them on the map.
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(calls.resets, 1);
+
+    list.children[2]!.dispatch('click');
+    assert.equal(calls.resets, 2);
+
+    input.value = 'gov';
+    input.dispatch('input');
+    assert.equal(calls.resets, 3);
+
+    clearButton.dispatch('click');
+    assert.equal(calls.resets, 4);
   } finally {
     cleanup();
   }
