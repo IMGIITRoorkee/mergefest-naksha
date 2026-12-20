@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sharePlaceLink, type ShareActions } from '../src/share-place.ts';
+import {
+  copyPlaceCoordinates,
+  formatPlaceCoordinates,
+  sharePlaceLink,
+  type ShareActions,
+} from '../src/share-place.ts';
 
-const data = { title: 'Mahatma Gandhi Central Library', url: 'https://example.org/naksha/#central-library' };
+const data = { title: 'Mahatma Gandhi Central Library', url: 'https://example.org' };
 
 function actions(overrides: Partial<ShareActions> = {}) {
   const calls = { shared: [] as ShareData[], copied: [] as string[] };
@@ -67,4 +72,25 @@ test('reports a failure when the clipboard cannot be written', async () => {
     },
   });
   assert.equal(await sharePlaceLink(data, a), 'failed');
+});
+
+test('formats GeoJSON [lon, lat] coordinates as "lat, lon" to 6 decimal places', () => {
+  assert.equal(formatPlaceCoordinates([77.893855, 29.86481]), '29.864810, 77.893855');
+  assert.equal(formatPlaceCoordinates([77.8961234, 29.8654329]), '29.865433, 77.896123');
+});
+
+test('copies formatted coordinates to the clipboard', async () => {
+  const copied: string[] = [];
+  const result = await copyPlaceCoordinates([77.893855, 29.86481], async (text) => {
+    copied.push(text);
+  });
+  assert.deepEqual(result, { outcome: 'copied', text: '29.864810, 77.893855' });
+  assert.deepEqual(copied, ['29.864810, 77.893855']);
+});
+
+test('reports failure while returning formatted coordinates for manual copy', async () => {
+  const result = await copyPlaceCoordinates([77.893855, 29.86481], async () => {
+    throw new DOMException('Denied', 'NotAllowedError');
+  });
+  assert.deepEqual(result, { outcome: 'failed', text: '29.864810, 77.893855' });
 });
