@@ -518,33 +518,23 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.addControl(locate, 'bottom-right');
 
-  const locateButton = map.getContainer().querySelector<HTMLButtonElement>(
-    '.maplibregl-ctrl-geolocate'
-  );
-
-  function explainLocationUnavailable(): void {
-    const message = locateErrorMessage(1, window.isSecureContext);
-    showLocateStatus(message);
-
-    if (locateButton) {
-      locateButton.title = message;
-      locateButton.setAttribute('aria-label', message);
-    }
-  }
-
-  if (!window.isSecureContext) {
-    explainLocationUnavailable();
-  } else if ('permissions' in navigator) {
-    navigator.permissions
-      .query({ name: 'geolocation' })
-      .then((permission) => {
-        if (permission.state === 'denied') {
-          explainLocationUnavailable();
-        }
-      })
-      .catch(() => {
-        // Permission status is not available in this browser.
-      });
+   // MapLibre switches the button off when location is blocked, and again after a refusal. A tap on it
+  // still reaches the browser, which answers straight away, and the message above then tells the person
+  // what to do. So the button is kept usable, and nothing is shown until it is tapped.
+  const locateButton = map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-geolocate');
+  if (locateButton && 'geolocation' in navigator) {
+    const FIND_MY_LOCATION = 'Find my location';
+    const keepLocateButtonUsable = (): void => {
+      if (locateButton.disabled) locateButton.disabled = false;
+      if (locateButton.title !== FIND_MY_LOCATION) locateButton.title = FIND_MY_LOCATION;
+      if (locateButton.getAttribute('aria-label') !== FIND_MY_LOCATION) {
+        locateButton.setAttribute('aria-label', FIND_MY_LOCATION);
+      }
+    };
+    new MutationObserver(keepLocateButtonUsable).observe(locateButton, {
+      attributes: true,
+      attributeFilter: ['disabled', 'title', 'aria-label'],
+    });
   }
 
   if (document.fullscreenEnabled) {
