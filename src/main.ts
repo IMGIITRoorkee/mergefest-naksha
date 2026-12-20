@@ -1,4 +1,5 @@
 import {
+  FullscreenControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -22,6 +23,7 @@ import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
+import { openCategoryFilters } from './category-filters.ts';
 import { eventList } from './event-list.ts';
 import {
   eventsOnDay,
@@ -32,14 +34,14 @@ import {
   previewDayFrom,
   type CampusEvent,
 } from './events.ts';
-import type { Holiday } from './holidays.ts';
+import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { getOpenPlaceIds } from './open-now.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
@@ -79,6 +81,7 @@ let isDark =
   (!document.documentElement.dataset.theme && darkQuery.matches);
 
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+const categoryFilters = openCategoryFilters();
 let onThemeChange: (() => void) | undefined;
 
 function hasSavedTheme(): boolean {
@@ -162,6 +165,8 @@ const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggl
 const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const holidayNotice = document.querySelector<HTMLElement>('#holiday-notice')!;
+const noWebglHolidayNotice = document.querySelector<HTMLElement>('#no-webgl-holiday-notice')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const pinButton = document.querySelector<HTMLButtonElement>('#drop-pin-button')!;
@@ -205,6 +210,60 @@ titleCard.addEventListener('keydown', (event) => {
   }
 });
 
+const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
+
+function readDismissedHolidayDate(): string | null {
+  try {
+    return sessionStorage.getItem(DISMISSED_HOLIDAY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedHolidayDate(date: string): void {
+  try {
+    sessionStorage.setItem(DISMISSED_HOLIDAY_KEY, date);
+  } catch {}
+}
+
+let dismissedHolidayDate: string | null = readDismissedHolidayDate();
+let renderedHolidayKey: string | null = null;
+
+function syncHolidayNotice(): void {
+  const activeDate = previewDay ?? dateInIst(new Date());
+  const isDismissed = dismissedHolidayDate === activeDate;
+  const message = isDismissed ? null : formatHolidayNotice(activeDate, holidays);
+  const nextKey = `${activeDate}:${isDismissed ? 'dismissed' : (message ?? 'none')}`;
+  if (nextKey === renderedHolidayKey) return;
+  renderedHolidayKey = nextKey;
+
+  if (!message) {
+    holidayNotice.hidden = true;
+    noWebglHolidayNotice.hidden = true;
+    positionBelowTitleCard();
+    return;
+  }
+
+  holidayNotice.replaceChildren();
+  const text = document.createElement('span');
+  text.textContent = message;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Dismiss holiday notice');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', () => {
+    dismissedHolidayDate = activeDate;
+    writeDismissedHolidayDate(activeDate);
+    syncHolidayNotice();
+  });
+  holidayNotice.append(text, dismiss);
+  holidayNotice.hidden = false;
+
+  noWebglHolidayNotice.textContent = message;
+  noWebglHolidayNotice.hidden = false;
+  positionBelowTitleCard();
+}
+
 function showPlaceNotFound(id: string): void {
   showNotice(`Place not found: "${id}"`);
 }
@@ -242,6 +301,8 @@ const titleObserver = new ResizeObserver(positionBelowTitleCard);
 titleObserver.observe(mapTools);
 window.addEventListener('resize', positionBelowTitleCard);
 positionBelowTitleCard();
+syncHolidayNotice();
+window.setInterval(syncHolidayNotice, 60_000);
 
 const placeButtons = new Map<string, HTMLButtonElement>();
 let lastHandledHash = window.location.hash;
@@ -341,7 +402,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
   map.addControl(new ResetNorthControl(), 'bottom-right');
-  const legend = renderLegend();
+  if (document.fullscreenEnabled) {
+    map.addControl(
+      new FullscreenControl({ container: document.documentElement }),
+      'bottom-right'
+    );
+  }
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -378,21 +444,45 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let openNowOnly = false;
   let openNowTimer: number | undefined;
 
-  function applyOpenNowFilter(): void {
-    const openIds = openNowOnly ? getOpenPlaceIds(places.features, new Date(), holidays) : undefined;
-    const idFilter: ExpressionSpecification | undefined = openIds
+  function applyMapFilters(): void {
+    const enabled = categoryFilters.enabled();
+
+    const categoryFilter: ExpressionSpecification = [
+      'in',
+      ['get', 'category'],
+      ['literal', enabled],
+    ];
+
+    const openIds = openNowOnly
+      ? getOpenPlaceIds(places.features, new Date(), holidays)
+      : undefined;
+
+    const openNowFilter: ExpressionSpecification | undefined = openIds
       ? ['in', ['get', 'id'], ['literal', openIds]]
       : undefined;
 
-    if (map.getLayer('places')) map.setFilter('places', idFilter ?? null);
-    if (map.getLayer('place-icons')) map.setFilter('place-icons', idFilter ?? null);
-    if (map.getLayer('place-labels')) map.setFilter('place-labels', idFilter ?? null);
-    if (map.getLayer('event-rings')) map.setFilter('event-rings', idFilter ?? null);
-    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
-    if (map.getLayer('place-labels')) {
-      map.setFilter('place-labels', idFilter ? ['all', LABEL_ZOOM_FILTER, idFilter] : LABEL_ZOOM_FILTER);
+    const combinedFilter: ExpressionSpecification = openNowFilter
+      ? ['all', categoryFilter, openNowFilter]
+      : categoryFilter;
+
+    for (const layerId of ['places', 'place-icons', 'event-rings']) {
+      if (map.getLayer(layerId)) {
+        map.setFilter(layerId, combinedFilter);
+      }
     }
+
+    if (map.getLayer('place-labels')) {
+      map.setFilter('place-labels', [
+        'all',
+        LABEL_ZOOM_FILTER,
+        combinedFilter,
+      ]);
+    }
+
+    syncFallbackLabels(openIds ? new Set(openIds) : undefined);
   }
+
+  const legend = renderLegend(applyMapFilters);
 
   function setOpenNow(enabled: boolean): void {
     openNowOnly = enabled;
@@ -402,9 +492,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     window.clearInterval(openNowTimer);
     openNowTimer = undefined;
     if (enabled) {
-      openNowTimer = window.setInterval(applyOpenNowFilter, 15_000);
+      openNowTimer = window.setInterval(applyMapFilters, 15_000);
     }
-    applyOpenNowFilter();
+    applyMapFilters();
   }
 
   openNowButton.addEventListener('click', () => setOpenNow(!openNowOnly));
@@ -494,13 +584,26 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const labels = places.features.map(({ properties, geometry }) => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
+    element.dataset.category = properties.category;
     element.textContent = properties.name;
+
     return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
   });
+
   function syncFallbackLabels(openIds?: Set<string>): void {
     labels.forEach((label, index) => {
+      const element = label.getElement();
+      const category = element.dataset.category as keyof typeof CATEGORIES;
       const id = places.features[index]?.properties.id;
-      const isVisible = !usingRemoteStyle && (!openIds || (id !== undefined && openIds.has(id)));
+
+      const categoryEnabled = categoryFilters.isEnabled(category);
+      element.hidden = !categoryEnabled;
+
+      const isVisible =
+        !usingRemoteStyle &&
+        categoryEnabled &&
+        (!openIds || (id !== undefined && openIds.has(id)));
+
       if (isVisible) label.addTo(map);
       else label.remove();
     });
@@ -508,7 +611,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.on('load', () => {
     addPlaces();
-    syncFallbackLabels();
+    applyMapFilters();
     void basemapLoader.load();
   });
   map.on('style.load', () => {
@@ -516,7 +619,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
     addPlaces();
-    applyOpenNowFilter();
+    applyMapFilters();
     if (usingRemoteStyle) updateBasemapTheme();
   });
 
@@ -760,7 +863,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const here = eventsByPlace.get(place.properties.id);
     if (!here) return undefined;
     const heading = previewDay ? formatDay(previewDay) : 'Today';
-    return eventList(here, heading, previewDay ? null : Date.now());
+    const link = placeShareUrl(location, place.properties.id);
+    return eventList(here, heading, previewDay ? null : Date.now(), place.properties.name, link);
   }
 
   refreshEvents();
@@ -1370,15 +1474,15 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(): HTMLElement {
+function renderLegend(applyMapFilters: () => void): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
-  aside.setAttribute('aria-label', 'Map legend');
+  aside.setAttribute('aria-label', 'Category filters');
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'legend-toggle';
-  toggle.textContent = 'Legend';
+  toggle.textContent = 'Categories';
 
   const setOpen = (next: boolean): void => {
     toggle.setAttribute('aria-expanded', String(next));
@@ -1392,19 +1496,71 @@ function renderLegend(): HTMLElement {
     setOpen(aside.dataset.open !== 'true');
   });
 
+  const checkboxes: HTMLInputElement[] = [];
   const list = document.createElement('ul');
   list.className = 'legend-list';
 
-  for (const { label, color, darkColor } of Object.values(CATEGORIES)) {
+  const emptyMessage = document.createElement('p');
+  emptyMessage.className = 'legend-empty';
+  emptyMessage.textContent = 'No categories shown';
+  emptyMessage.setAttribute('role', 'status');
+
+  for (const [category, { label, color, darkColor }] of Object.entries(
+    CATEGORIES,
+  )) {
     const item = document.createElement('li');
-    item.className = 'legend-item';
-    item.style.setProperty('--dot-light', color);
-    item.style.setProperty('--dot-dark', darkColor);
-    item.textContent = label;
+
+    const categoryLabel = document.createElement('label');
+    categoryLabel.className = 'legend-item';
+    categoryLabel.style.setProperty('--dot-light', color);
+    categoryLabel.style.setProperty('--dot-dark', darkColor);
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'category-filter-checkbox';
+    checkbox.checked = categoryFilters.isEnabled(
+      category as keyof typeof CATEGORIES,
+    );
+    checkboxes.push(checkbox);
+
+    const text = document.createElement('span');
+    text.textContent = label;
+
+    checkbox.addEventListener('change', () => {
+      categoryFilters.setEnabled(
+        category as keyof typeof CATEGORIES,
+        checkbox.checked,
+      );
+
+      applyMapFilters();
+      emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+    });
+
+    categoryLabel.append(checkbox, text);
+    item.append(categoryLabel);
     list.append(item);
   }
 
-  aside.append(toggle, list);
+  const showAllButton = document.createElement('button');
+  showAllButton.type = 'button';
+  showAllButton.className = 'legend-show-all';
+  showAllButton.textContent = 'Show all';
+
+  showAllButton.addEventListener('click', () => {
+    categoryFilters.showAll();
+
+    checkboxes.forEach((checkbox) => {
+      checkbox.checked = true;
+    });
+
+    applyMapFilters();
+    emptyMessage.hidden = true;
+  });
+
+  emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+
+  aside.append(toggle, list, showAllButton, emptyMessage);
   document.body.append(aside);
+
   return aside;
 }
