@@ -201,12 +201,17 @@ body {
   outline-offset: -3px;
 }
 
+#no-webgl-pin,
 #no-webgl-place-details {
   padding: 12px;
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);
+}
+
+#no-webgl-pin {
+  margin-bottom: 12px;
 }
 
 #no-webgl-place-details h2,
@@ -1119,12 +1124,79 @@ body {
   color: #991b1b;
 }
 
+.place-hours[data-state='unsure'] {
+  color: #92400e;
+}
+
+:root[data-theme='dark'] .place-hours[data-state='unsure'] {
+  color: #fbbf24;
+}
+
 :root[data-theme='dark'] .place-hours[data-state='open'] {
   color: #4ade80;
 }
 
 :root[data-theme='dark'] .place-hours[data-state='closed'] {
   color: #f87171;
+}
+
+.place-nearby {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.place-nearby summary {
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.place-nearby summary:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: -2px;
+}
+
+.place-nearby ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-nearby button {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-nearby button:hover {
+  background: var(--hover);
+}
+
+.place-nearby button:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: -2px;
+}
+
+.place-nearby-name {
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.place-nearby-distance {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .weekly-hours {
@@ -1165,6 +1237,12 @@ body {
   text-align: right;
 }
 
+.weekly-hours td small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .weekly-hours [aria-current] {
   background: var(--hover);
   color: var(--navy);
@@ -1176,14 +1254,14 @@ body {
   font-size: 11px;
 }
 
-.place:has(.weekly-hours[open]) {
+.place:has(.weekly-hours[open], .place-nearby[open]) {
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 @media (max-width: 640px) and (orientation: portrait) {
-  .place:has(.weekly-hours[open]) {
+  .place:has(.weekly-hours[open], .place-nearby[open]) {
     max-height: max(120px, calc(100dvh - var(--below-tools) - 126px));
   }
 }
@@ -1197,8 +1275,14 @@ body {
     margin-top: 3px;
   }
 
-  .weekly-hours summary {
+  .weekly-hours summary,
+  .place-nearby summary {
     padding: 5px 0;
+  }
+
+  .place-nearby button {
+    min-height: 28px;
+    padding-block: 2px;
   }
 
   .weekly-hours th,
@@ -1208,7 +1292,8 @@ body {
 }
 
 @media (max-width: 800px) and (max-height: 500px) and (orientation: landscape) {
-  body:has(.maplibregl-popup .weekly-hours) .map-tools.compact {
+  body:has(.maplibregl-popup .weekly-hours) .map-tools.compact,
+  body:has(.maplibregl-popup .place-nearby) .map-tools.compact {
     max-width: max(240px, calc(100vw - 300px));
   }
 
@@ -1376,4 +1461,94 @@ body {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
+}
+
+#print-picker {
+  box-sizing: border-box;
+  width: min(26rem, 94vw);
+  max-height: 88dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+#print-picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#print-picker::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#print-picker h2 {
+  font-size: 18px;
+  margin: 0;
+}
+
+#print-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+#print-picker label:hover {
+  background: var(--hover);
+}
+
+.print-options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+}
+
+.print-options .legend-item,
+#print-picker > label {
+  font-weight: 600;
+}
+
+.print-options label:not(.legend-item) {
+  margin-left: 18px;
+}
+
+.print-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.print-actions output {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.print-actions button {
+  background: var(--surface);
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.print-actions .print-confirm {
+  background: var(--navy);
+  color: var(--surface);
+}
+
+.print-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

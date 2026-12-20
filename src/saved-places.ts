@@ -93,6 +93,8 @@ export interface SavedPlacesUi {
   opened(place: Place): void;
   /** A star button for the open place. Only the last one made is kept up to date. */
   createStarButton(place: Place): HTMLButtonElement;
+  /** Refreshes chip labels when the display language changes. */
+  refreshLabels(): void;
 }
 
 /** Shows the saved places as a row of chips. `focusWhenEmpty` gets focus when the last chip goes. */
@@ -102,6 +104,7 @@ export function setUpSavedPlaces(
   places: readonly Place[],
   onChoose: (place: Place, chip: HTMLButtonElement) => void,
   focusWhenEmpty: () => HTMLElement,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): SavedPlacesUi | undefined {
   if (!saved) return undefined;
 
@@ -146,19 +149,19 @@ export function setUpSavedPlaces(
     if (existing) return existing;
 
     const place = placesById.get(id)!;
-    const { name } = place.properties;
+    const shown = getPlaceName(place);
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'saved-place-open';
-    open.textContent = name;
-    open.title = name;
+    open.textContent = shown;
+    open.title = shown;
     open.addEventListener('click', () => onChoose(place, open));
 
     const unstar = document.createElement('button');
     unstar.type = 'button';
     unstar.className = 'saved-place-unstar';
     unstar.textContent = '★';
-    unstar.setAttribute('aria-label', `Remove ${name} from starred`);
+    unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
       const index = [...starredList.children].indexOf(item);
       saved!.toggleStar(id);
@@ -179,7 +182,14 @@ export function setUpSavedPlaces(
     list.hidden = ids.length === 0;
     list.replaceChildren(
       ...ids.map((id) => {
-        const { item, unstar } = chipFor(id);
+        const { item, open, unstar } = chipFor(id);
+        const place = placesById.get(id);
+        if (place) {
+          const shown = getPlaceName(place);
+          open.textContent = shown;
+          open.title = shown;
+          unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
+        }
         unstar.hidden = !starred;
         return item;
       }),
@@ -205,14 +215,15 @@ export function setUpSavedPlaces(
       render();
     },
     createStarButton(place) {
-      const { id, name } = place.properties;
+      const { id } = place.properties;
+      const shown = getPlaceName(place);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'place-share-button';
       syncStarButton = () => {
         const starred = saved.isStarred(id);
         button.textContent = starred ? '★ Starred' : '☆ Star';
-        button.setAttribute('aria-label', starred ? `Remove ${name} from starred` : `Add ${name} to starred`);
+        button.setAttribute('aria-label', starred ? `Remove ${shown} from starred` : `Add ${shown} to starred`);
       };
       syncStarButton();
       button.addEventListener('click', () => {
@@ -220,6 +231,9 @@ export function setUpSavedPlaces(
         render();
       });
       return button;
+    },
+    refreshLabels() {
+      render();
     },
   };
 }
