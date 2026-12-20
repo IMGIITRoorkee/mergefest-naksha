@@ -33,7 +33,13 @@ import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { describeNearby, nearbyPlaces } from './nearby.ts';
-import { getOpenPlaceIds, openNowNoteText } from './open-now.ts';
+import {
+  formatChosenTimeLabel,
+  formatIstInputValue,
+  getOpenPlaceIds,
+  openNowNoteText,
+  parseIstInputValue,
+} from './open-now.ts';
 import { OpenedPlace } from './opened-place.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
@@ -215,6 +221,14 @@ const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
 const placesList = document.querySelector<HTMLUListElement>('#places-list')!;
 const placeDetails = document.querySelector<HTMLDivElement>('#no-webgl-place-details')!;
 const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggle')!;
+const openAtButton = document.querySelector<HTMLButtonElement>('#open-at-button')!;
+const openAtPicker = document.querySelector<HTMLDivElement>('#open-at-picker')!;
+const openAtInput = document.querySelector<HTMLInputElement>('#open-at-input')!;
+const openAtApply = document.querySelector<HTMLButtonElement>('#open-at-apply')!;
+const openAtCancel = document.querySelector<HTMLButtonElement>('#open-at-cancel')!;
+const openAtBanner = document.querySelector<HTMLDivElement>('#open-at-banner')!;
+const openAtBannerText = document.querySelector<HTMLSpanElement>('#open-at-banner-text')!;
+const openAtReset = document.querySelector<HTMLButtonElement>('#open-at-reset')!;
 const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
@@ -428,7 +442,12 @@ function createPinLinkControl(pin: DroppedPin): HTMLElement {
   });
 }
 
-const mapToolbar: MapToolbar = { buttons: [listButton, printButton, openNowButton, pinButton], openNowNote };
+const initialPreviewMs = previewTimeFrom(location.search);
+let chosenTime: Date | undefined = initialPreviewMs !== null ? new Date(initialPreviewMs) : undefined;
+function effectiveTime(): Date {
+  return chosenTime ?? new Date();
+}
+const mapToolbar: MapToolbar = { buttons: [listButton, printButton, openNowButton, openAtButton, pinButton], openNowNote };
 
 function showTextView(): void {
   syncMapToolbar(mapToolbar, false, false);
@@ -631,7 +650,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   const LABEL_ZOOM_FILTER: ExpressionSpecification = ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]];
-  let openNowOnly = false;
+  let openNowOnly = chosenTime !== undefined;
   let openNowTimer: number | undefined;
   // The places from "Show all N on the map", until the search is cleared.
   let searchHighlight: SearchHighlight | undefined;
@@ -646,10 +665,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       ['literal', enabled],
     ];
 
-    const noteText = openNowNoteText(new Date(), holidays);
+    const activeNow = effectiveTime();
+    const noteText = openNowNoteText(activeNow, holidays, Boolean(chosenTime));
     if (openNowNote.textContent !== noteText) openNowNote.textContent = noteText;
     const openIds = openNowOnly
-      ? getOpenPlaceIds(places.features, new Date(), holidays)
+      ? getOpenPlaceIds(places.features, activeNow, holidays)
       : undefined;
 
     const openNowFilter: ExpressionSpecification | undefined = openIds
@@ -725,7 +745,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function currentOpenIds(): Set<string> | undefined {
-    return openNowOnly ? new Set(getOpenPlaceIds(places.features, new Date(), holidays)) : undefined;
+    return openNowOnly ? new Set(getOpenPlaceIds(places.features, effectiveTime(), holidays)) : undefined;
+  }
+  function isOpenUnderActiveFilter(place: Place): boolean {
+    const openIds = currentOpenIds();
+    return !openIds || openIds.has(place.properties.id);
   }
 
   /** The title card, legend and map buttons: the parts of the map that are covered. */
@@ -771,20 +795,103 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   const legend = renderLegend(places.features, applyMapFilters);
 
+  let placeListController: { refresh: () => void } | undefined;
+  let placeSearchController: { refresh: () => void } | undefined;
+
+  function syncTimeQueryParam(time: Date | undefined): void {
+    const url = new URL(window.location.href);
+    if (time) {
+      url.searchParams.set('time', formatIstInputValue(time));
+    } else {
+      url.searchParams.delete('time');
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }
+
+  function syncChosenTimeUi(): void {
+    const active = chosenTime !== undefined;
+    openAtBanner.hidden = !active;
+    openAtButton.dataset.active = String(active);
+    if (chosenTime) {
+      openAtBannerText.textContent = `Previewing ${formatChosenTimeLabel(chosenTime)}`;
+      openAtInput.value = formatIstInputValue(chosenTime);
+    } else {
+      openAtBannerText.textContent = '';
+    }
+  }
+
+  function refreshOpenViews(): void {
+    applyMapFilters();
+    placeListController?.refresh();
+    placeSearchController?.refresh();
+    if (opened.place) {
+      openPopup(opened.place, map.getCanvas(), { updateHistory: false, focus: false });
+    }
+    positionBelowTitleCard();
+  }
+
+  function setChosenTime(next: Date | undefined): void {
+    chosenTime = next;
+    syncTimeQueryParam(next);
+    lighting.setPreviewTime(next ? next.getTime() : null);
+    syncChosenTimeUi();
+    if (next && !openNowOnly) {
+      setOpenNow(true);
+      return;
+    }
+    window.clearInterval(openNowTimer);
+    openNowTimer = undefined;
+    if (openNowOnly && !chosenTime) {
+      openNowTimer = window.setInterval(applyMapFilters, 15_000);
+    }
+    refreshOpenViews();
+  }
+
   function setOpenNow(enabled: boolean): void {
     openNowOnly = enabled;
     openNowButton.setAttribute('aria-pressed', String(enabled));
     syncMapToolbar(mapToolbar, true, enabled);
-    positionBelowTitleCard();
     window.clearInterval(openNowTimer);
     openNowTimer = undefined;
-    if (enabled) {
+    if (enabled && !chosenTime) {
       openNowTimer = window.setInterval(applyMapFilters, 15_000);
     }
-    applyMapFilters();
+    refreshOpenViews();
+  }
+
+  function setPickerOpen(open: boolean): void {
+    openAtPicker.hidden = !open;
+    openAtButton.setAttribute('aria-expanded', String(open));
+    if (open && !openAtInput.value) {
+      openAtInput.value = formatIstInputValue(effectiveTime());
+    }
+    positionBelowTitleCard();
+    if (open) openAtInput.focus();
   }
 
   openNowButton.addEventListener('click', () => setOpenNow(!openNowOnly));
+  openAtButton.addEventListener('click', () => setPickerOpen(Boolean(openAtPicker.hidden)));
+  openAtCancel.addEventListener('click', () => {
+    setPickerOpen(false);
+    openAtButton.focus();
+  });
+  openAtApply.addEventListener('click', () => {
+    const parsed = parseIstInputValue(openAtInput.value);
+    if (!parsed) return;
+    setPickerOpen(false);
+    setChosenTime(parsed);
+  });
+  openAtReset.addEventListener('click', () => {
+    setPickerOpen(false);
+    setChosenTime(undefined);
+    openNowButton.focus();
+  });
+
+  syncChosenTimeUi();
+  if (openNowOnly) {
+    openNowButton.setAttribute('aria-pressed', 'true');
+    syncMapToolbar(mapToolbar, true, true);
+  }
 
   function addPlaces(): void {
     if (map.getSource('places')) return;
@@ -1006,7 +1113,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       () => openPopup(place, returnFocusTo),
     );
   }
-  setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton), (p) => displayPlaceName(p, currentLang));
+  placeListController = setUpPlaceList(
+    listButton,
+    listDialog,
+    places.features,
+    (place) => selectPlace(place, listButton),
+    (p) => displayPlaceName(p, currentLang),
+    isOpenUnderActiveFilter,
+  );
   setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => selectPlace(place, todayButton));
   // Paper is white, so the printed map is always the light one.
   setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
@@ -1102,7 +1216,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     { capture: true },
   );
 
-  setUpPlaceSearch(
+  placeSearchController = setUpPlaceSearch(
     searchInput,
     searchClear,
     searchResults,
@@ -1120,6 +1234,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       show: showSearchResults,
       reset: clearSearchHighlight,
     },
+    isOpenUnderActiveFilter,
   );
   // Escape puts the map back from "Show all", from the search box or the map,
   // but not from a popup, another field or a dialog. It runs before the
@@ -1686,7 +1801,7 @@ function appendHours(root: HTMLElement, raw?: string): number | undefined {
 
   let displayedDate = '';
   const updateStatus = () => {
-    const now = new Date();
+    const now = effectiveTime();
     const status = getOpeningStatus(schedule, now, holidays);
     if (hours.textContent !== status.text) hours.textContent = status.text;
     hours.dataset.state = status.isUnsure ? 'unsure' : status.isOpen ? 'open' : 'closed';

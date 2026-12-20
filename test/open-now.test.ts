@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getOpenPlaceIds, openNowNoteText } from '../src/open-now.ts';
+import {
+  formatChosenTimeLabel,
+  formatIstInputValue,
+  getOpenPlaceIds,
+  openNowNoteText,
+  parseIstInputValue,
+} from '../src/open-now.ts';
 import type { Holiday } from '../src/holidays.ts';
 import type { Place } from '../src/places.ts';
 
@@ -63,5 +69,25 @@ test('the note says what is left out on a holiday in India', () => {
   assert.equal(
     openNowNoteText(new Date('2026-12-25T00:00+05:30'), holidays),
     `${usual} Places whose hours may differ today (Christmas Day) are left out.`,
+  );
+});
+
+test('formats and parses IST datetime-local strings and custom-time notes', () => {
+  const chosen = parseIstInputValue('2026-12-21T21:00');
+  assert.ok(chosen);
+  assert.equal(chosen.toISOString(), '2026-12-21T15:30:00.000Z');
+  assert.equal(formatIstInputValue(chosen), '2026-12-21T21:00');
+  assert.equal(formatChosenTimeLabel(chosen), 'Mon, 21 Dec · 21:00 IST');
+  assert.equal(parseIstInputValue('not-a-date'), null);
+
+  const holidays: Holiday[] = [{ date: '2026-12-25', name: 'Christmas Day' }];
+  assert.equal(
+    openNowNoteText(chosen, holidays, true),
+    'Showing only places with known opening hours open at Mon, 21 Dec · 21:00 IST.',
+  );
+  const christmas = parseIstInputValue('2026-12-25T11:30')!;
+  assert.equal(
+    openNowNoteText(christmas, holidays, true),
+    'Showing only places with known opening hours open at Fri, 25 Dec · 11:30 IST. Places whose hours may differ on Christmas Day are left out.',
   );
 });
