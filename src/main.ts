@@ -889,6 +889,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     openAtButton.focus();
   });
   openAtApply.addEventListener('click', () => {
+    if (!openAtInput.reportValidity()) return;
     const parsed = parseIstInputValue(openAtInput.value);
     if (!parsed) return;
     setPickerOpen(false);
