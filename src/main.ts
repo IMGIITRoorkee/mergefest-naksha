@@ -39,7 +39,8 @@ import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
-import { setUpPlaceList } from './place-list.ts';
+import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
+import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
 import { formatDigipin } from './digipin.ts';
@@ -962,19 +963,68 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   });
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
+  // Mouse clicks stay on the rendered dot; touch gets a larger nearest-dot target.
   map.on('click', 'places', (event) => {
-    if (mapTools.hidden) return;
+    if (lastInputWasTouch) return;
+    if (mapTools.hidden || mapGestureMoved) {
+      mapGestureMoved = false;
+      return;
+    }
     const id = event.features?.[0]?.properties.id;
     const place = findPlace(typeof id === 'string' ? id : undefined);
     if (place) openPopup(place, map.getCanvas());
   });
+
+  map.on('click', (event) => {
+    if (!lastInputWasTouch) return;
+    if (mapTools.hidden || mapGestureMoved || !map.getLayer('places')) {
+      mapGestureMoved = false;
+      return;
+    }
+
+    const hitRadius = 22;
+    const features = map.queryRenderedFeatures(
+      [
+        [event.point.x - hitRadius, event.point.y - hitRadius],
+        [event.point.x + hitRadius, event.point.y + hitRadius],
+      ],
+      { layers: ['places'] },
+    );
+
+    const seen = new Set<string>();
+    const dots: DotCandidate<Place>[] = [];
+    for (const feature of features) {
+      const id = feature.properties.id;
+      if (typeof id !== 'string' || seen.has(id) || feature.geometry.type !== 'Point') continue;
+      seen.add(id);
+      const place = findPlace(id);
+      if (!place) continue;
+      const screen = map.project(feature.geometry.coordinates as [number, number]);
+      dots.push({ value: place, point: { x: screen.x, y: screen.y } });
+    }
+
+    const result = findNearestDot(event.point, dots, hitRadius);
+    if (!result) return;
+
+    const choices = result.overlaps.map((dot) => dot.value);
+    if (choices.length > 1) {
+      showPlaceChoices(
+        choices,
+        (place) => openPopup(place, map.getCanvas()),
+        map.getCanvas(),
+        (place) => displayPlaceName(place, currentLang),
+      );
+    } else {
+      openPopup(result.nearest.value, map.getCanvas());
+    }
+  });
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
-  // A press this close to a place's dot is meant for the dot, not for a pin.
+  // A press close to a place's dot is meant for the dot, not for a pin.
   const DOT_HIT_PX = 12;
-  function isOnPlaceDot({ x, y }: ScreenPoint): boolean {
+  function isOnPlaceDot({ x, y }: ScreenPoint, radius = DOT_HIT_PX): boolean {
     if (!map.getLayer('places')) return false;
     return map.queryRenderedFeatures(
-      [[x - DOT_HIT_PX, y - DOT_HIT_PX], [x + DOT_HIT_PX, y + DOT_HIT_PX]],
+      [[x - radius, y - radius], [x + radius, y + radius]],
       { layers: ['places'] },
     ).length > 0;
   }
@@ -1086,6 +1136,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   });
 
   let lastInputWasTouch = false;
+  let mapGestureMoved = false;
+  const mapPointers = new Map<number, { x: number; y: number }>();
+  const mapCanvasContainer = map.getCanvasContainer();
+
+  mapCanvasContainer.addEventListener('pointerdown', (event) => {
+    if (mapPointers.size === 0) mapGestureMoved = false;
+    mapPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (mapPointers.size > 1) mapGestureMoved = true;
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    const start = mapPointers.get(event.pointerId);
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) {
+      mapGestureMoved = true;
+    }
+  }, true);
+
+  const finishMapPointer = (event: PointerEvent) => mapPointers.delete(event.pointerId);
+  document.addEventListener('pointerup', finishMapPointer, true);
+  document.addEventListener('pointercancel', finishMapPointer, true);
+
   // Track input before the popup handles a tap or Escape.
   document.addEventListener(
     'pointerdown',
@@ -1545,7 +1616,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   const longPress = createLongPress({
-    canStart: (point) => !mapTools.hidden && !isOnPlaceDot(point),
+    canStart: (point) => !mapTools.hidden && !isOnPlaceDot(point, lastInputWasTouch ? 22 : DOT_HIT_PX),
     onLongPress: (point) => {
       navigator.vibrate?.(15);
       dropPinAt(point);
