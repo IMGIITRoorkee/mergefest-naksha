@@ -40,6 +40,7 @@ import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
+import { setUpListPicker } from './named-lists.ts';
 import { setUpPlaceList } from './place-list.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
@@ -67,7 +68,7 @@ import {
 } from './search-results.ts';
 import { setUpPrint } from './print.ts';
 import { setUpTodayList } from './today-list.ts';
-import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
+import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import { SolarLighting } from './solar-lighting.ts';
@@ -219,6 +220,7 @@ const openNowButton = document.querySelector<HTMLButtonElement>('#open-now-toggl
 const openNowNote = document.querySelector<HTMLParagraphElement>('#open-now-note')!;
 const listButton = document.querySelector<HTMLButtonElement>('#place-list-button')!;
 const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
+const listPicker = document.querySelector<HTMLDialogElement>('#list-picker')!;
 const holidayNotice = document.querySelector<HTMLElement>('#holiday-notice')!;
 const noWebglHolidayNotice = document.querySelector<HTMLElement>('#no-webgl-holiday-notice')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
@@ -236,7 +238,10 @@ let fallbackHoursTimer: number | undefined;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
 
-const savedPlaces = openSavedPlaces((id) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds));
+const resolveSavedId = (id: string) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds);
+const savedPlaces = openSavedPlaces(resolveSavedId);
+const namedLists = openNamedPlaceLists(resolveSavedId);
+const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
 
@@ -429,7 +434,7 @@ function createPinLinkControl(pin: DroppedPin): HTMLElement {
   });
 }
 
-const mapToolbar: MapToolbar = { buttons: [listButton, printButton, openNowButton, pinButton], openNowNote };
+const mapToolbar: MapToolbar = { buttons: [printButton, openNowButton, pinButton], openNowNote };
 
 function showTextView(): void {
   syncMapToolbar(mapToolbar, false, false);
@@ -486,6 +491,7 @@ if (previewDay) {
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   showTextView();
+  setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace, (p) => displayPlaceName(p, currentLang));
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang));
   setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
@@ -1007,7 +1013,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       () => openPopup(place, returnFocusTo),
     );
   }
-  setUpPlaceList(listButton, listDialog, places.features, (place) => selectPlace(place, listButton), (p) => displayPlaceName(p, currentLang));
+  setUpPlaceList(listButton, listDialog, places.features, namedLists, (place) => selectPlace(place, listButton), (p) => displayPlaceName(p, currentLang));
   setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => selectPlace(place, todayButton));
   // Paper is white, so the printed map is always the light one.
   setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
@@ -1025,6 +1031,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     if (visible) {
       cancelMove?.();
+      listPicker.close();
       clearSearchHighlight();
       closePopupWithoutHistory();
       listDialog.close();
@@ -1033,7 +1040,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       showTextView();
       syncFallbackFromLocation();
     } else {
-      const focusedList = noWebgl.contains(document.activeElement);
+      const focusedList = listPicker.open || noWebgl.contains(document.activeElement);
+      listPicker.close();
       contextStatus.textContent = '';
       clearFallbackPlace();
       clearFallbackPin();
@@ -1664,9 +1672,10 @@ function refreshFallbackEvents(): void {
   replaceEvents(placeDetails, fallbackPlace, title.nextElementSibling!, title);
 }
 
-/** The star and "Share" buttons. */
+/** The saved-place and share actions for the open place. */
 function createPlaceActions(place: Place): HTMLElement {
   const actions = createShareControl(place);
+  actions.prepend(createAddToListButton(place));
   const star = savedPlacesUi?.createStarButton(place);
   if (star) actions.prepend(star);
   return actions;

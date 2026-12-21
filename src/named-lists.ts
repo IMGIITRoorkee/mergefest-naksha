@@ -1,0 +1,198 @@
+import type { Place } from './places.ts';
+import type { NamedPlaceLists } from './saved-places.ts';
+
+function nameForm(
+  name: string,
+  saveName: (name: string) => string | undefined,
+  close: () => void,
+): HTMLFormElement {
+  const form = document.createElement('form');
+  form.className = 'list-name-form';
+  const label = document.createElement('label');
+  label.textContent = 'List name';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = name;
+  label.append(input);
+  const error = document.createElement('p');
+  error.setAttribute('role', 'alert');
+  const save = document.createElement('button');
+  save.type = 'submit';
+  save.textContent = name ? 'Save name' : 'Create list';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', close);
+  form.append(label, error, save, cancel);
+
+  input.addEventListener('input', () => {
+    input.removeAttribute('aria-invalid');
+    error.textContent = '';
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const message = saveName(input.value);
+    if (message) {
+      input.setAttribute('aria-invalid', 'true');
+      error.textContent = message;
+      input.focus();
+    }
+  });
+  return form;
+}
+
+export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceLists) {
+  const title = dialog.querySelector('h2')!;
+  const body = dialog.querySelector<HTMLElement>('.place-list-body')!;
+  const choices = body.querySelector<HTMLElement>('.list-choices')!;
+  const newList = body.querySelector<HTMLButtonElement>('button')!;
+  let trigger: HTMLButtonElement | undefined;
+  let placeId: string;
+  let form: HTMLFormElement | undefined;
+
+  function renderChoices(focusId?: string): void {
+    let focus: HTMLInputElement | undefined;
+    choices.replaceChildren(...lists.all().map((list) => {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = list.placeIds.includes(placeId);
+      checkbox.addEventListener('change', () => lists.setMembership(list.id, placeId, checkbox.checked));
+      label.append(checkbox, list.name);
+      if (list.id === focusId) focus = checkbox;
+      return label;
+    }));
+    focus?.focus();
+  }
+
+  function clearForm(): void {
+    form?.remove();
+    form = undefined;
+    newList.hidden = false;
+  }
+
+  newList.addEventListener('click', () => {
+    form = nameForm('', (name) => {
+      const result = lists.create(name);
+      if ('error' in result) return result.error;
+      clearForm();
+      renderChoices(result.list.id);
+    }, () => {
+      clearForm();
+      newList.focus();
+    });
+    newList.after(form);
+    newList.hidden = true;
+    form.querySelector('input')!.focus();
+  });
+  dialog.querySelector('.place-list-close')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) trigger?.focus({ preventScroll: true });
+  });
+
+  return (place: Place): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'place-share-button add-to-list';
+    button.textContent = 'Add to list';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('click', () => {
+      trigger = button;
+      placeId = place.properties.id;
+      clearForm();
+      renderChoices();
+      dialog.showModal();
+      body.scrollTop = 0;
+      title.focus();
+    });
+    return button;
+  };
+}
+
+/** Rebuild on opening the dialog, so changes made in the picker are visible. */
+export function setUpMyLists(
+  section: HTMLElement,
+  lists: NamedPlaceLists,
+  places: readonly Place[],
+  choose: (place: Place) => void,
+  getPlaceName: (place: Place) => string,
+): () => void {
+  const heading = document.createElement('h3');
+  heading.textContent = 'My lists';
+  heading.tabIndex = -1;
+  const content = document.createElement('div');
+  content.className = 'my-lists';
+  section.append(heading, content);
+  const placesById = new Map(places.map((place) => [place.properties.id, place]));
+
+  function showEmpty(): void {
+    const empty = document.createElement('p');
+    empty.textContent = 'Create a list using Add to list on any place.';
+    content.replaceChildren(empty);
+  }
+
+  return () => {
+    const entries = lists.all();
+    if (!entries.length) {
+      showEmpty();
+      return;
+    }
+    content.replaceChildren(...entries.map((list) => {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = list.name;
+      const items = document.createElement('ul');
+      items.setAttribute('role', 'list');
+      for (const id of list.placeIds) {
+        const place = placesById.get(id);
+        if (!place) continue;
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = getPlaceName(place);
+        button.addEventListener('click', () => choose(place));
+        item.append(button);
+        items.append(item);
+      }
+      const empty = document.createElement('p');
+      empty.textContent = 'No places in this list.';
+      const actions = document.createElement('div');
+      actions.className = 'list-management';
+      const rename = document.createElement('button');
+      rename.type = 'button';
+      rename.textContent = 'Rename';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Delete list';
+      actions.append(rename, remove);
+      details.append(summary, items.childElementCount ? items : empty, actions);
+
+      rename.addEventListener('click', () => {
+        const close = () => {
+          form.remove();
+          actions.hidden = false;
+          rename.focus();
+        };
+        const form = nameForm(summary.textContent!, (name) => {
+          const result = lists.rename(list.id, name);
+          if ('error' in result) return result.error;
+          summary.textContent = result.list.name;
+          close();
+        }, close);
+        actions.after(form);
+        actions.hidden = true;
+        const input = form.querySelector('input')!;
+        input.focus();
+        input.select();
+      });
+      remove.addEventListener('click', () => {
+        const neighbor = details.nextElementSibling ?? details.previousElementSibling;
+        lists.remove(list.id);
+        details.remove();
+        if (!content.childElementCount) showEmpty();
+        (neighbor?.querySelector('summary') ?? heading).focus();
+      });
+      return details;
+    }));
+  };
+}
