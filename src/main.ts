@@ -1350,7 +1350,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const startHighlight = (): void => {
       if (clearHighlight || opened.popup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
       map.off('idle', startHighlight);
-      clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances);
+      clearHighlight = highlightBuilding(map, place.geometry.coordinates, showEntrances, place.properties.buildings);
     };
     startHighlight();
     if (!clearHighlight) map.on('idle', startHighlight);

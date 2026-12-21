@@ -14,11 +14,29 @@
 | `aliases` | no | Campus nicknames such as `["MGCL"]`. Different places cannot share an alias, even if the spelling uses different case, spaces or dots. |
 | `keywords` | no | Search terms for a particular place, such as `["study space"]` for a library. Places can share keywords. Each must have at least three characters after ignoring dots and spaces. Put terms that describe a whole category in `src/categories.ts` instead. |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
+| `buildings` | no | Every building of a place that has several, such as a hostel with separate blocks. See [Places with several buildings](#places-with-several-buildings). |
 | `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. Without a `PH` rule, the app says the hours may differ on those dates. |
 | `importance` | no | Optional label priority from `1` (most prominent, shown from zoom 14) to `3` (shown from zoom 15). When omitted, the category default is used. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
 When adding a new line, the order doesn't matter — `npm run check-data` tells you if anything is wrong, and `npm run fix-data` sorts places by `id` and puts the file in its standard layout.
+
+## Places with several buildings
+
+Selecting a place outlines the building its point is on. If the place has more, list them all in `buildings`, and they're outlined together:
+
+```json
+"osm": "way/408124389",
+"buildings": ["way/408124389", "way/408124365", "way/408149333", "way/408149335", "way/408149336"]
+```
+
+- Use the `way/…` or `relation/…` of each building outline on OpenStreetMap, not of the grounds around them.
+- Include the building in `osm` too, if it is one. Only the listed buildings are outlined.
+- Confirm each one on OpenStreetMap, for example by its name or by the named hostel boundary it's inside, or by visiting. Being nearby isn't enough. Say in your pull request how you confirmed each.
+- A building can belong to only one place, so no other place can list it or use it as its `osm`.
+- The map finds buildings by id in its background tiles, which are rebuilt weekly. One that's new on OpenStreetMap shows up after the next rebuild, and until then the others are still outlined.
+
+Leave `buildings` out for a place with a single building.
 
 ## Events
 

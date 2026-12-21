@@ -120,6 +120,39 @@ test('accepts, preserves and validates optional aliases', () => {
   }
 });
 
+test('accepts and preserves an optional list of buildings', () => {
+  const data = collection(place({ ...library, osm: 'way/1', buildings: ['way/1', 'relation/2'] }));
+  assert.deepEqual(validatePlaces(data), []);
+  assert.deepEqual(JSON.parse(formatPlaces(data as never)).features[0].properties.buildings, ['way/1', 'relation/2']);
+});
+
+test('rejects badly formed and repeated buildings', () => {
+  for (const buildings of ['way/1', [], {}]) {
+    assert.match(validatePlaces(collection(place({ ...library, buildings })))[0]!, /"buildings" must be a list/);
+  }
+  for (const osm of [1, 'way/0', 'node/1', '1', 'https://osm.org/way/1']) {
+    assert.match(validatePlaces(collection(place({ ...library, buildings: [osm] })))[0]!, /in "buildings" must look like/);
+  }
+  const repeated = validatePlaces(collection(place({ ...library, buildings: ['way/1', 'way/2', 'way/1'] })));
+  assert.equal(repeated.length, 1);
+  assert.match(repeated[0]!, /lists "way\/1" more than once/);
+});
+
+test('rejects a building claimed by two places, through "buildings" or "osm"', () => {
+  const far = [77.899, 29.866] as [number, number];
+  const annex = { ...library, id: 'annex', name: 'Annex' };
+  const both = validatePlaces(collection(
+    place({ ...library, buildings: ['way/1', 'way/2'] }), place({ ...annex, buildings: ['way/2'] }, far)));
+  assert.equal(both.length, 1);
+  assert.match(both[0]!, /"annex": "central-library" already lists the building "way\/2"/);
+  // Either order.
+  for (const [first, second] of [[{ buildings: ['way/2'] }, { osm: 'way/2' }], [{ osm: 'way/2' }, { buildings: ['way/2'] }]]) {
+    const errors = validatePlaces(collection(place({ ...library, ...first }), place({ ...annex, ...second }, far)));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0]!, /its "osm" is "way\/2", which .* lists as one of its buildings/);
+  }
+});
+
 test('rejects aliases shared by different places after normalizing them', () => {
   const data = collection(
     place({ ...library, aliases: ['MGCL'] }),
