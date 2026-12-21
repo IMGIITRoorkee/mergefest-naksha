@@ -8,6 +8,7 @@ import {
   parseIstInputValue,
 } from '../src/open-now.ts';
 import type { Holiday } from '../src/holidays.ts';
+import { getOpeningStatus, parseOpeningHours } from '../src/opening-hours.ts';
 import type { Place } from '../src/places.ts';
 
 function makePlace(id: string, openingHours?: string): Place {
@@ -89,5 +90,10 @@ test('formats and parses IST datetime-local strings and custom-time notes', () =
   assert.equal(
     openNowNoteText(christmas, holidays, true),
     'Showing only places with known opening hours open at Fri, 25 Dec · 11:30 IST. Places whose hours may differ on Christmas Day are left out.',
+  );
+  const schedule = parseOpeningHours('Mo-Su 08:30-24:00')!;
+  assert.equal(
+    getOpeningStatus(schedule, christmas, holidays, true).text,
+    'Usually open until 12 am · hours may differ (Christmas Day)',
   );
 });

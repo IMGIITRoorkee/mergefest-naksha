@@ -1,5 +1,7 @@
 import { CATEGORIES } from './categories.ts';
+import { setUpMyLists } from './named-lists.ts';
 import { groupPlaces, type Place } from './places.ts';
+import type { NamedPlaceLists } from './saved-places.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -9,6 +11,7 @@ export function setUpPlaceList(
   button: HTMLButtonElement,
   dialog: HTMLDialogElement,
   places: Place[],
+  lists: NamedPlaceLists,
   onChoose: (place: Place) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
@@ -30,60 +33,59 @@ export function setUpPlaceList(
 
   const body = document.createElement('div');
   body.className = 'place-list-body';
+  function choosePlace(place: Place): void {
+    // Restore focus first, then let onChoose move it to the place details.
+    dialog.close();
+    onChoose(place);
+  }
+  const myLists = document.createElement('section');
+  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName);
 
   function renderBody(): void {
-    body.replaceChildren();
+    body.replaceChildren(myLists);
     const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
-    if (visiblePlaces.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'place-list-empty';
-      empty.textContent = 'No places match the active open-hours filter.';
-      body.append(empty);
-      return;
-    }
-
     for (const group of groupPlaces(visiblePlaces)) {
       const { label, color, darkColor } = CATEGORIES[group.category];
 
       const heading = document.createElement('h3');
+      heading.className = 'place-list-category';
       heading.style.setProperty('--dot-light', color);
       heading.style.setProperty('--dot-dark', darkColor);
       heading.textContent = label;
 
       const list = document.createElement('ul');
+      // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
       list.setAttribute('role', 'list');
       for (const place of group.places) {
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.placeId = place.properties.id;
         choose.textContent = getPlaceName(place);
-        choose.addEventListener('click', () => {
-          dialog.close();
-          onChoose(place);
-        });
+        choose.addEventListener('click', () => choosePlace(place));
         const item = document.createElement('li');
         item.append(choose);
         list.append(item);
       }
-
-      const section = document.createElement('section');
-      section.append(heading, list);
-      body.append(section);
+      body.append(heading, list);
     }
   }
 
   renderBody();
-  dialog.replaceChildren(header, body);
+  dialog.setAttribute('aria-labelledby', title.id);
+  dialog.append(header, body);
 
   button.addEventListener('click', () => {
     renderBody();
+    refreshLists();
+    for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
+      const found = places.find((p) => p.properties.id === btn.dataset.placeId);
+      if (found) btn.textContent = getPlaceName(found);
+    }
+    // A modal <dialog> closes on Escape and returns focus to the button by itself.
     dialog.showModal();
+    body.scrollTop = 0;
     title.focus();
   });
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) dialog.close();
-  });
-  dialog.addEventListener('close', () => button.focus());
 
   return { refresh: renderBody };
 }
