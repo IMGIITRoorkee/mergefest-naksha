@@ -49,5 +49,6 @@
   {"type":"Feature","properties":{"id":"student-activity-centre","name":"Student Activity Centre","category":"student-life","osm":"way/1080933915","aliases":["SAC"]},"geometry":{"type":"Point","coordinates":[77.899749,29.866513]}},
   {"type":"Feature","properties":{"id":"swimming-pool","name":"Swimming Pool","category":"sports","osm":"node/3150787598"},"geometry":{"type":"Point","coordinates":[77.897393,29.866348]}},
   {"type":"Feature","properties":{"id":"vigyan-kunj-canteen","name":"Vigyan Kunj Canteen","category":"food","osm":"node/10155416038"},"geometry":{"type":"Point","coordinates":[77.9003,29.86214]}},
+  {"type":"Feature","properties":{"id":"water-resources-development-and-management","name":"Department of Water Resources Development and Management","category":"academic","osm":"way/358869181","aliases":["WRDM"]},"geometry":{"type":"Point","coordinates":[77.898302,29.863607]}},
   {"type":"Feature","properties":{"id":"wonder-mart","name":"Wonder Mart","category":"shops","osm":"node/11335932764","keywords":["convenience store","general store"]},"geometry":{"type":"Point","coordinates":[77.89657,29.870369]}}
 ]}
