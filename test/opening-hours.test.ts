@@ -391,3 +391,19 @@ test('handles IST day rollover when browser timezone is still on the previous da
   });
 });
 });
+
+test('a fifth Thursday shift stays open even when the next one is 119 days away', () => {
+  const schedule = parseOpeningHours('Th[5] 09:00-12:00')!;
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 31, 10, 0)), {
+    isOpen: true,
+    text: 'Open · closes at 12 pm',
+  });
+});
+
+test('at closing time the next fifth Thursday is shown across the year boundary', () => {
+  const schedule = parseOpeningHours('Th[5] 09:00-12:00')!;
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 31, 12, 0)), {
+    isOpen: false,
+    text: 'Closed · opens 29 Apr at 9 am',
+  });
+});
