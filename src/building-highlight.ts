@@ -423,7 +423,7 @@ function boundsOverlap(a: Bounds, b: Bounds): boolean {
 }
 
 /** Whether a point is inside a ring: a line from it to the east then crosses the ring an odd number of times. */
-function isInRing([lng, lat]: LngLat, ring: Ring): boolean {
+export function isInRing([lng, lat]: LngLat, ring: Ring): boolean {
   const crossings = segmentsOf(ring).filter(
     ([a, b]) =>
       a[1] > lat !== b[1] > lat && lng < a[0] + ((lat - a[1]) / (b[1] - a[1])) * (b[0] - a[0]),

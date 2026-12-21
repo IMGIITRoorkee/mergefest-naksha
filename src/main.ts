@@ -22,6 +22,7 @@ import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding, updateBuildingHighlightTheme } from './building-highlight.ts';
+import { BUILDING_USES } from './building-use.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -82,6 +83,7 @@ import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
+import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
 import { SolarLighting } from './solar-lighting.ts';
 import { previewTimeFrom } from './solar.ts';
 import {
@@ -105,6 +107,15 @@ let isDark =
   (!document.documentElement.dataset.theme && darkQuery.matches);
 
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+const satelliteToggle = document.querySelector<HTMLButtonElement>('#satellite-toggle')!;
+let satelliteOn = savedSatellite(browserStorage());
+
+function syncSatelliteUi(): void {
+  satelliteToggle.setAttribute('aria-pressed', String(satelliteOn));
+  satelliteToggle.textContent = satelliteOn ? '🗺️ Map' : '🛰️ Satellite';
+  satelliteToggle.setAttribute('aria-label', satelliteOn ? 'Switch to the map' : 'Switch to satellite photos');
+}
+syncSatelliteUi();
 const categoryFilters = openCategoryFilters();
 let onThemeChange: (() => void) | undefined;
 
@@ -389,6 +400,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function positionBelowTitleCard(): void {
+  if (document.body.classList.contains('has-overview')) return;
   const top = `${mapTools.getBoundingClientRect().bottom + 8}px`;
   document.body.style.setProperty('--below-tools', top);
 }
@@ -407,6 +419,7 @@ const filteredSelection = document.querySelector<HTMLElement>('#text-filter-sele
 const filteredSelectionNote = document.createElement('p');
 filteredSelectionNote.hidden = true;
 let textLegend: ReturnType<typeof renderLegend> | undefined;
+let syncOverview: ((place?: Place) => void) | undefined;
 let lastHandledHash = window.location.hash;
 
 function rememberPlace(place: Place): void {
@@ -425,10 +438,12 @@ function openFallbackPlace(place: Place, updateHistory = true): void {
   clearFallbackPin();
   if (updateHistory) rememberPlace(place);
   savedPlacesUi?.opened(place);
+  syncOverview?.(place);
   showPlaceDetails(place);
 }
 
 function clearFallbackPlace(): void {
+  syncOverview?.();
   window.clearInterval(fallbackHoursTimer);
   placeDetails.hidden = true;
   filteredSelectionNote.hidden = true;
@@ -551,6 +566,12 @@ if (previewDay) {
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
+  let highlight: ((place?: Place) => void) | undefined;
+  syncOverview = place => {
+    searchInput.value = place?.properties.name ?? '';
+    searchClear.hidden = !place;
+    highlight?.(place);
+  };
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace, (p) => displayPlaceName(p, currentLang));
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang));
@@ -565,6 +586,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (p) => displayPlaceName(p, currentLang),
   );
   syncFallbackFromLocation();
+
+  // Older basemap releases have no SVG. Search and the list work independently.
+  void import('./campus-overview.ts')
+    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace))
+    .then(select => {
+      if (!select) return;
+      highlight = select;
+      // The user may have navigated while the asset was loading.
+      highlight(findPlace(parsePlaceId(location.hash)));
+      // Keep a visible card in view across rotation without losing the user's
+      // place if they have already scrolled away to browse other rows.
+      new ResizeObserver(() => {
+        if (placeDetails.hidden) return;
+        const card = placeDetails.getBoundingClientRect();
+        const list = noWebgl.getBoundingClientRect();
+        if (placeDetails.contains(document.activeElement) ||
+            (card.top < list.bottom && card.bottom > list.top)) scrollToDetails();
+      }).observe(noWebgl);
+      if (!placeDetails.hidden) scrollToDetails();
+    })
+    .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
     if (window.location.hash === lastHandledHash) return;
@@ -843,7 +885,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     positionBelowTitleCard();
   }
 
-  const { element: legend, refresh: refreshMapLegend } = renderLegend(places.features, applyMapFilters);
+  const { element: legend, refresh: refreshMapLegend } = renderLegend(places.features, applyMapFilters, { buildings: true });
   document.body.append(legend);
 
   let placeListController: { refresh: () => void } | undefined;
@@ -1119,7 +1161,26 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     addPlaces();
     applyMapFilters();
     if (usingRemoteStyle) updateBasemapTheme();
+    if (satelliteOn) showSatellite();
     lighting.styleLoaded(usingRemoteStyle);
+  });
+
+  // Built once: with VITE_ESRI_KEY set at build time it's Esri, else Sentinel-2.
+  const imagery = satelliteSource(import.meta.env.VITE_ESRI_KEY);
+  // A new style drops the photos, so they are added again on every style.load.
+  function showSatellite(): void {
+    setSatellite(map, satelliteOn, isDark, () => {
+      satelliteOn = false;
+      saveSatellite(browserStorage(), false);
+      syncSatelliteUi();
+      showNotice('Satellite photos couldn\'t load, so this is the map instead.');
+    }, imagery);
+  }
+  satelliteToggle.addEventListener('click', () => {
+    satelliteOn = !satelliteOn;
+    saveSatellite(browserStorage(), satelliteOn);
+    syncSatelliteUi();
+    if (map.getStyle()) showSatellite();
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
@@ -1361,6 +1422,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.once('style.load', () => onThemeChange?.());
       return;
     }
+    if (satelliteOn) showSatellite();
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -2082,13 +2144,45 @@ function showPlaceDetails(place: Place): void {
 
   placeDetails.hidden = false;
   title.focus({ preventScroll: true });
+  scrollToDetails();
+}
+
+function scrollToDetails(): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(places: readonly Place[], onChange: () => void) {
+function legendHeading(title: string): HTMLElement {
+  const heading = document.createElement('h2');
+  heading.className = 'legend-heading';
+  heading.id = `legend-${title.toLowerCase()}`;
+  heading.textContent = title;
+  return heading;
+}
+
+function buildingsLegend(): [HTMLElement, HTMLElement] {
+  const heading = legendHeading('Buildings');
+
+  const list = document.createElement('ul');
+  list.className = 'legend-list legend-buildings';
+  // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
+  list.setAttribute('role', 'list');
+  list.setAttribute('aria-labelledby', heading.id);
+  for (const { label, color, darkColor } of Object.values(BUILDING_USES)) {
+    const item = document.createElement('li');
+    item.className = 'legend-item';
+    item.style.setProperty('--dot-light', color);
+    item.style.setProperty('--dot-dark', darkColor);
+    item.textContent = label;
+    list.append(item);
+  }
+  return [heading, list];
+}
+
+/** The category filters. The map's own legend also explains the building colours. */
+function renderLegend(places: readonly Place[], onChange: () => void, { buildings = false } = {}) {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
-  aside.setAttribute('aria-label', 'Category filters');
+  aside.setAttribute('aria-label', buildings ? 'Map legend' : 'Category filters');
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -2110,6 +2204,7 @@ function renderLegend(places: readonly Place[], onChange: () => void) {
   const checkboxes = new Map<Category, HTMLInputElement>();
   const list = document.createElement('ul');
   list.className = 'legend-list';
+  list.setAttribute('role', 'list');
   const counts = countByCategory(places);
 
   const emptyMessage = document.createElement('p');
@@ -2178,7 +2273,16 @@ function renderLegend(places: readonly Place[], onChange: () => void) {
   }
 
   refresh();
-  aside.append(toggle, list, showAllButton, emptyMessage);
+  const body = document.createElement('div');
+  body.className = 'legend-body';
+  body.append(list, showAllButton, emptyMessage);
+  if (buildings) {
+    const heading = legendHeading('Places');
+    list.setAttribute('aria-labelledby', heading.id);
+    body.prepend(heading);
+    body.append(...buildingsLegend());
+  }
+  aside.append(toggle, body);
 
   return { element: aside, refresh };
 }

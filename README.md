@@ -127,6 +127,7 @@ flowchart LR
 - `data/places.geojson` holds every place: an id, a name, a category, a point and, where there is one, the matching OpenStreetMap feature.
 - `src/categories.ts` lists the categories and their colours.
 - `src/places.ts` checks the data. CI runs it on every pull request.
+- `src/building-use.ts` lists what buildings are used for and their colours. `scripts/classify-buildings.ts` works out each building's use when the tiles are built: first from a place in `data/places.geojson`, then OpenStreetMap's `building` tag, then the mapped grounds it stands in, then a word like "Hostel" or "Department" in its name. A place you add recolours its building on the next tile build.
 - `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
 - `cards.html` makes a printable QR card for every place, at https://imgiitroorkee.github.io/mergefest-naksha/cards.html. `src/qr-card.ts` has the card's layout and its link, and `src/draw-card.ts` draws it. New places get a card automatically.
 
@@ -241,9 +242,18 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 <details>
 <summary><b>Publishing</b></summary>
 
-The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
+The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, that every building has a use, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
+The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
+
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. This allows a missing `campus.svg` in archives made before the overview was introduced.
+
+</details>
+
+<details>
+<summary><b>Satellite photos</b></summary>
+
+The Satellite switch uses [Sentinel-2 cloudless](https://cloudless.eox.at) by EOX (free for non-commercial use, CC BY-NC-SA 4.0), which is soft at campus zooms. For sharp photos, create an API key on a free [ArcGIS Location Platform](https://location.arcgis.com/) account with access to basemaps, restrict it to the site's address, and save it as the `ESRI_KEY` repository secret. The Publish site workflow passes it to the build as `VITE_ESRI_KEY`, and the switch then uses Esri World Imagery. The key ends up in the site's JavaScript, which is why it must be restricted to the site's address. Locally, `VITE_ESRI_KEY=... npm run dev` does the same.
 
 </details>
 
