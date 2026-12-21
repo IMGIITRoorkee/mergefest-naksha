@@ -1599,8 +1599,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   if (initialPinCode !== undefined) showPinFromCode(initialPinCode, map.getCanvas(), { updateHistory: false });
 
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
-    const { category, opening_hours, osm } = place.properties;
-    const shownName = displayPlaceName(place, currentLang);
+    const { name, category, opening_hours, osm, aliases } = place.properties;
     const { label, color, darkColor, icon } = CATEGORIES[category];
     const root = document.createElement('div');
     root.className = 'place';
@@ -1620,7 +1619,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     badge.setAttribute('aria-hidden', 'true');
     badge.innerHTML = categoryIconSvg(icon, 'currentColor', 12);
     tag.append(badge, label);
-    root.append(title, tag);
+    root.append(title);
+    const aliasEl = aliasLine(aliases);
+    if (aliasEl) root.append(aliasEl);
+    root.append(tag);
 
     const list = placeEvents(place);
     if (list) root.append(list);
@@ -1794,6 +1796,18 @@ function createReportLink(place: Place): HTMLAnchorElement {
   return link;
 }
 
+/** "Also called LHC" under a place's name, or nothing when it has no aliases. */
+function aliasLine(aliases: string[] | undefined): HTMLElement | undefined {
+  if (!aliases || aliases.length === 0) return undefined;
+  const line = document.createElement('p');
+  line.className = 'place-aliases';
+  const last = aliases[aliases.length - 1];
+  const rest = aliases.slice(0, -1);
+  line.textContent =
+    rest.length === 0 ? `Also called ${last}` : `Also called ${rest.join(', ')} or ${last}`;
+  return line;
+}
+
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
   placeDetails.replaceChildren();
@@ -1803,6 +1817,10 @@ function showPlaceDetails(place: Place): void {
   title.textContent = displayPlaceName(place, currentLang);
   const category = document.createElement('p');
   category.textContent = label;
+  placeDetails.append(title);
+  const aliasEl = aliasLine(place.properties.aliases);
+  if (aliasEl) placeDetails.append(aliasEl);
+  placeDetails.append(category);
   placeDetails.append(title, category);
   fallbackPlace = place;
   const eventsHere = placeEvents(place);
