@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { formatEvents, roorkeeTime, suggestPlaces } from '../scripts/event-data.ts';
 import { checkEvents } from '../src/events.ts';
 
-const event = { title: 'Open mic', place: 'hall', start: '2026-12-20T18:00+05:30', end: '2026-12-20T20:00+05:30' };
+const event = { id: 'open-mic', title: 'Open mic', place: 'hall', start: '2026-12-20T18:00+05:30', end: '2026-12-20T20:00+05:30' };
 const ids = new Set(['hall', 'lab']);
 
 test('Roorkee times keep their local date and use the IST offset', () => {
@@ -24,10 +24,10 @@ test('suggestions include tied closest ids and ignore case', () => {
 });
 
 test('duplicates use the instant, title and venue, regardless of end time', () => {
-  const repeat = { ...event, start: '2026-12-20T12:30Z', end: '2026-12-20T14:00Z' };
-  assert.match(checkEvents([event, repeat], ids).join(), /duplicate/);
-  assert.deepEqual(checkEvents([event, { ...event, place: 'lab' }, { ...event, title: 'Talk' },
-    { ...event, start: '2026-12-20T19:00+05:30' }], ids), []);
+  const repeat = { ...event, id: 'repeat', start: '2026-12-20T12:30Z', end: '2026-12-20T14:00Z' };
+  assert.match(checkEvents([event, repeat], ids).join(), /same title, place and start/);
+  assert.deepEqual(checkEvents([event, { ...event, id: 'lab', place: 'lab' }, { ...event, id: 'talk', title: 'Talk' },
+    { ...event, id: 'later', start: '2026-12-20T19:00+05:30' }], ids), []);
 });
 
 test('layout sorts by instant, place and title without mutating the input', () => {
@@ -74,5 +74,10 @@ test('add-event writes only after validation and preserves unrelated entries', t
   const url = 'https://example.org';
   const result = run('lab', start, '--url', url);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(readFileSync(file, 'utf8'), formatEvents([event, { ...event, place: 'lab', url }]));
+  const saved = readFileSync(file, 'utf8');
+  const [originalEvent, added] = JSON.parse(saved);
+  assert.deepEqual(originalEvent, event);
+  assert.match(added.id, /^[a-f0-9-]{36}$/);
+  assert.notEqual(added.id, event.id);
+  assert.equal(saved, formatEvents([event, { ...event, id: added.id, place: 'lab', url }]));
 });

@@ -6,11 +6,42 @@ import {
   pickBuilding,
   tileBounds,
   toPieces,
+  updateBuildingHighlightTheme,
   wallsOf,
   type TileFeature,
   type TileId,
 } from '../src/building-highlight.ts';
 import type { LngLat } from '../src/campus.ts';
+
+test('repaints the existing highlight in both directions and skips unavailable layers', () => {
+  const fill = 'building-highlight-fill';
+  const outline = 'building-highlight-outline';
+  type HighlightMap = Parameters<typeof updateBuildingHighlightTheme>[0];
+  const layers = new Set<string>();
+  const paints: Array<[string, string, unknown]> = [];
+  const map: HighlightMap = {
+    getLayer: (id) => layers.has(id) ? {} as NonNullable<ReturnType<HighlightMap['getLayer']>> : undefined,
+    setPaintProperty(id, property, value) {
+      assert.ok(layers.has(id), `layer ${id} must exist`);
+      paints.push([id, property, value]);
+      return this as ReturnType<HighlightMap['setPaintProperty']>;
+    },
+  };
+
+  updateBuildingHighlightTheme(map, true);
+  assert.deepEqual(paints, []);
+
+  layers.add(fill);
+  layers.add(outline);
+  updateBuildingHighlightTheme(map, true);
+  updateBuildingHighlightTheme(map, false);
+  assert.deepEqual(paints, [
+    [fill, 'fill-color', '#5ba4cf'],
+    [outline, 'line-color', '#5ba4cf'],
+    [fill, 'fill-color', '#1b435e'],
+    [outline, 'line-color', '#1b435e'],
+  ]);
+});
 
 // Shapes are drawn on a grid of 1/1000 of a tile (about 2 m), with y pointing north.
 // [0, 0] is the corner where four tiles meet, one per quadrant.

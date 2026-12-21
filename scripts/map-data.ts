@@ -1,5 +1,7 @@
 import type { Feature } from 'geojson';
 import { TILE_BOUNDS } from '../src/campus.ts';
+import { classifyBuildings, osmRef, type Classified } from './classify-buildings.ts';
+import { pitchSurface } from './sports-fields.ts';
 
 const paths = new Set(['footway', 'pedestrian', 'steps', 'path', 'cycleway', 'bridleway', 'corridor']);
 const major = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
@@ -26,7 +28,11 @@ function layerFor(type: string, tags: Record<string, string>) {
     return ['landcover', 'water'] as const;
   }
   if (tags.amenity === 'parking' || tags.highway === 'pedestrian') return ['landcover', 'parking'] as const;
-  if (tags.leisure === 'pitch') return ['landcover', 'pitch'] as const;
+  if (tags.leisure === 'pitch') {
+    // Coloured by surface; a pitch without a known one stays the plain pitch green.
+    const surface = pitchSurface(tags.surface);
+    return ['landcover', surface ? `pitch-${surface}` : 'pitch'] as const;
+  }
   if (
     ['grass', 'meadow', 'forest', 'recreation_ground', 'village_green', 'farmland'].includes(tags.landuse ?? '') ||
     ['park', 'garden', 'playground', 'stadium'].includes(tags.leisure ?? '') ||
@@ -41,7 +47,7 @@ export function toTileFeature(feature: Feature) {
   if (!result) return;
   const [layer, kind] = result;
   const name = tags.building === 'house' || tags.access === 'private' ? undefined : tags['name:en'] || tags.name;
-  const osm = `${tags['@type']}/${tags['@id']}`;
+  const osm = osmRef(feature);
   return {
     type: 'Feature',
     tippecanoe: { layer },
@@ -50,9 +56,19 @@ export function toTileFeature(feature: Feature) {
   };
 }
 
-/** Match doors to outline vertices before tiling rounds coordinates and cuts buildings apart. */
-export function toTileFeatures(data: Feature[]) {
-  const features = data.map(toTileFeature).filter((f) => f !== undefined);
+/**
+ * Everything the tiles hold. Adds each building's use.
+ * Matches doors to outline vertices here, before tiling rounds coordinates and cuts buildings apart.
+ */
+export function toTileFeatures(
+  data: Feature[],
+  uses: Map<string, Classified> = classifyBuildings(data, []),
+) {
+  const features = data.map(toTileFeature).filter((f) => f !== undefined).map((f) =>
+    f.properties.kind === 'building'
+      ? { ...f, properties: { ...f.properties, use: uses.get(f.properties.osm)!.use } }
+      : f,
+  );
   const doors = new Map<string, Feature[]>();
   for (const node of data) {
     const tags = node.properties;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { checkEvents, type CampusEvent } from '../src/events.ts';
@@ -22,7 +23,7 @@ function main() {
   const file = new URL('../data/events.json', import.meta.url);
   const text = readFileSync(file, 'utf8');
   const events: unknown = JSON.parse(text);
-  const event = { title: title.trim(), place, start: roorkeeTime(start, 'start'), end: roorkeeTime(end, 'end'), url };
+  const event = { id: randomUUID(), title: title.trim(), place, start: roorkeeTime(start, 'start'), end: roorkeeTime(end, 'end'), url };
   const updated = Array.isArray(events) ? [...events, event] : events;
   const errors = checkEvents(updated, ids);
   if (errors.length) {
@@ -34,7 +35,7 @@ function main() {
     throw new Error('Run npm run fix-data before adding an event to avoid reformatting unrelated entries.');
   }
   writeFileSync(file, formatEvents(updated as CampusEvent[]));
-  console.log(`Added "${event.title}" at ${place} to data/events.json.`);
+  console.log(`Added "${event.title}" (id: ${event.id}) at ${place} to data/events.json.`);
 }
 
 try {

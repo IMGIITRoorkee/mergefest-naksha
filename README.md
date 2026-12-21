@@ -70,7 +70,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 | 🌙 | **Dark mode** | Follows your system, or switch it yourself |
 | ☀️ | **Real sunlight** | Tilt the map and the sky and light follow the sun over Roorkee |
 | ➕ | **Add a place** | Fill in a form on the map and send it as a GitHub request, no code needed |
-| 🧩 | **Open data** | [`places.geojson`](https://imgiitroorkee.github.io/mergefest-naksha/places.geojson) and [`categories.json`](https://imgiitroorkee.github.io/mergefest-naksha/categories.json) for your own apps |
+| 🧩 | **Open data** | [`places.geojson`](https://imgiitroorkee.github.io/mergefest-naksha/places.geojson) and [`categories.json`](https://imgiitroorkee.github.io/mergefest-naksha/categories.json) for your own apps, and [campus events](#subscribe-to-campus-events) for your calendar |
 
 ## 🧭 Where it's going
 
@@ -127,7 +127,9 @@ flowchart LR
 - `data/places.geojson` holds every place: an id, a name, a category, a point and, where there is one, the matching OpenStreetMap feature.
 - `src/categories.ts` lists the categories and their colours.
 - `src/places.ts` checks the data. CI runs it on every pull request.
+- `src/building-use.ts` lists what buildings are used for and their colours. `scripts/classify-buildings.ts` works out each building's use when the tiles are built: first from a place in `data/places.geojson`, then OpenStreetMap's `building` tag, then the mapped grounds it stands in, then a word like "Hostel" or "Department" in its name. A place you add recolours its building on the next tile build.
 - `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
+- `cards.html` makes a printable QR card for every place, at https://imgiitroorkee.github.io/mergefest-naksha/cards.html. `src/qr-card.ts` has the card's layout and its link, and `src/draw-card.ts` draws it. New places get a card automatically.
 
 > [!NOTE]
 > There's no backend and no database. The site is static files on GitHub Pages.
@@ -151,12 +153,14 @@ This repo is part of [MergeFest](https://mergefest.channeli.in) by IMG, IIT Roor
 
 ## 📦 Use the place data in your app
 
-Other apps can fetch the places and categories from two fixed addresses:
+Other apps can fetch the places, categories and events from fixed addresses:
 
 - https://imgiitroorkee.github.io/mergefest-naksha/places.geojson: every place, as GeoJSON
 - https://imgiitroorkee.github.io/mergefest-naksha/categories.json: each category's `key`, `label` and `color`
+- https://imgiitroorkee.github.io/mergefest-naksha/events.json: every event in `data/events.json`, with its `title`, `place` (the place's id), `start`, `end` and, if it has one, `url`, plus the `venue` name and a `placeUrl` that opens the venue on the map
+- https://imgiitroorkee.github.io/mergefest-naksha/events.ics: the same events, as a calendar feed
 
-Both are made from `data/places.geojson` and `src/categories.ts` on every build, so they're always up to date with the map. The build fails if the place data is broken, so a broken file is never published.
+They're made from `data/places.geojson`, `src/categories.ts` and `data/events.json` on every build, so they're always up to date with the map. The build fails if the place or event data is broken, so a broken file is never published.
 
 ```js
 const base = 'https://imgiitroorkee.github.io/mergefest-naksha';
@@ -170,6 +174,20 @@ for (const place of places.features) {
 ```
 
 The place data comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/). If you use it, show "© OpenStreetMap contributors" where you show the data, and if you share a changed copy of the data, share it under the ODbL too.
+
+### Subscribe to campus events
+
+Add this address to your calendar app once, and new events and corrected times show up on their own:
+
+```
+https://imgiitroorkee.github.io/mergefest-naksha/events.ics
+```
+
+- **Google Calendar**, on a computer: next to **Other calendars**, choose **+**, then **From URL**, and paste the address. It shows up in the phone app too.
+- **Apple Calendar**, on a Mac: choose **File → New Calendar Subscription** and paste the address.
+- **Outlook**, on the web: choose **Add calendar → Subscribe from web** and paste the address.
+
+Subscribe to the address instead of downloading the file and importing it, because an imported copy never updates. Your calendar app decides how often to check for changes, and Google Calendar can take a day or so. Times show in your calendar's own timezone.
 
 ## 🛠️ For maintainers
 
@@ -224,9 +242,18 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 <details>
 <summary><b>Publishing</b></summary>
 
-The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
+The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, that every building has a use, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
+The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
+
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. This allows a missing `campus.svg` in archives made before the overview was introduced.
+
+</details>
+
+<details>
+<summary><b>Satellite photos</b></summary>
+
+The Satellite switch uses [Sentinel-2 cloudless](https://cloudless.eox.at) by EOX (free for non-commercial use, CC BY-NC-SA 4.0), which is soft at campus zooms. For sharp photos, create an API key on a free [ArcGIS Location Platform](https://location.arcgis.com/) account with access to basemaps, restrict it to the site's address, and save it as the `ESRI_KEY` repository secret. The Publish site workflow passes it to the build as `VITE_ESRI_KEY`, and the switch then uses Esri World Imagery. The key ends up in the site's JavaScript, which is why it must be restricted to the site's address. Locally, `VITE_ESRI_KEY=... npm run dev` does the same.
 
 </details>
 

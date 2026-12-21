@@ -4,6 +4,15 @@
   <button type="button" id="close-editor" aria-label="Close editor">×</button>
 </header>
 <div id="editor-content">
+  <section id="draft-conflict" aria-label="Draft conflict" hidden>
+    <h3>Choose a draft version</h3>
+    <p id="draft-conflict-message" role="status"></p>
+    <p id="saved-version"></p>
+    <div>
+      <button type="button" id="keep-mine">Keep mine</button>
+      <button type="button" id="use-saved">Use saved version</button>
+    </div>
+  </section>
   <form novalidate>
     <label>What would you like to do?
       <select id="original"><option value="">Add a new place</option><optgroup label="Correct an existing place"></optgroup></select>

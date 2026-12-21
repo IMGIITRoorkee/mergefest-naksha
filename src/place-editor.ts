@@ -1,7 +1,7 @@
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
-import { nearbyPlaces, newDraft, openDrafts, reviewPlace, type PlaceDraft } from './place-draft.ts';
+import { draftStorageKey, nearbyPlaces, newDraft, openDrafts, reviewPlace, sameDraft, type PlaceDraft } from './place-draft.ts';
 import { nameToId, type Place } from './places.ts';
 import markup from './place-editor.html?raw';
 import './place-editor.css';
@@ -18,6 +18,11 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   const form = get<HTMLFormElement>('form');
   const review = get('#review');
   const saved = get('#saved');
+  const conflictPanel = get('#draft-conflict');
+  const conflictMessage = get('#draft-conflict-message');
+  const savedVersion = get('#saved-version');
+  const keepMine = get<HTMLButtonElement>('#keep-mine');
+  const useSaved = get<HTMLButtonElement>('#use-saved');
   const original = get<HTMLSelectElement>('#original');
   const name = get<HTMLInputElement>('#name');
   const id = get<HTMLInputElement>('#id');
@@ -30,13 +35,18 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   const marker = new Marker({ draggable: true, color: '#cf4626' });
   let pin: LngLat | null = null;
   let automaticId = true;
+  let selected = '';
+  let baseline: PlaceDraft | undefined;
+  let queuedDraft: PlaceDraft | undefined;
+  let saving: Promise<void> | undefined;
+  let conflict: { saved: PlaceDraft | undefined; discard: boolean } | undefined;
 
   for (const { properties: p } of places) get('optgroup').append(new Option(p.name, p.id));
   for (const [key, info] of Object.entries(CATEGORIES)) category.add(new Option(info.label, key));
 
   function draft(): PlaceDraft {
     return {
-      original: original.value, name: name.value, id: id.value, category: category.value,
+      original: selected, name: name.value, id: id.value, category: category.value,
       source: source.value, osm: osm.value, confirmed: confirmed.checked, pin,
     };
   }
@@ -48,6 +58,9 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   }
 
   function select(originalId: string): void {
+    drafts.refresh();
+    selected = originalId;
+    baseline = drafts.baseline(originalId);
     const restored = drafts.get(originalId);
     load(restored ?? newDraft(places.find(p => p.properties.id === originalId)));
     report(restored ? 'Draft restored' : '');
@@ -117,14 +130,66 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     if (pin) map.jumpTo({ center: pin, zoom: Math.max(map.getZoom(), 17) });
   }
 
+  function showConflict(current: PlaceDraft | undefined, discard = false): void {
+    const first = !conflict;
+    conflict = { saved: current, discard };
+    conflictPanel.hidden = false;
+    conflictMessage.textContent = current ? 'Another tab saved a different version of this draft.'
+      : 'Another tab discarded this draft.';
+    savedVersion.textContent = current ? [
+      current.name || 'Unnamed place', !current.original && current.id,
+      CATEGORIES[current.category as keyof typeof CATEGORIES]?.label,
+      current.pin ? `${current.pin[1].toFixed(6)}° N, ${current.pin[0].toFixed(6)}° E` : 'No pin',
+      current.source === 'visit' ? 'Personal visit' : current.source === 'osm' ? 'OpenStreetMap' : 'No source',
+      current.osm, current.confirmed && 'Source confirmed',
+    ].filter(Boolean).join(' · ') : '';
+    keepMine.textContent = discard ? 'Discard anyway' : 'Keep mine';
+    useSaved.textContent = current ? 'Use saved version' : 'Keep discarded';
+    form.inert = review.inert = get('#discard').inert = true;
+    marker.setDraggable(false);
+    report('');
+    if (first) {
+      expand(true);
+      keepMine.focus();
+    }
+  }
+
+  function clearConflict(): void {
+    conflict = undefined;
+    conflictPanel.hidden = true;
+    form.inert = review.inert = get('#discard').inert = false;
+    marker.setDraggable(!form.hidden);
+  }
+
+  async function saveChanges(): Promise<void> {
+    while (queuedDraft) {
+      const pending = queuedDraft;
+      queuedDraft = undefined;
+      const result = await drafts.save(pending, baseline);
+      if (result.status === 'conflict') {
+        queuedDraft = undefined;
+        showConflict(result.saved);
+      } else {
+        if (result.status === 'saved') baseline = pending;
+        report('Saved on this device');
+      }
+    }
+    saving = undefined;
+  }
+
   function changed(): void {
+    if (form.inert) return;
     if (editor.querySelector('[aria-invalid]')) showErrors(reviewPlace(draft(), places).errors);
-    drafts.save(draft());
-    report('Saved on this device');
+    queuedDraft = draft();
+    saving ??= saveChanges();
   }
   form.oninput = event => {
     if (event.target === original) {
-      select(original.value);
+      const next = original.value;
+      original.value = selected;
+      if (saving) {
+        void saving.then(() => { if (!conflict && editor.isConnected) select(next); });
+      } else select(next);
       return;
     } else if (event.target === name && automaticId) {
       id.value = nameToId(name.value);
@@ -138,6 +203,7 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   };
 
   function drop(point: LngLat): void {
+    if (form.inert) return;
     if (pin && pin[0] === point[0] && pin[1] === point[1]) return;
     position(point);
     changed();
@@ -174,8 +240,10 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     }
   }
 
-  form.onsubmit = event => {
+  form.onsubmit = async event => {
     event.preventDefault();
+    await saving;
+    if (conflict || !editor.isConnected) return;
     const { errors, result } = reviewPlace(draft(), places);
     showErrors(errors);
     if (!result) {
@@ -207,15 +275,85 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     showForm();
     name.focus();
   };
-  get('#discard').onclick = () => {
-    drafts.discard(original.value);
-    select(original.value);
+  async function discard(expected: PlaceDraft | undefined): Promise<void> {
+    form.inert = review.inert = get('#discard').inert = true;
+    marker.setDraggable(false);
+    const result = await drafts.discard(selected, expected);
+    if (!editor.isConnected) return;
+    if (result.status === 'conflict') {
+      showConflict(result.saved, true);
+      return;
+    }
+    clearConflict();
+    select(selected);
     report('Draft discarded');
     original.focus();
+  }
+  get('#discard').onclick = async () => {
+    await saving;
+    if (conflict || form.inert || !editor.isConnected) return;
+    saving = discard(baseline);
+    await saving;
+    saving = undefined;
+  };
+  keepMine.onclick = async () => {
+    if (!conflict || keepMine.disabled) return;
+    const { saved: current, discard: discarding } = conflict;
+    keepMine.disabled = useSaved.disabled = true;
+    try {
+      if (discarding) {
+        await discard(current);
+      } else {
+        const pending = draft();
+        const result = await drafts.save(pending, current);
+        if (!editor.isConnected) return;
+        if (result.status === 'conflict') {
+          showConflict(result.saved);
+          return;
+        }
+        baseline = result.status === 'saved' ? pending : current;
+        clearConflict();
+        report('Saved on this device');
+        name.focus();
+      }
+    } finally {
+      keepMine.disabled = useSaved.disabled = false;
+      if (conflict && editor.isConnected) keepMine.focus();
+    }
+  };
+  useSaved.onclick = () => {
+    if (!conflict || !drafts.refresh()) {
+      report('');
+      return;
+    }
+    const current = drafts.saved(selected);
+    if (!sameDraft(current, conflict.saved)) {
+      showConflict(current, conflict.discard);
+      return;
+    }
+    drafts.clearUnsaved(selected);
+    clearConflict();
+    select(selected);
+    name.focus();
   };
 
-  function close(): void {
+  function syncDrafts(event: StorageEvent): void {
+    if ((event.key !== draftStorageKey && event.key !== null) || event.storageArea !== localStorage) return;
+    if (!drafts.refresh()) {
+      report('');
+      return;
+    }
+    const current = drafts.saved(selected);
+    if (conflict) showConflict(current, conflict.discard);
+    else if (!saving && !sameDraft(baseline, current)) report('Draft changed in another tab');
+  }
+
+  async function close(): Promise<void> {
+    await saving;
+    if (keepMine.disabled) return;
+    if (!editor.isConnected) return;
     document.removeEventListener('keydown', escape);
+    window.removeEventListener('storage', syncDrafts);
     map.off('click', clickMap);
     marker.remove();
     editor.remove();
@@ -225,10 +363,12 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   function escape(event: KeyboardEvent): void {
     if (editor.inert || event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     if (event.target instanceof Element && event.target.matches('input, select, textarea')) return;
-    close();
+    void close();
   }
   get('#close-editor').onclick = close;
   document.addEventListener('keydown', escape);
+  window.addEventListener('storage', syncDrafts);
   select(drafts.latest?.original ?? '');
+  void drafts.ready.then(() => { if (!drafts.available && editor.isConnected) report(''); });
   original.focus();
 }
