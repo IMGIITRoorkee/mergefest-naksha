@@ -105,64 +105,68 @@ function memoryStorage() {
   };
 }
 
-test('switching and reloading keep the new place and both corrections independent', () => {
+test('switching and reloading keep the new place and both corrections independent', async () => {
   const post = { ...library, properties: { ...library.properties, id: 'post-office', name: 'Post Office' } };
   const db = memoryStorage();
   const open = () => openDrafts([library, post], () => db);
   const drafts = open();
   const correction = { ...newDraft(library), name: 'Library Annex', source: 'osm', confirmed: true };
   const moved = { ...newDraft(post), pin: draft.pin };
-  drafts.save(draft);
-  drafts.save(correction);
+  await drafts.save(draft, undefined);
+  await drafts.save(correction, undefined);
   const before = [...db.data];
   assert.equal(drafts.get('post-office'), undefined);
   assert.deepEqual([...db.data], before);
-  drafts.save(moved);
+  await drafts.save(moved, undefined);
   assert.deepEqual(drafts.get(''), draft);
   assert.deepEqual(drafts.get('library'), correction);
-  drafts.save({ ...draft, id: 'garden' });
+  await drafts.save({ ...draft, id: 'garden' }, draft);
   const restored = open();
   assert.equal(restored.latest?.id, 'garden');
   assert.deepEqual(restored.get('post-office'), moved);
   assert.deepEqual(restored.get('library'), correction);
-  restored.discard('library');
+  await restored.discard('library', correction);
   const remaining = open();
   assert.equal(remaining.get('library'), undefined);
   assert.deepEqual(remaining.get('post-office'), moved);
   assert.equal(remaining.get('')?.id, 'garden');
-  remaining.discard('');
+  await remaining.discard('', remaining.get(''));
   assert.deepEqual(open().latest, moved);
 });
 
 const legacyKey = 'naksha.place-draft.v1';
 const storageKey = 'naksha.place-draft.v2';
 
-test('migration preserves a v1 correction and discard never resurrects it', () => {
+test('migration preserves a v1 correction and discard never resurrects it', async () => {
   const db = memoryStorage();
   const correction = newDraft(library);
   db.setItem(legacyKey, JSON.stringify(correction));
   const open = () => openDrafts([library], () => db);
-  assert.deepEqual(open().latest, correction);
+  const first = open();
+  const second = open();
+  assert.deepEqual(first.latest, correction);
+  await Promise.all([first.ready, second.ready]);
   assert.equal(db.getItem(legacyKey), null);
   assert.deepEqual(open().get('library'), correction);
-  open().discard('library');
+  await second.discard('library', correction);
   assert.equal(open().latest, undefined);
 });
 
-test('failed migration keeps v1 and allows switching in memory even without storage', () => {
+test('failed migration keeps v1 and allows switching in memory even without storage', async () => {
   const db = memoryStorage();
   db.setItem(legacyKey, JSON.stringify(draft));
   const fail = () => { throw new Error('Unavailable'); };
   const drafts = openDrafts([library], () => ({ ...db, setItem: fail }));
+  await drafts.ready;
   assert.equal(drafts.available, false);
   assert.equal(db.getItem(legacyKey), JSON.stringify(draft));
-  drafts.save(newDraft(library));
+  await drafts.save(newDraft(library), undefined);
   assert.deepEqual(drafts.get(''), draft);
   const blocked = openDrafts([], fail);
-  blocked.save(draft);
+  await blocked.save(draft, undefined);
   assert.equal(blocked.available, false);
   assert.deepEqual(blocked.get(''), draft);
-  blocked.discard('');
+  await blocked.discard('', undefined);
   assert.equal(blocked.latest, undefined);
 });
 
@@ -173,4 +177,49 @@ test('broken JSON, invalid pins and deleted places do not prevent recovery', () 
   assert.equal(open().latest, undefined);
   db.setItem(storageKey, JSON.stringify([draft, null, { ...draft, pin: [999, 0] }, newDraft(library)]));
   assert.deepEqual(open().latest, draft);
+});
+
+test('two editors preserve independent corrections and a new draft after a discard', async () => {
+  const post = { ...library, properties: { ...library.properties, id: 'post-office', name: 'Post Office' } };
+  const db = memoryStorage();
+  const open = () => openDrafts([library, post], () => db);
+  const first = open();
+  const second = open();
+  const libraryEdit = { ...newDraft(library), name: 'Library Annex', source: 'visit', confirmed: true };
+  const postEdit = { ...newDraft(post), name: 'Post Office Annex', source: 'osm', osm: 'node/2', pin: draft.pin };
+  assert.deepEqual(await Promise.all([
+    first.save(libraryEdit, undefined),
+    second.save(postEdit, undefined),
+  ]), [{ status: 'saved' }, { status: 'saved' }]);
+  assert.deepEqual(open().get('library'), libraryEdit);
+  assert.deepEqual(open().get('post-office'), postEdit);
+
+  const stale = open();
+  assert.deepEqual(await second.save(draft, undefined), { status: 'saved' });
+  assert.deepEqual(await first.discard('library', libraryEdit), { status: 'saved' });
+  const nextPost = { ...postEdit, name: 'Post Office Counter' };
+  assert.deepEqual(await stale.save(nextPost, postEdit), { status: 'saved' });
+  const restored = open();
+  assert.equal(restored.get('library'), undefined);
+  assert.deepEqual(restored.get('post-office'), nextPost);
+  assert.deepEqual(restored.get(''), draft);
+});
+
+test('same-draft saves and discards require a choice against the current version', async () => {
+  const db = memoryStorage();
+  const open = () => openDrafts([], () => db);
+  const first = open();
+  const second = open();
+  const mine = { ...draft, name: 'Workshop' };
+  assert.deepEqual(await first.save(draft, undefined), { status: 'saved' });
+  second.refresh();
+  assert.deepEqual(await second.save(mine, undefined), { status: 'conflict', saved: draft });
+  assert.deepEqual(await second.discard('', undefined), { status: 'conflict', saved: draft });
+  assert.deepEqual(open().get(''), draft);
+
+  assert.deepEqual(await first.discard('', draft), { status: 'saved' });
+  assert.deepEqual(await second.save(mine, draft), { status: 'conflict', saved: undefined });
+  assert.equal(open().get(''), undefined);
+  assert.deepEqual(await second.save(mine, undefined), { status: 'saved' });
+  assert.deepEqual(open().get(''), mine);
 });

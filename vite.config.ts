@@ -1,23 +1,35 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-import { categoriesJson, checkedPlaces } from './src/public-data.ts';
+import { categoriesJson, checkedPlaces, eventFiles } from './src/public-data.ts';
 
 const PLACES_FILE = new URL('./data/places.geojson', import.meta.url);
+const EVENTS_FILE = new URL('./data/events.json', import.meta.url);
+
+// Links in the event files are read outside the site, so they need its full address.
+const publishedSite = 'https://imgiitroorkee.github.io/mergefest-naksha/';
+
+const CONTENT_TYPES: Record<string, string> = {
+  geojson: 'application/geo+json',
+  json: 'application/json',
+  ics: 'text/calendar; charset=utf-8',
+};
 
 // The files other apps can fetch, by name. Made fresh each time, so edits to the data show up.
 function publicFiles(): Record<string, string> {
+  const places = readFileSync(PLACES_FILE, 'utf8');
   return {
-    'places.geojson': checkedPlaces(readFileSync(PLACES_FILE, 'utf8')),
+    'places.geojson': checkedPlaces(places),
     'categories.json': JSON.stringify(categoriesJson(), null, 2) + '\n',
+    ...eventFiles(readFileSync(EVENTS_FILE, 'utf8'), places, publishedSite, new Date()),
   };
 }
 
-// Publishes places.geojson and categories.json at fixed addresses next to index.html.
+// Publishes the files above at fixed addresses next to index.html.
 function publicData(): Plugin {
   return {
     name: 'public-data',
 
-    // npm run dev: answer /places.geojson and /categories.json directly.
+    // npm run dev: answer /places.geojson, /events.ics and the others directly.
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const name = new URL(req.url ?? '/', 'http://localhost').pathname.slice(1);
@@ -29,13 +41,13 @@ function publicData(): Plugin {
         }
         const body = files[name];
         if (body === undefined) return next();
-        res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'application/geo+json');
+        res.setHeader('Content-Type', CONTENT_TYPES[name.slice(name.lastIndexOf('.') + 1)]!);
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.end(body);
       });
     },
 
-    // npm run build (and PR previews): write both files into dist/. A throw here fails the build.
+    // npm run build (and PR previews): write the files into dist/. A throw here fails the build.
     generateBundle() {
       for (const [fileName, source] of Object.entries(publicFiles())) {
         this.emitFile({ type: 'asset', fileName, source });
@@ -44,7 +56,7 @@ function publicData(): Plugin {
   };
 }
 
-const publishedMap = 'https://imgiitroorkee.github.io/mergefest-naksha/map/';
+const publishedMap = `${publishedSite}map/`;
 const mapBase = process.env.VITE_MAP_BASE || (existsSync('public/map/fonts/OFL.txt') ? '' : publishedMap);
 
 export default defineConfig({
