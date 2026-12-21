@@ -129,6 +129,7 @@ flowchart LR
 - `src/places.ts` checks the data. CI runs it on every pull request.
 - `src/building-use.ts` lists what buildings are used for and their colours. `scripts/classify-buildings.ts` works out each building's use when the tiles are built: first from a place in `data/places.geojson`, then OpenStreetMap's `building` tag, then the mapped grounds it stands in, then a word like "Hostel" or "Department" in its name. A place you add recolours its building on the next tile build.
 - `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
+- `cards.html` makes a printable QR card for every place, at https://imgiitroorkee.github.io/mergefest-naksha/cards.html. `src/qr-card.ts` has the card's layout and its link, and `src/draw-card.ts` draws it. New places get a card automatically.
 
 > [!NOTE]
 > There's no backend and no database. The site is static files on GitHub Pages.
