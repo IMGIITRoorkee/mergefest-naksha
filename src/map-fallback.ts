@@ -10,6 +10,47 @@ export function fallbackPlaceNames(places: { features: { properties: { name: str
   return places.features.map(({ properties }) => properties.name);
 }
 
+interface ContextEvents {
+  on(type: 'webglcontextlost' | 'webglcontextrestored', listener: () => void): unknown;
+  once(type: 'render', listener: () => void): unknown;
+  off(type: 'render', listener: () => void): unknown;
+}
+
+/** Ignore brief interruptions. MapLibre restores the context before it can draw again. */
+export function watchMapContext(map: ContextEvents, setTextView: (visible: boolean) => void): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let visible = false;
+  const resume = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (visible) setTextView(false);
+    visible = false;
+  };
+  map.on('webglcontextlost', () => {
+    map.off('render', resume);
+    if (timer !== undefined) return;
+    timer = setTimeout(() => {
+      visible = true;
+      setTextView(true);
+    }, 1500);
+  });
+  map.on('webglcontextrestored', () => map.once('render', resume));
+}
+
+type Hideable = { hidden: HTMLElement['hidden'] };
+
+export interface MapToolbar {
+  /** Buttons that only work with the map. */
+  buttons: readonly Hideable[];
+  openNowNote: Hideable;
+}
+
+/** Shows the toolbar for the map, or for the text view. `openNow` is whether that filter is on. */
+export function syncMapToolbar(toolbar: MapToolbar, hasMap: boolean, openNow: boolean): void {
+  for (const button of toolbar.buttons) button.hidden = !hasMap;
+  toolbar.openNowNote.hidden = !hasMap || !openNow;
+}
+
 /** Either of two independent campus tiles is enough to establish availability. */
 export async function checkTileAvailability(urls: URL[], signal: AbortSignal, request = fetch): Promise<void> {
   const probes = new AbortController();

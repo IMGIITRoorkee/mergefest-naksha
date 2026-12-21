@@ -1,6 +1,20 @@
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findPlaces, normalizePlaceQuery } from './search.ts';
+import { formatDigipin, parseDigipin } from './digipin.ts';
+import { canShowAll, showAllLabel } from './search-results.ts';
+
+/** One row in the results: a place, a spot typed as a DIGIPIN, or "Show all". */
+type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean };
+
+/** For the map: show every match at once, and hear when that should stop. */
+export interface ShowAllOnMap {
+  /** False while the map can't show them, e.g. when only the list of places is on screen. */
+  available(): boolean;
+  show(places: Place[], query: string): void;
+  /** A new search, a chosen place or Clear: the map goes back to normal. */
+  reset(): void;
+}
 
 export function setUpPlaceSearch(
   input: HTMLInputElement,
@@ -9,8 +23,12 @@ export function setUpPlaceSearch(
   status: HTMLParagraphElement,
   places: readonly Place[],
   onChoose: (place: Place) => void,
-): void {
-  let matches: Place[] = [];
+  onChooseDigipin?: (code: string) => void,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  showAllOnMap?: ShowAllOnMap,
+  isPlaceVisible?: (place: Place) => boolean,
+): { refresh: () => void } {
+  let matches: Choice[] = [];
   let activeIndex = -1;
 
   function syncClearButton(): void {
@@ -31,36 +49,79 @@ export function setUpPlaceSearch(
     input.value = '';
     syncClearButton();
     closeResults();
+    showAllOnMap?.reset();
     input.focus();
   }
 
   function choose(place: Place): void {
-    input.value = place.properties.name;
+    input.value = getPlaceName(place);
     syncClearButton();
     closeResults();
+    showAllOnMap?.reset();
     onChoose(place);
+  }
+
+  function chooseDigipin(code: string): void {
+    input.value = formatDigipin(code);
+    syncClearButton();
+    closeResults();
+    showAllOnMap?.reset();
+    onChooseDigipin!(code);
+  }
+
+  function chooseAll(found: Place[]): void {
+    const query = input.value;
+    closeResults();
+    showAllOnMap!.show(found, query);
+  }
+
+  function choices(): Choice[] {
+    const code = onChooseDigipin ? parseDigipin(input.value) : undefined;
+    const digipin: Choice[] = code
+      ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => chooseDigipin(code) }]
+      : [];
+    const pool = isPlaceVisible ? places.filter(isPlaceVisible) : places;
+    const found = findPlaces(pool, input.value);
+    const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
+      ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
+      : [];
+    return [
+      ...showAll,
+      ...digipin,
+      ...found.map((place) => ({
+        id: `place-result-${place.properties.id}`,
+        label: getPlaceName(place),
+        detail: CATEGORIES[place.properties.category].label,
+        choose: () => choose(place),
+      })),
+    ];
   }
 
   function showResults(): void {
     syncClearButton();
     closeResults();
-    matches = findPlaces(places, input.value);
+    matches = choices();
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) status.textContent = 'No matching places.';
       return;
     }
 
-    status.textContent = matches.length === 1 ? '1 match' : `${matches.length} matches`;
-    for (const place of matches) {
+    const count = matches.filter((match) => !match.showAll).length;
+    status.textContent = count === 1 ? '1 match' : `${count} matches`;
+    for (const match of matches) {
       const option = document.createElement('li');
-      option.id = `place-result-${place.properties.id}`;
+      option.id = match.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
-      option.textContent = place.properties.name;
-      const category = document.createElement('span');
-      category.textContent = CATEGORIES[place.properties.category].label;
-      option.append(category);
-      option.addEventListener('click', () => choose(place));
+      option.textContent = match.label;
+      if (match.showAll) {
+        option.className = 'place-result-show-all';
+      } else {
+        const detail = document.createElement('span');
+        detail.textContent = match.detail;
+        option.append(detail);
+      }
+      option.addEventListener('click', match.choose);
       list.append(option);
     }
     list.hidden = false;
@@ -74,7 +135,10 @@ export function setUpPlaceSearch(
   list.addEventListener('mousedown', (event) => event.preventDefault());
   clearButton.addEventListener('mousedown', (event) => event.preventDefault());
   clearButton.addEventListener('click', clear);
-  input.addEventListener('input', showResults);
+  input.addEventListener('input', () => {
+    showAllOnMap?.reset();
+    showResults();
+  });
   input.addEventListener('blur', closeResults);
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
@@ -85,10 +149,12 @@ export function setUpPlaceSearch(
       return;
     }
     if (event.key === 'Enter' && !list.hidden) {
-      const place = matches[Math.max(0, activeIndex)];
-      if (place) {
+      // Enter without picking a row still opens the first place, as it did
+      // before "Show all" was added above it.
+      const match = activeIndex >= 0 ? matches[activeIndex] : matches.find((choice) => !choice.showAll);
+      if (match) {
         event.preventDefault();
-        choose(place);
+        match.choose();
       }
       return;
     }
@@ -108,4 +174,10 @@ export function setUpPlaceSearch(
     input.setAttribute('aria-activedescendant', option.id);
     option.scrollIntoView({ block: 'nearest' });
   });
+
+  return {
+    refresh(): void {
+      if (normalizePlaceQuery(input.value)) showResults();
+    },
+  };
 }

@@ -14,15 +14,67 @@
 | `aliases` | no | Campus nicknames such as `["MGCL"]`. Different places cannot share an alias, even if the spelling uses different case, spaces or dots. |
 | `keywords` | no | Search terms for a particular place, such as `["study space"]` for a library. Places can share keywords. Each must have at least three characters after ignoring dots and spaces. Put terms that describe a whole category in `src/categories.ts` instead. |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
-| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. |
+| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. Without a `PH` rule, the app says the hours may differ on those dates. |
 | `importance` | no | Optional label priority from `1` (most prominent, shown from zoom 14) to `3` (shown from zoom 15). When omitted, the category default is used. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
 When adding a new line, the order doesn't matter — `npm run check-data` tells you if anything is wrong, and `npm run fix-data` sorts places by `id` and puts the file in its standard layout.
 
+## Events
+
+Use `data/events.json` for scheduled campus activities with a venue people can find on the map,
+such as a workshop or an open mic. Leave out private gatherings, online-only events and permanent
+place information. Check the time and venue with the organiser.
+
+For example, to add a fictional open mic, copy the venue's `properties.id` from `places.geojson`
+and enter both dates in Roorkee time (24-hour clock):
+
+```sh
+npm run add-event -- --place central-library --title "Open mic" --start "2026-12-20 18:00" --end "2026-12-20 20:00"
+```
+
+This writes the Indian Standard Time offset even if your computer uses a different time zone:
+
+```json
+[
+  {"title":"Open mic","place":"central-library","start":"2026-12-20T18:00+05:30","end":"2026-12-20T20:00+05:30"}
+]
+```
+
+- `id` is unique. `npm run add-event` generates it automatically. Keep it when correcting an event, and use a fresh ID for each new event.
+- `title` is the event name. `place` must be an active place id.
+- `start` and `end` are real dates and times with an explicit offset. For an event running past midnight,
+  use the next day's date for the end. The end must be later than the start.
+- `url` is optional. Pass `--url https://example.org/open-mic` to link to an event page.
+
+The same title at the same place and start time counts as a duplicate, even if the end or link differs.
+For another session, use its own start time. Keep one event per line, sorted by start time, then place id,
+then title. Use `[]` when there are no events. Run `npm run check-data` to check edits and
+`npm run fix-data` to repair layout and order. Review the diff before committing.
+
 ## Holidays
 
 `data/holidays.json` lists the institute's holidays as `{ "date": "YYYY-MM-DD", "name": "…" }`, from the Institute Holiday Calendar on iitr.ac.in. Add next year's when it is published. Dates include the year, so an old list can't make a place look closed: places just show their usual hours.
+
+## Closures
+
+Use `data/closures.json` for a place that is closed for a limited time, such as a gate shut for an
+event or a building closed for repairs. Check the dates with the security office or the notice.
+Closed roads and paths are not covered yet.
+
+Each closure needs a `place` (the `properties.id` from `places.geojson`), a `title`, a `reason`,
+and `start` and `end` in Roorkee time with the `+05:30` offset. A link to the notice is optional
+and must start with `https://`:
+
+```json
+[
+  {"title":"Main Gate closed","place":"main-gate","start":"2026-12-20T08:00+05:30","end":"2026-12-20T20:00+05:30","reason":"Event traffic","url":"https://example.com/notice"}
+]
+```
+
+A closed place gets a red ring on the map and a "Closed until ..." note in its popup, and the
+closure is listed under the "Closed" button until it ends. It works with `?date=` previews like
+events do. `npm run check-data` tells you if anything is wrong.
 
 ## Retiring a place id
 

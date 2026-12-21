@@ -1,38 +1,51 @@
 import type { StyleSpecification } from 'maplibre-gl';
+import { plainBackground } from './basemap.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
-import { numberPlaces, type NumberedGroup } from './print-index.ts';
+import { drawWithFallback } from './print-fallback.ts';
+import { createPrintPicker } from './print-picker.ts';
+import { numberPlaces, numberSelectedPlaces, type NumberedGroup } from './print-index.ts';
 import { drawMap } from './print-map.ts';
 import './print.css';
 
 // The sheet's min-height in print.css (272mm), in CSS pixels.
 const PAGE_HEIGHT = (272 * 96) / 25.4;
 
+const NO_BACKGROUND = "The background map couldn't load, so this page only has the campus outline and the places.";
+
 export function setUpPrint(button: HTMLButtonElement, places: Place[], style: StyleSpecification): void {
-  const groups = numberPlaces(places);
-  const sheet = buildSheet(groups);
+  let sheet = buildSheet(numberPlaces(places));
   document.body.append(sheet);
-  const mapBox = sheet.querySelector<HTMLElement>('.print-map')!;
-  const footer = sheet.querySelector<HTMLElement>('.print-footer')!;
+  paginate(sheet);
 
-  // The index is too long to share a page with the map, so it gets its own.
-  // The footer goes above it, to keep the OpenStreetMap credit on the page with the map.
-  if (sheet.offsetHeight > PAGE_HEIGHT + 1) {
-    sheet.classList.add('two-pages');
-    footer.after(sheet.querySelector('.print-index')!);
+  function replaceSheet(groups: NumberedGroup[]): void {
+    const next = buildSheet(groups);
+    sheet.replaceWith(next);
+    sheet = next;
+    paginate(sheet);
   }
-
   let busy = false;
-  async function printPage(): Promise<void> {
-    if (busy) return;
+
+  async function printPage(ids: ReadonlySet<string>): Promise<void> {
+    if (busy || !ids.size) return;
     busy = true;
     try {
-      // Drawn the first time, then reused.
-      if (!mapBox.querySelector('img')) {
-        button.textContent = 'Preparing…';
-        const numbered = groups.flatMap((group) => group.places);
-        mapBox.replaceChildren(...(await drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, style)));
-      }
+      button.textContent = 'Preparing…';
+      const groups = numberSelectedPlaces(places, ids);
+      replaceSheet(groups);
+      const mapBox = sheet.querySelector<HTMLElement>('.print-map')!;
+      const numbered = groups.flatMap((group) => group.places);
+      const drawing = await drawWithFallback(
+        // Measured for each try, as the note below makes the map a little shorter.
+        (background) => drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, background),
+        style,
+        plainBackground(),
+        () => {
+          mapBox.before(element('p', 'print-no-background', NO_BACKGROUND));
+          paginate(sheet);
+        },
+      );
+      mapBox.replaceChildren(...drawing);
       button.textContent = 'Print';
       window.print();
     } catch (error) {
@@ -43,18 +56,33 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], style: St
     }
   }
 
-  button.addEventListener('click', () => void printPage());
+  const openPicker = createPrintPicker(places, printPage);
+  function choosePlaces(): void {
+    if (!busy) openPicker();
+  }
+  button.addEventListener('click', choosePlaces);
 
   // The browser's own printing can't wait for map tiles, so Ctrl+P (⌘P on a Mac) does what the button does.
   window.addEventListener('keydown', (event) => {
     const isPrint = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
     if (!isPrint || event.key.toLowerCase() !== 'p') return;
     event.preventDefault();
-    void printPage();
+    choosePlaces();
   });
 
   // A tab can stay open for days, so the date is set again for every print.
-  window.addEventListener('beforeprint', () => (footer.textContent = footerText()));
+  window.addEventListener('beforeprint', () => {
+    sheet.querySelector('.print-footer')!.textContent = footerText();
+  });
+}
+
+// Measure every new index. A smaller selection may fit on one page again.
+function paginate(sheet: HTMLElement): void {
+  if (sheet.offsetHeight > PAGE_HEIGHT + 1) {
+    sheet.classList.add('two-pages');
+    // Keep the credit with the map when the index moves to its own page.
+    sheet.append(sheet.querySelector('.print-index')!);
+  }
 }
 
 function footerText(): string {

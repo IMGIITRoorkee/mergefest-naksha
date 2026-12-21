@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import { buildingColor } from './building-use.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
@@ -33,6 +34,34 @@ function outsideCampusMask(): GeoJSONSourceSpecification {
     },
   };
 }
+
+function campusOutline(): GeoJSONSourceSpecification {
+  return {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: CAMPUS_BOUNDARY },
+    },
+  };
+}
+
+/** White paper with the campus outline, for printing when the background map can't load. Downloads nothing. */
+export function plainBackground(): StyleSpecification {
+  return {
+    version: 8,
+    sources: { 'campus-outline': campusOutline() },
+    layers: [
+      { id: 'paper', type: 'background', paint: { 'background-color': '#ffffff' } },
+      {
+        id: 'campus-outline', type: 'line', source: 'campus-outline',
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#555555', 'line-width': 1.5 },
+      },
+    ],
+  };
+}
+
 /** Sample real campus tiles regardless of the user's current viewport. */
 export function campusTileUrls(root: URL): URL[] {
   const [lng, lat] = CAMPUS_CENTER;
@@ -65,14 +94,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       'campus-mask': outsideCampusMask(),
-      'campus-outline': {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'LineString', coordinates: CAMPUS_BOUNDARY },
-        },
-      },
+      'campus-outline': campusOutline(),
       [source]: {
         type: 'vector',
         tiles: [root.href + '{z}/{x}/{y}.pbf'],
@@ -136,7 +158,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       {
         id: 'buildings', type: 'fill', source, 'source-layer': 'building',
         paint: {
-          'fill-color': color('#ded9d1', '#354555'),
+          'fill-color': buildingColor(dark),
           'fill-outline-color': color('#c0b9ad', '#526475'),
         },
       },
