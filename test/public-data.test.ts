@@ -44,13 +44,14 @@ const unfold = (ics: string) => ics.replace(/\r\n /g, '').split('\r\n');
 const count = (lines: string[], line: string) => lines.filter((l) => l === line).length;
 
 const openMic = {
+  id: 'open-mic',
   title: 'Open mic',
   place: 'library',
   start: '2026-12-19T23:30+05:30',
   end: '2026-12-20T01:30+05:30',
   url: 'https://example.org/open-mic',
 };
-const quiz = { title: 'Quiz', place: 'hall', start: '2026-12-21T09:00+05:30', end: '2026-12-21T10:00+05:30' };
+const quiz = { id: 'quiz', title: 'Quiz', place: 'hall', start: '2026-12-21T09:00+05:30', end: '2026-12-21T10:00+05:30' };
 
 test('no events still gives a valid list and calendar', () => {
   const files = publish([]);
@@ -64,7 +65,7 @@ test('no events still gives a valid list and calendar', () => {
   assert.equal(count(lines, 'END:VTIMEZONE'), 1);
 });
 
-test('events.json adds the venue name and map link to each event', () => {
+test('events.json preserves IDs and adds the venue name and map link', () => {
   assert.deepEqual(JSON.parse(publish([openMic, quiz])['events.json']), [
     { ...openMic, venue: 'Library', placeUrl: site + '#library' },
     { ...quiz, venue: 'Hall, A; B', placeUrl: site + '#hall' },

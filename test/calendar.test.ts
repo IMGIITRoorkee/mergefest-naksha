@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { eventCalendar } from '../src/calendar.ts';
 
 const event = {
+  id: 'open-mic',
   title: 'Music, art; Q&A\r\nRoom\\1',
   place: 'hall',
   start: '2026-12-19T23:30:00+05:30',

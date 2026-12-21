@@ -28,6 +28,7 @@ import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters } from './category-filters.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
+import { resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
@@ -161,7 +162,6 @@ langToggle?.addEventListener('click', () => {
     const place = findPlace(id);
     if (place) button.textContent = displayPlaceName(place, currentLang);
   }
-  const fallbackPlace = findPlace(parsePlaceId(window.location.hash));
   if (!placeDetails.hidden && fallbackPlace) {
     showPlaceDetails(fallbackPlace);
   }
@@ -197,8 +197,19 @@ function findPlace(id: string | undefined): Place | undefined {
   return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
-const initialId = parsePlaceId(window.location.hash);
-const initialPlace = findPlace(initialId);
+function placeFromLocation(): { place: Place | undefined; notice?: string } {
+  const { hash } = window.location;
+  const eventLink = resolveEventLink(hash, events);
+  if (eventLink) {
+    const place = findPlace(eventLink.event?.place);
+    return place ? { place } : { place, notice: 'This event could not be found. It may have been removed.' };
+  }
+  const id = parsePlaceId(hash);
+  const place = findPlace(id);
+  return !place && id !== undefined ? { place, notice: `Place not found: "${id}"` } : { place };
+}
+
+const { place: initialPlace, notice: initialNotice } = placeFromLocation();
 const savedView = linksToSomething(window.location) ? undefined : readSavedView();
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
@@ -330,10 +341,6 @@ function syncHolidayNotice(): void {
   positionBelowTitleCard();
 }
 
-function showPlaceNotFound(id: string): void {
-  showNotice(`Place not found: "${id}"`);
-}
-
 function showNotice(message: string): void {
   placeNotice.replaceChildren();
   const text = document.createElement('span');
@@ -460,14 +467,13 @@ function syncFallbackFromLocation(): void {
   const pinCode = pinHashCode(window.location.hash);
   if (pinCode !== undefined) return openFallbackPin(pinCode, false);
   clearFallbackPin();
-  const id = parsePlaceId(window.location.hash);
-  const place = findPlace(id);
+  const { place, notice } = placeFromLocation();
   if (place) {
     openFallbackPlace(place, false);
   } else {
     clearFallbackPlace();
-    if (id === undefined) hidePlaceNotFound();
-    else showPlaceNotFound(id);
+    if (notice) showNotice(notice);
+    else hidePlaceNotFound();
   }
 }
 
@@ -897,7 +903,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (opened.place) {
       openPopup(opened.place, map.getCanvas(), { updateHistory: false, focus: false });
     }
-    const fallbackPlace = findPlace(parsePlaceId(window.location.hash));
     if (!placeDetails.hidden && fallbackPlace) {
       showPlaceDetails(fallbackPlace);
     }
@@ -1056,7 +1061,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   });
 
   function restoreSelection(focusedList: boolean): void {
-    const place = findPlace(parsePlaceId(window.location.hash));
+    const { place } = placeFromLocation();
     if (place) {
       map.jumpTo({ center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) });
       openPopup(place, map.getCanvas(), { updateHistory: false, focus: document.activeElement !== searchInput });
@@ -1355,7 +1360,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.off('idle', startHighlight);
       clearHighlight?.();
       if (opened.closed(popup)) {
-        if (!suppressCloseHistory && parsePlaceId(window.location.hash) !== undefined) {
+        if (!suppressCloseHistory && placeFromLocation().place) {
           history.pushState(null, '', clearedPlaceUrl(window.location));
           lastHandledHash = window.location.hash;
         }
@@ -1375,8 +1380,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   if (initialPlace) {
     openPopup(initialPlace, map.getCanvas(), { updateHistory: false });
-  } else if (initialId !== undefined) {
-    showPlaceNotFound(initialId);
+  } else if (initialNotice) {
+    showNotice(initialNotice);
   }
 
   function syncFromLocation(): void {
@@ -1386,7 +1391,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     selectionHold.addressChanged();
   }
 
-  /** Shows the place or pin in the address, and takes any other off the map. */
+  /** Shows the event, place or pin in the address and clears the previous selection. */
   function showLocation(): void {
     const pinCode = pinHashCode(window.location.hash);
     if (pinCode !== undefined) {
@@ -1395,19 +1400,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     removePin({ updateHistory: false });
 
-    const id = parsePlaceId(window.location.hash);
-    if (id === undefined) {
-      hidePlaceNotFound();
-      cancelMove?.();
-      closePopupWithoutHistory();
-      return;
-    }
-
-    const place = findPlace(id);
+    const { place, notice } = placeFromLocation();
     if (!place) {
       cancelMove?.();
       closePopupWithoutHistory();
-      showPlaceNotFound(id);
+      if (notice) showNotice(notice);
+      else hidePlaceNotFound();
       return;
     }
 
@@ -1645,13 +1643,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 }
 
-/** What's on at a place today, or on the previewed day. Nothing when nothing is on there. */
+/** Shows a linked event, or the place's schedule for today or the previewed day. */
 function placeEvents(place: Place): HTMLElement | undefined {
-  const here = eventWatch.at(place.properties.id);
+  const linked = resolveEventLink(location.hash, events)?.event;
+  const selected = linked && findPlace(linked.place) === place ? linked : undefined;
+  const here = selected ? [selected] : eventWatch.at(place.properties.id);
   if (!here) return undefined;
-  const heading = previewDay ? formatDay(previewDay) : 'Today';
+  const heading = selected ? 'Shared event' : previewDay ? formatDay(previewDay) : 'Today';
   const link = placeShareUrl(location, place.properties.id);
-  return eventList(here, heading, previewDay ? null : Date.now(), place.properties.name, link);
+  return eventList(here, heading, previewDay && !selected ? null : Date.now(), place.properties.name, link, selected !== undefined);
 }
 
 /** Swaps a place's event list for an up-to-date one, so ended events go and "On now" moves on. */

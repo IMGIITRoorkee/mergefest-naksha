@@ -1432,6 +1432,17 @@ body {
   cursor: pointer;
 }
 
+.place-event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.place-event-actions .place-share {
+  margin-top: 0;
+}
+
 .place-event-time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
