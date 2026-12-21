@@ -39,7 +39,7 @@ test('finds categories by normalized terms without expanding short queries or ty
   assert.deepEqual(ids('hostel'), bhawans);
   assert.deepEqual(ids('H. O S'), [...ids('hospital'), ...bhawans]);
   assert.equal(ids('hospital')[0], 'institute-hospital');
-  assert.deepEqual(ids('sports'), ['lbs-stadium', 'swimming-pool']);
+  assert.deepEqual(ids('sports'), ['lbs-stadium', 'major-dhyan-chand-stadium', 'swimming-pool']);
   assert.deepEqual(ids('s. p'), []);
   assert.deepEqual(ids('hostle'), []);
 });

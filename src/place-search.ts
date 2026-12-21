@@ -26,7 +26,8 @@ export function setUpPlaceSearch(
   onChooseDigipin?: (code: string) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   showAllOnMap?: ShowAllOnMap,
-): void {
+  isPlaceVisible?: (place: Place) => boolean,
+): { refresh: () => void } {
   let matches: Choice[] = [];
   let activeIndex = -1;
 
@@ -79,7 +80,8 @@ export function setUpPlaceSearch(
     const digipin: Choice[] = code
       ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => chooseDigipin(code) }]
       : [];
-    const found = findPlaces(places, input.value);
+    const pool = isPlaceVisible ? places.filter(isPlaceVisible) : places;
+    const found = findPlaces(pool, input.value);
     const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
       ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
       : [];
@@ -172,4 +174,10 @@ export function setUpPlaceSearch(
     input.setAttribute('aria-activedescendant', option.id);
     option.scrollIntoView({ block: 'nearest' });
   });
+
+  return {
+    refresh(): void {
+      if (normalizePlaceQuery(input.value)) showResults();
+    },
+  };
 }
