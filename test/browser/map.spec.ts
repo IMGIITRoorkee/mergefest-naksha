@@ -125,3 +125,29 @@ for (const width of [1280, 360]) {
     });
   });
 }
+
+test('Back and Forward restore the preview clock, including live entries', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T09:00:00+05:30'));
+  await page.goto('/?time=2026-12-21T10:00#sbi');
+  const banner = page.locator('#open-at-banner');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Open · closes');
+  await page.locator('#place-list-button').click();
+  await page.locator('#place-list [data-place-id="central-library"]').click();
+  await expect(page).toHaveURL(/#central-library$/);
+  await page.locator('#open-at-button').click();
+  await page.locator('#open-at-input').fill('2026-12-21T23:00');
+  await page.locator('#open-at-apply').click();
+  await expect(banner).toContainText('23:00');
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await expect(popup).toContainText('Open · closes');
+  await page.goForward();
+  await expect(banner).toContainText('23:00');
+  await expect(popup).toContainText('Central Library');
+  await page.locator('#open-at-reset').click();
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await page.goForward();
+  await expect(banner).toBeHidden();
+});

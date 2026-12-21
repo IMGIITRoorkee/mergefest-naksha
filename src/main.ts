@@ -925,9 +925,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     positionBelowTitleCard();
   }
 
-  function setChosenTime(next: Date | undefined): void {
+  function setChosenTime(next: Date | undefined, { updateUrl = true } = {}): void {
     chosenTime = next;
-    syncTimeQueryParam(next);
+    if (updateUrl) syncTimeQueryParam(next);
     lighting.setPreviewTime(next ? next.getTime() : null);
     syncChosenTimeUi();
     if (next && !openNowOnly) {
@@ -1634,6 +1634,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function syncFromLocation(): void {
+    // History can change the preview even when the place stays the same.
+    const preview = previewTimeFrom(location.search);
+    if (preview !== (chosenTime?.getTime() ?? null)) {
+      setChosenTime(preview === null ? undefined : new Date(preview), { updateUrl: false });
+    }
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     if (!noWebgl.hidden) return syncFallbackFromLocation();
