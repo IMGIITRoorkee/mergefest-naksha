@@ -901,7 +901,7 @@ body {
 .compact .title-card {
   min-height: 0;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto minmax(0, auto);
+  grid-template-rows: auto auto auto auto auto minmax(0, auto);
   column-gap: 8px;
   align-items: start;
   padding: 8px;
@@ -957,10 +957,22 @@ body {
   margin-bottom: 0;
 }
 
+.compact .open-at-picker {
+  grid-row: 3;
+}
+
+.compact .open-at-banner {
+  grid-row: 4;
+}
+
+.compact .open-now-note {
+  grid-row: 5;
+}
+
 .compact #title-panel:not([hidden]) {
   display: block;
   align-self: stretch;
-  grid-row: 3;
+  grid-row: 6;
   grid-column: 1 / -1;
   margin: 8px -5px -5px;
   border-top: 1px solid var(--line);
@@ -1430,6 +1442,17 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.place-event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.place-event-actions .place-share {
+  margin-top: 0;
 }
 
 .place-event-time {
