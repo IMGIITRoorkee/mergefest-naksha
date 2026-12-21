@@ -21,7 +21,7 @@ import closuresText from '../data/closures.json?raw';
 import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
-import { highlightBuilding } from './building-highlight.ts';
+import { highlightBuilding, updateBuildingHighlightTheme } from './building-highlight.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -1379,6 +1379,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('closed-rings', 'circle-stroke-color', isDark ? '#f87171' : '#b91c1c');
       map.setPaintProperty('closed-rings', 'circle-color', isDark ? '#f87171' : '#b91c1c');
     }
+    updateBuildingHighlightTheme(map, isDark);
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
     lighting.refresh();

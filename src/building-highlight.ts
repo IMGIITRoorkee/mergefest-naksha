@@ -17,6 +17,8 @@ const SOURCE = 'openmaptiles';
 const SOURCE_LAYER = 'building';
 
 const HIGHLIGHT = 'building-highlight';
+const HIGHLIGHT_FILL = `${HIGHLIGHT}-fill`;
+const HIGHLIGHT_OUTLINE = `${HIGHLIGHT}-outline`;
 const NAVY = '#1b435e';
 // For dark mode, where navy can't be seen on the map.
 const LIGHT_BLUE = '#5ba4cf';
@@ -323,7 +325,7 @@ export function highlightBuilding(
     const found = listed ? findListed(map, listed, shown) : [findBuilding(map, point, shown[0] ?? [])];
     const isMore = found.some((building, i) => building.length > 0 && building !== shown[i]);
     shown = found;
-    // Switching between light and dark replaces the map's style, and the highlight goes with it.
+    // Replacing the map's style removes the highlight layers and source.
     const pieces = shown.flat();
     const isLost = pieces.length > 0 && !map.getSource(HIGHLIGHT);
     if (isMore || isLost) draw(map, pieces);
@@ -396,6 +398,20 @@ function feature<T>(geometry: T) {
   return { type: 'Feature' as const, properties: {}, geometry };
 }
 
+function highlightColor(isDark: boolean): string {
+  return isDark ? LIGHT_BLUE : NAVY;
+}
+
+/** Repaints whichever highlight layers are present in the current style. */
+export function updateBuildingHighlightTheme(
+  map: Pick<MapLibreMap, 'getLayer' | 'setPaintProperty'>,
+  isDark: boolean,
+): void {
+  const color = highlightColor(isDark);
+  if (map.getLayer(HIGHLIGHT_FILL)) map.setPaintProperty(HIGHLIGHT_FILL, 'fill-color', color);
+  if (map.getLayer(HIGHLIGHT_OUTLINE)) map.setPaintProperty(HIGHLIGHT_OUTLINE, 'line-color', color);
+}
+
 /** Adds the highlight right above the buildings, and so below all labels and the place dots. */
 function addLayers(map: MapLibreMap): void {
   const layers = map.getStyle().layers;
@@ -404,11 +420,11 @@ function addLayers(map: MapLibreMap): void {
   const isDark =
     document.documentElement.dataset.theme === 'dark' ||
     (!document.documentElement.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const color = isDark ? LIGHT_BLUE : NAVY;
+  const color = highlightColor(isDark);
 
   map.addLayer(
     {
-      id: `${HIGHLIGHT}-fill`,
+      id: HIGHLIGHT_FILL,
       type: 'fill',
       source: HIGHLIGHT,
       filter: ['==', ['geometry-type'], 'Polygon'],
@@ -419,7 +435,7 @@ function addLayers(map: MapLibreMap): void {
   );
   map.addLayer(
     {
-      id: `${HIGHLIGHT}-outline`,
+      id: HIGHLIGHT_OUTLINE,
       type: 'line',
       source: HIGHLIGHT,
       filter: ['==', ['geometry-type'], 'LineString'],
