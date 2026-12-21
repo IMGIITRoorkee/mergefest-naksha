@@ -1,8 +1,8 @@
 import { eventsOnDay, eventsToShow, groupByPlace, nextChange, type CampusEvent } from './events.ts';
 
-export interface EventWatch {
+export interface EventWatch<T extends CampusEvent = CampusEvent> {
   /** What's on at a place, in order. Undefined when nothing is. */
-  at(placeId: string): CampusEvent[] | undefined;
+  at(placeId: string): T[] | undefined;
   /** Works out what's on again, e.g. after a laptop wakes up, as timers pause while it sleeps. */
   refresh(): void;
 }
@@ -12,12 +12,12 @@ export interface EventWatch {
  * `onChange` whenever that may have changed. It doesn't need the map, so the
  * list of places can use it too.
  */
-export function watchEvents(
-  events: CampusEvent[],
+export function watchEvents<T extends CampusEvent>(
+  events: T[],
   previewDay: string | null,
   onChange: () => void,
-): EventWatch {
-  let byPlace = new Map<string, CampusEvent[]>();
+): EventWatch<T> {
+  let byPlace = new Map<string, T[]>();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function update(): void {

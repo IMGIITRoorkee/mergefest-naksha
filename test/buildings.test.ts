@@ -75,6 +75,8 @@ test('same-name buildings stay distinct when one later joins the directory under
   assert.deepEqual(findBuildings(index, [place], 'hall'), [second, index[2]]);
   assert.deepEqual(findBuildings(index, [place], 'ann'), [index[2]]);
   assert.deepEqual(findBuildings(index, [], '  '), []);
+  place.properties.buildings = [second.osm];
+  assert.deepEqual(findBuildings(index, [place], 'hall'), [index[2]]);
 });
 
 test('rejects empty, duplicate and broken index entries', () => {

@@ -42,9 +42,18 @@ export function parseBuildings(data: unknown): MappedBuilding[] {
 }
 
 /** Relative positions distinguish nearby outlines without inventing official block names. */
-export function buildingDetail(building: MappedBuilding, matches: MappedBuilding[]): string {
-  const peers = matches.filter(other => other.name === building.name);
-  if (peers.length === 1) return 'Building';
+export function buildingRows(matches: MappedBuilding[]) {
+  const groups = new Map<string, MappedBuilding[]>();
+  for (const building of matches) {
+    const group = groups.get(building.name);
+    if (group) group.push(building);
+    else groups.set(building.name, [building]);
+  }
+  return [...groups.values()].flatMap(rowsForName);
+}
+
+function rowsForName(peers: MappedBuilding[]) {
+  if (peers.length === 1) return [{ building: peers[0]!, detail: 'Building' }];
 
   const centres = peers.map(peer => {
     const points = polygons(peer.geometry).flatMap(part => part[0]!);
@@ -54,12 +63,13 @@ export function buildingDetail(building: MappedBuilding, matches: MappedBuilding
   const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
   const horizontal = spread(centres.map(c => c.x)) > spread(centres.map(c => c.y));
   const axis = horizontal ? 'x' : 'y';
-  centres.sort((a, b) => a[axis] - b[axis]);
-  const index = centres.findIndex(c => c.peer === building);
-  if (peers.length > 3 || new Set(centres.map(c => c[axis])).size !== peers.length) {
-    return `Building ${index + 1} of ${peers.length}`;
-  }
-  if (index === 0) return horizontal ? 'West building' : 'South building';
-  if (index === peers.length - 1) return horizontal ? 'East building' : 'North building';
-  return 'Middle building';
+  centres.sort((a, b) => horizontal ? a.x - b.x : b.y - a.y);
+  const numbered = peers.length > 3 || new Set(centres.map(c => c[axis])).size !== peers.length;
+  return centres.map(({ peer: building }, index) => {
+    let detail = 'Middle building';
+    if (numbered) detail = `Building ${index + 1} of ${peers.length}`;
+    else if (index === 0) detail = horizontal ? 'West building' : 'North building';
+    else if (index === peers.length - 1) detail = horizontal ? 'East building' : 'South building';
+    return { building, detail };
+  });
 }

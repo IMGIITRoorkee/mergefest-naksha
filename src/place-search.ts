@@ -1,7 +1,7 @@
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
-import { buildingDetail, parseBuildings, type MappedBuilding } from './buildings.ts';
+import { buildingRows, parseBuildings, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
 import { canShowAll, showAllLabel } from './search-results.ts';
 
@@ -32,8 +32,9 @@ export function setUpPlaceSearch(
   onChooseDigipin?: (code: string) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   showAllOnMap?: ShowAllOnMap,
+  isPlaceVisible?: (place: Place) => boolean,
   buildings?: BuildingSearch,
-): void {
+): { refresh: () => void } {
   let matches: Choice[] = [];
   let index: MappedBuilding[] = [];
   let loading = false;
@@ -83,7 +84,8 @@ export function setUpPlaceSearch(
     const digipin: Choice[] = code
       ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => onChooseDigipin!(code) }]
       : [];
-    const found = findPlaces(places, input.value);
+    const pool = isPlaceVisible ? places.filter(isPlaceVisible) : places;
+    const found = findPlaces(pool, input.value);
     const mapped = findBuildings(index, places, input.value);
     const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
       ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
@@ -97,10 +99,10 @@ export function setUpPlaceSearch(
         detail: CATEGORIES[place.properties.category].label,
         choose: () => onChoose(place),
       })),
-      ...mapped.map(building => ({
+      ...buildingRows(mapped).map(({ building, detail }) => ({
         id: `building-result-${building.osm.replace('/', '-')}`,
         label: building.name,
-        detail: buildingDetail(building, mapped),
+        detail,
         mapped: true,
         choose: () => buildings!.choose(building),
       })),
@@ -218,4 +220,10 @@ export function setUpPlaceSearch(
       activate((Math.max(activeIndex, 0) + matches.length - 1) % matches.length);
     }
   });
+
+  return {
+    refresh(): void {
+      if (normalizePlaceQuery(input.value)) showResults();
+    },
+  };
 }

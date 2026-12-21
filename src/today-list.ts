@@ -1,19 +1,28 @@
 // The "What's on" button and its list of the day's events.
 import { eventsOnDay, eventsToShow, nextChange, type CampusEvent } from './events.ts';
-import { eventRows, eventsHeading } from './events-today.ts';
+import { eventRows, eventsHeading, type EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 
+/** What the list says. Closures use the same list as events, with their own words. */
+export interface ListText<T> {
+  /** The button's words, before the count. */
+  label: string;
+  heading(previewDay: string | null): string;
+  rows(shown: T[], places: Place[], now: number | null): EventRow[];
+}
+
 /** Keeps the button and list up to date. The button is hidden when nothing is on. */
-export function setUpTodayList(
+export function setUpTodayList<T extends CampusEvent>(
   button: HTMLButtonElement,
   dialog: HTMLDialogElement,
-  events: CampusEvent[],
+  events: T[],
   places: Place[],
   previewDay: string | null,
   onChoose: (place: Place) => void,
+  text: ListText<T> = { label: "What's on", heading: eventsHeading, rows: eventRows },
 ): void {
   const title = document.createElement('h2');
-  title.id = 'today-list-title';
+  title.id = `${dialog.id}-title`;
   title.tabIndex = -1;
 
   const close = document.createElement('button');
@@ -47,10 +56,10 @@ export function setUpTodayList(
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
-    title.textContent = eventsHeading(previewDay);
-    button.textContent = `What's on (${shown.length})`;
+    title.textContent = text.heading(previewDay);
+    button.textContent = `${text.label} (${shown.length})`;
     list.replaceChildren(
-      ...eventRows(shown, places, previewDay ? null : now).map((row) => {
+      ...text.rows(shown, places, previewDay ? null : now).map((row) => {
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.key = `${row.placeId} ${row.time} ${row.title}`;
