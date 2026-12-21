@@ -48,7 +48,7 @@ function byTime(a: CampusEvent, b: CampusEvent): number {
 }
 
 /** What's on now and later today, sorted by time. */
-export function eventsToShow(events: CampusEvent[], now: number): CampusEvent[] {
+export function eventsToShow<T extends CampusEvent>(events: T[], now: number): T[] {
   const today = istDay(now);
   return events
     .filter((event) => {
@@ -59,13 +59,13 @@ export function eventsToShow(events: CampusEvent[], now: number): CampusEvent[] 
 }
 
 /** Everything on during a day, for previewing it. */
-export function eventsOnDay(events: CampusEvent[], day: string): CampusEvent[] {
+export function eventsOnDay<T extends CampusEvent>(events: T[], day: string): T[] {
   return events.filter((event) => belongsToDay(event, day)).sort(byTime);
 }
 
 /** Events by place id, keeping their order. */
-export function groupByPlace(events: CampusEvent[]): Map<string, CampusEvent[]> {
-  const groups = new Map<string, CampusEvent[]>();
+export function groupByPlace<T extends CampusEvent>(events: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
   for (const event of events) {
     const list = groups.get(event.place);
     if (list) list.push(event);
@@ -144,7 +144,7 @@ export function isRealDateTime(value: unknown): value is string {
   );
 }
 
-function isHttpsLink(value: unknown): boolean {
+export function isHttpsLink(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
     return new URL(value).protocol === 'https:';

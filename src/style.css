@@ -6,6 +6,7 @@
   --hover: #eef3f6;
   --line: #d5dde3;
   --event: #c2410c;
+  --closed: #b91c1c;
   --shadow: 0 1px 4px rgb(0 0 0 / 0.2);
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
@@ -19,6 +20,7 @@
   --muted: #9fb0c0;
   --hover: #2a343f;
   --event: #ffa94d;
+  --closed: #f87171;
   --line: #34404c;
   --shadow: 0 2px 8px rgb(0 0 0 / 0.5);
 }
@@ -1566,7 +1568,7 @@ body {
 }
 
 /* Room for the extra button, so that the last row isn't cut off. */
-.compact #title-panel:not([hidden]):has(#today-button:not([hidden])) {
+.compact #title-panel:not([hidden]):has(:is(#today-button, #closed-button):not([hidden])) {
   max-height: min(42dvh, 270px);
 }
 #open-now-toggle[aria-pressed='true'] {
@@ -1681,6 +1683,19 @@ body {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
+}
+
+/* Says a place is closed, at the top of its popup or details. */
+.place-closed p {
+  margin: 8px 0;
+  padding: 4px 8px;
+  border-left: 3px solid var(--closed);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.place-closed a {
+  color: inherit;
 }
 
 #print-picker {
