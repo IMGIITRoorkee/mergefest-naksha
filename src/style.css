@@ -214,6 +214,10 @@ body {
   margin-bottom: 12px;
 }
 
+#text-filter-selection > #no-webgl-place-details {
+  margin-bottom: 12px;
+}
+
 #no-webgl-place-details h2,
 #no-webgl-place-details p {
   margin: 0 0 4px;
@@ -1046,6 +1050,21 @@ body {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);
+}
+
+#text-category-filters .legend-card {
+  position: static;
+  width: auto;
+  margin-bottom: 12px;
+}
+
+#text-category-filters .legend-list {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin-top: 8px;
+}
+
+#text-category-filters .legend-empty {
+  display: none;
 }
 
 .legend-toggle {

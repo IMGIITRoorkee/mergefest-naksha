@@ -81,8 +81,12 @@
       <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
       <p id="no-webgl-holiday-notice" class="place-notice holiday-notice" role="status" hidden></p>
       <div id="no-webgl-pin" hidden></div>
+      <div id="text-category-filters"></div>
+      <div id="text-filter-selection">
+        <p id="text-filter-empty" role="status" hidden>No places match your category filters.</p>
+        <div id="no-webgl-place-details" aria-live="polite" hidden></div>
+      </div>
       <ul id="places-list"></ul>
-      <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
     <dialog id="print-picker" aria-labelledby="print-heading">
       <h2 id="print-heading">Print campus map</h2>

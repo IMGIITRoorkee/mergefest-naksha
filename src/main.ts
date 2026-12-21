@@ -26,6 +26,7 @@ import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters } from './category-filters.ts';
+import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
 import { resolveEventLink } from './event-link.ts';
@@ -158,7 +159,7 @@ syncLanguageUi(currentLang);
 langToggle?.addEventListener('click', () => {
   syncLanguageUi(currentLang === 'en' ? 'hi' : 'en', true);
   savedPlacesUi?.refreshLabels();
-  for (const [id, button] of placeButtons) {
+  for (const [id, { button }] of directoryRows) {
     const place = findPlace(id);
     if (place) button.textContent = displayPlaceName(place, currentLang);
   }
@@ -377,7 +378,13 @@ positionBelowTitleCard();
 syncHolidayNotice();
 window.setInterval(syncHolidayNotice, 60_000);
 
-const placeButtons = new Map<string, HTMLButtonElement>();
+const directoryRows = new Map<string, DirectoryRow>();
+const textFilterContainer = document.querySelector<HTMLElement>('#text-category-filters')!;
+const emptyDirectory = document.querySelector<HTMLElement>('#text-filter-empty')!;
+const filteredSelection = document.querySelector<HTMLElement>('#text-filter-selection')!;
+const filteredSelectionNote = document.createElement('p');
+filteredSelectionNote.hidden = true;
+let textLegend: ReturnType<typeof renderLegend> | undefined;
 let lastHandledHash = window.location.hash;
 
 function rememberPlace(place: Place): void {
@@ -396,13 +403,13 @@ function openFallbackPlace(place: Place, updateHistory = true): void {
   clearFallbackPin();
   if (updateHistory) rememberPlace(place);
   savedPlacesUi?.opened(place);
-  placeButtons.get(place.properties.id)!.after(placeDetails);
   showPlaceDetails(place);
 }
 
 function clearFallbackPlace(): void {
   window.clearInterval(fallbackHoursTimer);
   placeDetails.hidden = true;
+  filteredSelectionNote.hidden = true;
   fallbackPlace = undefined;
 }
 
@@ -448,18 +455,36 @@ function showTextView(): void {
   noWebgl.hidden = false;
   noWebgl.scrollTop = 0;
   positionBelowTitleCard();
-  if (placeButtons.size) return;
+  if (!textLegend) {
+    textLegend = renderLegend(places.features, refreshTextDirectory);
+    textFilterContainer.append(textLegend.element);
+    buildDirectoryRows();
+  }
+  textLegend.refresh();
+  refreshTextDirectory();
+}
 
+function buildDirectoryRows(): void {
   fallbackPlaceNames(places).forEach((name, index) => {
     const place = places.features[index]!;
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = name;
-    placeButtons.set(place.properties.id, button);
+    button.textContent = currentLang === 'en' ? name : displayPlaceName(place, currentLang);
     button.addEventListener('click', () => openFallbackPlace(place));
     const item = document.createElement('li');
     item.append(button);
     placesList.append(item);
+    directoryRows.set(place.properties.id, { category: place.properties.category, item, button });
+  });
+}
+
+function refreshTextDirectory(): void {
+  const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
+  syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
+    row,
+    details: placeDetails,
+    outsideList: filteredSelection,
+    note: filteredSelectionNote,
   });
 }
 
@@ -782,7 +807,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     positionBelowTitleCard();
   }
 
-  const legend = renderLegend(places.features, applyMapFilters);
+  const { element: legend, refresh: refreshMapLegend } = renderLegend(places.features, applyMapFilters);
+  document.body.append(legend);
 
   function setOpenNow(enabled: boolean): void {
     openNowOnly = enabled;
@@ -895,7 +921,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       const place = places.features[index];
       if (place) label.getElement().textContent = displayPlaceName(place, currentLang);
     });
-    for (const [id, button] of placeButtons) {
+    for (const [id, { button }] of directoryRows) {
       const place = findPlace(id);
       if (place) button.textContent = displayPlaceName(place, currentLang);
     }
@@ -1051,6 +1077,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       clearFallbackPlace();
       clearFallbackPin();
       noWebgl.hidden = true;
+      refreshMapLegend();
+      applyMapFilters();
       syncMapToolbar(mapToolbar, true, openNowOnly);
       if (editor) editor.querySelector<HTMLButtonElement>('#close-editor')?.focus();
       else {
@@ -1803,8 +1831,9 @@ function showPlaceDetails(place: Place): void {
   title.textContent = displayPlaceName(place, currentLang);
   const category = document.createElement('p');
   category.textContent = label;
-  placeDetails.append(title, category);
+  placeDetails.append(title, category, filteredSelectionNote);
   fallbackPlace = place;
+  refreshTextDirectory();
   const eventsHere = placeEvents(place);
   if (eventsHere) placeDetails.append(eventsHere);
 
@@ -1829,7 +1858,7 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(places: readonly Place[], applyMapFilters: () => void): HTMLElement {
+function renderLegend(places: readonly Place[], onChange: () => void) {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
   aside.setAttribute('aria-label', 'Category filters');
@@ -1851,7 +1880,7 @@ function renderLegend(places: readonly Place[], applyMapFilters: () => void): HT
     setOpen(aside.dataset.open !== 'true');
   });
 
-  const checkboxes: HTMLInputElement[] = [];
+  const checkboxes = new Map<Category, HTMLInputElement>();
   const list = document.createElement('ul');
   list.className = 'legend-list';
   const counts = countByCategory(places);
@@ -1876,9 +1905,8 @@ function renderLegend(places: readonly Place[], applyMapFilters: () => void): HT
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'category-filter-checkbox';
-    checkbox.checked = categoryFilters.isEnabled(category);
     checkbox.setAttribute('aria-label', `${label}, ${count} ${count === 1 ? 'place' : 'places'}`);
-    checkboxes.push(checkbox);
+    checkboxes.set(category, checkbox);
 
     const text = document.createElement('span');
     text.textContent = label;
@@ -1891,8 +1919,7 @@ function renderLegend(places: readonly Place[], applyMapFilters: () => void): HT
     checkbox.addEventListener('change', () => {
       categoryFilters.setEnabled(category, checkbox.checked);
 
-      applyMapFilters();
-      emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+      changed();
     });
 
     categoryLabel.append(checkbox, text, badge);
@@ -1908,18 +1935,23 @@ function renderLegend(places: readonly Place[], applyMapFilters: () => void): HT
   showAllButton.addEventListener('click', () => {
     categoryFilters.showAll();
 
-    checkboxes.forEach((checkbox) => {
-      checkbox.checked = true;
-    });
-
-    applyMapFilters();
-    emptyMessage.hidden = true;
+    changed();
   });
 
-  emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+  function refresh(): void {
+    for (const [category, checkbox] of checkboxes) {
+      checkbox.checked = categoryFilters.isEnabled(category);
+    }
+    emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+  }
 
+  function changed(): void {
+    refresh();
+    onChange();
+  }
+
+  refresh();
   aside.append(toggle, list, showAllButton, emptyMessage);
-  document.body.append(aside);
 
-  return aside;
+  return { element: aside, refresh };
 }
