@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   groupPieces,
+  listedBuildings,
   pickBuilding,
   tileBounds,
   toPieces,
@@ -156,6 +157,40 @@ test('picks a U-shaped building even when a tile edge cuts through the U', () =>
   const u = [ring([-30, 100], [30, 100], [30, 105], [-25, 105], [-25, 125], [30, 125], [30, 130], [-30, 130])];
   const pieces = buildingAt([feature(NE, [u]), feature(NW, [u])], [5, 115]);
   assert.equal(pieces.length, 2);
+});
+
+// A hostel with one block across a tile edge, one whole block and one outside the list.
+const blockA = (tile: TileId) => feature(tile, [[box(-40, 100, 40, 120)]], { osm: 'way/1' });
+const blockB = feature(NE, [[box(60, 100, 80, 120)]], { osm: 'way/2' });
+const neighbour = feature(NE, [[box(82, 100, 90, 120)]], { osm: 'way/3' });
+
+test('finds one listed building, and none of its neighbours', () => {
+  const found = listedBuildings(['way/2'], toPieces([blockB, neighbour]));
+  assert.deepEqual(found.map((building) => building.map(({ osm }) => osm)), [['way/2']]);
+});
+
+test('finds every listed building, joining the one across a tile edge', () => {
+  const found = listedBuildings(['way/1', 'way/2'], toPieces([blockA(NW), blockA(NE), blockB, neighbour]));
+  assert.deepEqual(found.map((building) => building.map(({ osm }) => osm)), [['way/1', 'way/1'], ['way/2']]);
+  // Two half outlines and a whole one, with no line along the edge.
+  assert.deepEqual(found.map((building) => building.flatMap(wallsOf).length), [2, 1]);
+});
+
+test('still finds the other listed buildings when one is missing from the tiles', () => {
+  const found = listedBuildings(['way/99', 'way/2'], toPieces([blockB]));
+  assert.deepEqual(found.map((building) => building.length), [0, 1]);
+  assert.deepEqual(listedBuildings(['way/99'], toPieces([blockB])), [[]]);
+});
+
+test('keeps listed buildings whose tiles are no longer loaded, and adds the ones that arrive', () => {
+  const ids = ['way/1', 'way/2'];
+  const first = listedBuildings(ids, toPieces([blockA(NW)]));
+  assert.deepEqual(first.map((building) => building.length), [1, 0]);
+  const second = listedBuildings(ids, toPieces([blockA(NE), blockB]), first);
+  assert.deepEqual(second.map((building) => building.length), [2, 1]);
+  // The same buildings come back when there's nothing to add, so nothing is drawn again.
+  const third = listedBuildings(ids, [], second);
+  third.forEach((building, i) => assert.equal(building, second[i]));
 });
 
 // Real outlines from the map's tiles (© OpenStreetMap contributors). MapLibre cuts the tiles

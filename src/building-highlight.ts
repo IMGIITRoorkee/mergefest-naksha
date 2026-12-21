@@ -1,4 +1,4 @@
-// Outlines the building of the selected place.
+// Outlines the building of the selected place, or all of them if the place lists its buildings.
 //
 // The background map comes in square tiles, and a building on the edge between tiles is cut up.
 // So this file works in four steps:
@@ -6,6 +6,7 @@
 //   2. groupPieces     pieces      -> whole buildings, joined where their cuts meet
 //   3. pickBuilding    buildings   -> the one that a place's point belongs to
 //   4. draw            a building  -> a fill, and lines along its walls but not along its cuts
+// A place that lists its buildings skips steps 2 and 3: listedBuildings finds their pieces by OSM id.
 
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
@@ -232,6 +233,32 @@ export function pickBuilding(buildings: Building[], point: LngLat): Building | u
   return lowest(wrapping, (building) => distanceTo(point, building));
 }
 
+/**
+ * The buildings with these OSM ids, in the same order. One that isn't in the tiles is left empty.
+ * `shown` is what an earlier call returned: its pieces fill in for tiles that aren't loaded now.
+ */
+export function listedBuildings(ids: readonly string[], loaded: Piece[], shown: Building[] = []): Building[] {
+  return ids.map((osm, i) => {
+    const pieces = loaded.filter((piece) => piece.osm === osm);
+    const before = shown[i] ?? [];
+    return larger([...pieces, ...piecesElsewhere(before, pieces)], before);
+  });
+}
+
+/** The pieces shown before that the loaded ones don't replace. */
+function piecesElsewhere(shown: Building, loaded: Piece[]): Piece[] {
+  return shown.filter((piece) => !loaded.some((other) => boundsOverlap(piece.bounds, other.bounds)));
+}
+
+/**
+ * What to show of a building, given what's found now and what's shown already.
+ * Zoomed in, only some of its tiles are loaded. Never swap what's shown for a smaller part.
+ * The 0.1% is for rounding, which differs a little between zooms.
+ */
+function larger(found: Building, shown: Building): Building {
+  return areaOf(found) > areaOf(shown) * 1.001 ? found : shown;
+}
+
 /** Whether a point is in one of the building's courtyards. */
 function isInCourtyard(point: LngLat, building: Building): boolean {
   return building.some(({ rings }) => rings.slice(1).some((ring) => isInRing(point, ring)));
@@ -278,30 +305,34 @@ export function wallsOf({ rings, bounds }: Piece): LngLat[][] {
 let current: object | undefined;
 
 /**
- * Highlights the building at a place's point, if there is one.
+ * Highlights a place's listed buildings, or without a list the one at its point, if there is one.
  * Returns a function that removes this highlight again.
  */
-export function highlightBuilding(map: MapLibreMap, point: LngLat, showEntrances: (doors: Entrance[]) => void): () => void {
+export function highlightBuilding(
+  map: MapLibreMap,
+  point: LngLat,
+  showEntrances: (doors: Entrance[]) => void,
+  listed?: readonly string[],
+): () => void {
   const self = {};
   current = self;
-  let shown: Building = [];
+  let shown: Building[] = [];
   let entrances: Entrance[] = [];
-  draw(map, shown);
+  draw(map, []);
 
   const update = () => {
     if (current !== self || !map.getSource(SOURCE)) return;
-    const found = findBuilding(map, point, shown);
-    // Zoomed in, only some of its tiles are loaded. Never swap what's shown for a smaller part.
-    // The 0.1% is for rounding, which differs a little between zooms.
-    const isMore = areaOf(found) > areaOf(shown) * 1.001;
-    if (isMore) shown = found;
+    const found = listed ? findListed(map, listed, shown) : [findBuilding(map, point, shown[0] ?? [])];
+    const isMore = found.some((building, i) => building.length > 0 && building !== shown[i]);
+    shown = found;
     // Replacing the map's style removes the highlight layers and source.
-    const isLost = shown.length > 0 && !map.getSource(HIGHLIGHT);
-    if (isMore || isLost) draw(map, shown);
+    const pieces = shown.flat();
+    const isLost = pieces.length > 0 && !map.getSource(HIGHLIGHT);
+    if (isMore || isLost) draw(map, pieces);
 
     // A neighbouring tile can supply a door even when the outline hasn't changed.
-    const osm = shown[0]?.osm;
-    const next = osm ? entrancesFor(osm, map.querySourceFeatures(SOURCE, { sourceLayer: 'entrance' })) : [];
+    const osm = shown.flatMap((building) => building[0]?.osm ?? []);
+    const next = osm.length > 0 ? entrancesFor(osm, map.querySourceFeatures(SOURCE, { sourceLayer: 'entrance' })) : [];
     if (JSON.stringify(next) !== JSON.stringify(entrances)) {
       entrances = next;
       showEntrances(entrances);
@@ -321,33 +352,43 @@ export function highlightBuilding(map: MapLibreMap, point: LngLat, showEntrances
   };
 }
 
+/** The buildings in the loaded tiles. */
+function loadedFeatures(map: MapLibreMap): TileFeature[] {
+  // MapLibre sets `tile` on these features, but leaves it out of its types.
+  return map.querySourceFeatures(SOURCE, { sourceLayer: SOURCE_LAYER }) as unknown as TileFeature[];
+}
+
+/** Looks for the listed buildings in the loaded tiles, and adds what's already shown of them. */
+function findListed(map: MapLibreMap, ids: readonly string[], shown: Building[]): Building[] {
+  const features = loadedFeatures(map).filter(({ properties }) => ids.includes(properties?.osm as string));
+  return listedBuildings(ids, toPieces(features), shown);
+}
+
 /** Looks for the building in the loaded tiles, and adds the pieces already shown from other tiles. */
 function findBuilding(map: MapLibreMap, point: LngLat, shown: Building): Building {
-  const features = map.querySourceFeatures(SOURCE, { sourceLayer: SOURCE_LAYER });
-  // MapLibre sets `tile` on these features, but leaves it out of its types.
-  const loaded = toPieces(features as unknown as TileFeature[]);
-  const kept = shown.filter((piece) => !loaded.some((other) => boundsOverlap(piece.bounds, other.bounds)));
+  const loaded = toPieces(loadedFeatures(map));
+  const kept = piecesElsewhere(shown, loaded);
   const buildings = groupPieces([...loaded, ...kept]);
 
   // With the point off screen its tile may be missing, and a building next door could be picked.
   const found = map.getBounds().contains(point)
     ? pickBuilding(buildings, point)
     : buildings.find((building) => kept.some((piece) => building.includes(piece)));
-  return found ?? [];
+  return larger(found ?? [], shown);
 }
 
-/** Puts a building into the highlight layers. An empty one clears them. */
-function draw(map: MapLibreMap, building: Building): void {
+/** Puts pieces of buildings into the highlight layers. None clears them. */
+function draw(map: MapLibreMap, pieces: Piece[]): void {
   const data = {
     type: 'FeatureCollection' as const,
-    features: building.flatMap((piece) => [
+    features: pieces.flatMap((piece) => [
       feature({ type: 'Polygon' as const, coordinates: piece.rings }),
       feature({ type: 'MultiLineString' as const, coordinates: wallsOf(piece) }),
     ]),
   };
   const source = map.getSource<GeoJSONSource>(HIGHLIGHT);
   if (source) source.setData(data);
-  else if (building.length > 0) {
+  else if (pieces.length > 0) {
     map.addSource(HIGHLIGHT, { type: 'geojson', data });
     addLayers(map);
   }
