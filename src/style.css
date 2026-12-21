@@ -477,6 +477,7 @@ body {
 }
 
 .map-tools button,
+.map-tools .title-link,
 .place-list-close {
   min-height: 44px;
   padding: 0 14px;
@@ -490,12 +491,21 @@ body {
   cursor: pointer;
 }
 
+.map-tools .title-link {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
 .map-tools button:hover,
+.map-tools .title-link:hover,
 .place-list button:hover {
   background: var(--hover);
 }
 
 .map-tools button:focus-visible,
+.map-tools .title-link:focus-visible,
 .place-list button:focus-visible,
 #no-webgl-place-details h2:focus-visible,
 .place:focus-visible {

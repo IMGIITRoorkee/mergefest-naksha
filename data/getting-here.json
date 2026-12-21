@@ -1,0 +1,49 @@
+{
+  "routes": [
+    {
+      "id": "roorkee-railway-station",
+      "title": "Roorkee railway station",
+      "gate": "main-gate",
+      "time": { "text": "TODO: how long it takes" },
+      "cost": { "text": "TODO: roughly what it costs" },
+      "gateAdvice": { "text": "TODO: which gate to use" },
+      "tips": [{ "text": "TODO: a tip only someone from campus would know" }]
+    },
+    {
+      "id": "roorkee-bus-stand",
+      "title": "Roorkee bus stand",
+      "gate": "main-gate",
+      "time": { "text": "TODO: how long it takes" },
+      "cost": { "text": "TODO: roughly what it costs" },
+      "gateAdvice": { "text": "TODO: which gate to use" },
+      "tips": [{ "text": "TODO: a tip only someone from campus would know" }]
+    },
+    {
+      "id": "jolly-grant-airport",
+      "title": "Jolly Grant airport, Dehradun",
+      "gate": "main-gate",
+      "time": { "text": "TODO: how long it takes" },
+      "cost": { "text": "TODO: roughly what it costs" },
+      "gateAdvice": { "text": "TODO: which gate to use" },
+      "tips": [{ "text": "TODO: a tip only someone from campus would know" }]
+    },
+    {
+      "id": "from-delhi",
+      "title": "From Delhi",
+      "gate": "main-gate",
+      "time": { "text": "TODO: how long it takes" },
+      "cost": { "text": "TODO: roughly what it costs" },
+      "gateAdvice": { "text": "TODO: which gate to use" },
+      "tips": [{ "text": "TODO: a tip only someone from campus would know" }]
+    },
+    {
+      "id": "from-haridwar",
+      "title": "From Haridwar",
+      "gate": "main-gate",
+      "time": { "text": "TODO: how long it takes" },
+      "cost": { "text": "TODO: roughly what it costs" },
+      "gateAdvice": { "text": "TODO: which gate to use" },
+      "tips": [{ "text": "TODO: a tip only someone from campus would know" }]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { categoriesJson, checkedPlaces, eventFiles } from './src/public-data.ts';
 
@@ -63,6 +64,13 @@ export default defineConfig({
   plugins: [publicData()],
   define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase) },
   build: {
+    // The map, and the page that explains how to get to it.
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        gettingHere: fileURLToPath(new URL('./getting-here.html', import.meta.url)),
+      },
+    },
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.
     chunkSizeWarningLimit: 1200,
   },

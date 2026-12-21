@@ -56,6 +56,24 @@ then title. Use `[]` when there are no events. Run `npm run check-data` to check
 
 `data/holidays.json` lists the institute's holidays as `{ "date": "YYYY-MM-DD", "name": "…" }`, from the Institute Holiday Calendar on iitr.ac.in. Add next year's when it is published. Dates include the year, so an old list can't make a place look closed: places just show their usual hours.
 
+## Getting here
+
+`data/getting-here.json` holds the facts on the "Getting to IIT Roorkee" page (`getting-here.html`). Each route has a `title`, a `gate` (the id of a place in `places.geojson`, which "Show on map" opens), and facts for how long it takes (`time`), roughly what it costs (`cost`), which gate to use (`gateAdvice`) and at least one tip.
+
+```json
+{
+  "id": "roorkee-railway-station",
+  "title": "Roorkee railway station",
+  "gate": "main-gate",
+  "time": { "text": "…", "source": { "url": "https://example.org/page", "checked": "2026-12-20" } },
+  "cost": { "text": "…", "source": { "asked": "2026-12-20", "who": "an auto driver at the station" } },
+  "gateAdvice": { "text": "…", "source": { "asked": "2026-12-20" } },
+  "tips": [{ "text": "…", "source": { "asked": "2026-12-20", "who": "a third-year student" } }]
+}
+```
+
+Every fact needs a `source`: either a web page (`url` and the day you `checked` it) or a person you asked (`asked` is the day, `who` is optional). The page prints "Checked by asking on 20 Dec 2026" for the second kind. The "Last checked" date on the page is the newest source date, so update a source's day when you check a fact again. Don't copy facts from a chatbot, and re-check numbers before changing them. `npm run check-data` checks the file.
+
 ## Retiring a place id
 
 Keep the `id` when you change a place's name or coordinates. If you need to correct an id or remove a place, record the old id in [`retired-place-ids.json`](retired-place-ids.json) in the same pull request. Use a replacement id for a correction and a `reason` for a removal.
