@@ -1,5 +1,6 @@
 node_modules/
 dist/
+test-results/
 public/map/
 *.log
 .DS_Store
