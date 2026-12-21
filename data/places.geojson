@@ -1,7 +1,7 @@
 {"type": "FeatureCollection", "features": [
   {"type":"Feature","properties":{"id":"apj-abdul-kalam-block","name":"A.P.J. Abdul Kalam Block","category":"academic","osm":"way/1080933906"},"geometry":{"type":"Point","coordinates":[77.893958,29.865682]}},
   {"type":"Feature","properties":{"id":"architecture-and-planning","name":"Department of Architecture and Planning","name_hi":"वास्तुकला एवं नियोजन","category":"academic","osm":"relation/6110955","aliases":["DAP"]},"geometry":{"type":"Point","coordinates":[77.899622,29.863444]}},
-  {"type":"Feature","properties":{"id":"azad-bhawan","name":"Azad Bhawan","category":"bhawan","osm":"way/408281986"},"geometry":{"type":"Point","coordinates":[77.891434,29.865257]}},
+  {"type":"Feature","properties":{"id":"azad-bhawan","name":"Azad Bhawan","category":"bhawan","osm":"way/408281986","buildings":["way/408281986","way/408281984","way/408287061","way/408287065","way/408287074","way/408287068","way/409483933"]},"geometry":{"type":"Point","coordinates":[77.891434,29.865257]}},
   {"type":"Feature","properties":{"id":"cafe-coffee-day","name":"Cafe Coffee Day","category":"food","osm":"node/10155643420"},"geometry":{"type":"Point","coordinates":[77.896446,29.870315]}},
   {"type":"Feature","properties":{"id":"cautley-bhawan","name":"Cautley Bhawan","category":"bhawan","osm":"way/408124364"},"geometry":{"type":"Point","coordinates":[77.896846,29.870584]}},
   {"type":"Feature","properties":{"id":"central-library","name":"Mahatma Gandhi Central Library","name_hi":"महात्मा गाँधी केन्द्रीय पुस्तकालय","category":"academic","osm":"way/289730185","opening_hours":"Mo-Su 08:30-24:00","aliases":["MGCL"]},"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}},
@@ -33,7 +33,7 @@
   {"type":"Feature","properties":{"id":"post-office","name":"Post Office","category":"services","osm":"node/2932748672","opening_hours":"Mo-Fr 09:00-17:00; Sa 09:00-14:00"},"geometry":{"type":"Point","coordinates":[77.894051,29.863784]}},
   {"type":"Feature","properties":{"id":"punjab-national-bank","name":"Punjab National Bank","category":"services","osm":"node/2932729189","aliases":["PNB"]},"geometry":{"type":"Point","coordinates":[77.89421,29.863774]}},
   {"type":"Feature","properties":{"id":"radhakrishnan-bhawan","name":"Radhakrishnan Bhawan","name_hi":"राधाकृष्णन भवन","category":"bhawan","osm":"relation/6110366","aliases":["RKB"]},"geometry":{"type":"Point","coordinates":[77.895373,29.871155]}},
-  {"type":"Feature","properties":{"id":"rajendra-bhawan","name":"Rajendra Bhawan","category":"bhawan","osm":"way/408251231"},"geometry":{"type":"Point","coordinates":[77.894032,29.871003]}},
+  {"type":"Feature","properties":{"id":"rajendra-bhawan","name":"Rajendra Bhawan","category":"bhawan","osm":"way/408251231","buildings":["way/408251231","relation/6111972","way/408251237","way/408251240","way/408251233","way/408251235","way/408251238"]},"geometry":{"type":"Point","coordinates":[77.894032,29.871003]}},
   {"type":"Feature","properties":{"id":"rajendra-bhawan-canteen","name":"Rajendra Bhawan Canteen","category":"food","osm":"node/10173182546"},"geometry":{"type":"Point","coordinates":[77.89407,29.870343]}},
   {"type":"Feature","properties":{"id":"rajiv-bhawan","name":"Rajiv Bhawan","category":"bhawan","osm":"relation/11284811"},"geometry":{"type":"Point","coordinates":[77.895015,29.869812]}},
   {"type":"Feature","properties":{"id":"ravindra-bhawan","name":"Ravindra Bhawan","category":"bhawan","osm":"relation/14382136"},"geometry":{"type":"Point","coordinates":[77.892826,29.865028]}},
