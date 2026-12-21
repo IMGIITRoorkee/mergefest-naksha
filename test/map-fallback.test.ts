@@ -71,7 +71,7 @@ function directoryHarness(filters = openCategoryFilters(() => ({
   for (const [id, category] of [['rajendra-bhawan', 'bhawan'], ['central-library', 'academic']] as const) {
     const item = { hidden: false } as HTMLLIElement;
     const button = { after: () => { details.parentElement = item; } } as unknown as HTMLButtonElement;
-    rows.set(id, { category, item, button });
+    rows.set(id, { id, category, item, button });
   }
   return {
     rows, empty, note, details, outsideList,
@@ -202,7 +202,8 @@ test('main.ts hides and shows the map toolbar only through syncMapToolbar', () =
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /\b(?:listButton|printButton|openNowButton|openNowNote)\.hidden\s*=/);
   const recovery = main.slice(main.indexOf('watchMapContext(map'), main.indexOf('function restoreSelection'));
-  assert.match(recovery, /syncMapToolbar\(mapToolbar, true, openNowOnly\)/);
+  assert.match(recovery, /syncMapTime\(\)/);
+  assert.match(main, /function syncMapTime\(\): void \{[^}]*syncMapToolbar\(mapToolbar, true, openNowOnly\)/s);
 });
 
 test('reinstalling map content does not duplicate its source or layers', () => {
