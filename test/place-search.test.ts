@@ -335,3 +335,53 @@ test('a new search, choosing a place or Clear puts the map back', () => {
     cleanup();
   }
 });
+
+test('filters search results when an open-time predicate is active and resets when cleared', () => {
+  const prevDoc = (globalThis as Record<string, unknown>).document;
+  (globalThis as Record<string, unknown>).document = { createElement: () => new FakeElement() };
+  try {
+  const openPlace: Place = {
+    type: 'Feature',
+    properties: { id: 'lib', name: 'Central Library', category: 'academic' },
+    geometry: { type: 'Point', coordinates: [77.895, 29.865] },
+  };
+  const closedPlace: Place = {
+    type: 'Feature',
+    properties: { id: 'admin', name: 'Central Admin Office', category: 'services' },
+    geometry: { type: 'Point', coordinates: [77.896, 29.866] },
+  };
+
+  let onlyOpen = true;
+  const input = Object.assign(new FakeElement(), {
+    value: 'Central',
+    focus() {},
+  }) as unknown as HTMLInputElement;
+  const clearButton = new FakeElement() as unknown as HTMLButtonElement;
+  const list = new FakeElement() as unknown as HTMLUListElement;
+  const status = new FakeElement() as unknown as HTMLParagraphElement;
+
+  const controller = setUpPlaceSearch(
+    input,
+    clearButton,
+    list,
+    status,
+    [openPlace, closedPlace],
+    () => {},
+    undefined,
+    (p) => p.properties.name,
+    undefined,
+    (place) => !onlyOpen || place.properties.id === 'lib',
+  );
+
+  controller.refresh();
+  assert.equal(status.textContent, '1 match');
+  assert.equal((list as unknown as FakeElement).children.length, 1);
+
+  onlyOpen = false;
+  controller.refresh();
+  assert.equal(status.textContent, '2 matches');
+  assert.equal((list as unknown as FakeElement).children.length, 2);
+  } finally {
+    (globalThis as Record<string, unknown>).document = prevDoc;
+  }
+});

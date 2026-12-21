@@ -21,6 +21,15 @@ test('the selected place wins the only slot and both labels return when there is
   assert.equal(placeLabels(places, viewport, []).size, 2);
 });
 
+test('Show all puts matches ahead of faded names but keeps the selected name first', () => {
+  const narrow = { left: 130, right: 230, top: 362, bottom: 400 };
+  const places = [hospital, canteen];
+  const matches = new Set(['canteen']);
+  assert.deepEqual([...placeLabels(places, narrow, [], undefined, matches).keys()], ['canteen']);
+  assert.deepEqual([...placeLabels(places, narrow, [], 'hospital', matches).keys()], ['hospital']);
+  assert.deepEqual([...placeLabels(places, viewport, [], undefined, matches).keys()], ['canteen', 'hospital']);
+});
+
 test('alternate positions avoid controls and even dots whose names cannot fit', () => {
   const warning = { left: 0, top: 0, right: 360, bottom: 355 };
   const other = { ...canteen, width: 500, y: 390 };

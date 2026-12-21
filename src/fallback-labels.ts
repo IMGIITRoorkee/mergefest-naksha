@@ -13,6 +13,7 @@ interface Label {
 
 export function placeLabels(
   labels: readonly Label[], viewport: ScreenRect, covers: readonly ScreenRect[], selected?: string,
+  highlighted?: ReadonlySet<string>,
 ): Map<string, ScreenRect> {
   const positions = new Map<string, ScreenRect>();
   const occupied = [...covers];
@@ -23,7 +24,8 @@ export function placeLabels(
     occupied.push({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius });
   }
 
-  visible.sort((a, b) => Number(b.id === selected) - Number(a.id === selected) || a._sortKey - b._sortKey);
+  const priority = (id: string) => id === selected ? 0 : highlighted?.has(id) ? 1 : 2;
+  visible.sort((a, b) => priority(a.id) - priority(b.id) || a._sortKey - b._sortKey);
   for (const { id, x, y, width, height } of visible) {
     const below = y + radius, above = y - radius - height;
     const before = x - radius - width, after = x + radius;
@@ -48,6 +50,7 @@ export function fallbackLabels(
 ) {
   const container = map.getCanvasContainer();
   let active: typeof labels = [];
+  let highlighted: ReadonlySet<string> | undefined;
   let selected: string | undefined;
   let frame: number | undefined;
 
@@ -62,14 +65,15 @@ export function fallbackLabels(
       const { id, _sortKey } = place.properties;
       return { id, _sortKey, x: x + view.left, y: y + view.top, width, height };
     });
-    const positions = placeLabels(measured, view, covers, selected);
-    for (const { place, element } of active) {
-      const box = positions.get(place.properties.id);
+    const positions = placeLabels(measured, view, covers, selected, highlighted);
+    active.forEach(({ element }, index) => {
+      const { id, x, y } = measured[index]!;
+      const box = positions.get(id);
+      element.style.left = `${x - view.left}px`;
+      element.style.top = `${y - view.top}px`;
       element.style.visibility = box ? '' : 'hidden';
-      element.style.transform = box
-        ? `translate(${box.left - view.left}px, ${box.top - view.top}px)`
-        : 'translate(-100%, -100%)';
-    }
+      element.style.transform = box ? `translate(${box.left - x}px, ${box.top - y}px)` : '';
+    });
   }
 
   function schedule(): void {
@@ -93,11 +97,13 @@ export function fallbackLabels(
       selected = id;
       schedule();
     },
-    show(include: (place: RankedPlace) => boolean) {
+    show(include: (place: RankedPlace) => boolean, matches?: ReadonlySet<string>) {
       clear();
+      highlighted = matches;
       active = labels.filter(({ place }) => include(place));
       if (!active.length) return;
-      for (const { element } of active) {
+      for (const { place, element } of active) {
+        element.classList.toggle('fallback-label-faded', Boolean(matches && !matches.has(place.properties.id)));
         element.style.visibility = 'hidden';
         container.append(element);
         observer.observe(element);
