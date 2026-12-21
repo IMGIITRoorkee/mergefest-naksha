@@ -883,8 +883,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   openNowButton.addEventListener('click', () => {
+    if (!openAtPicker.hidden) setPickerOpen(false);
     if (chosenTime) {
-      setPickerOpen(false);
       setChosenTime(undefined);
       return;
     }
