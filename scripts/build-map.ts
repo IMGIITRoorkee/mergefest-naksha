@@ -8,6 +8,7 @@ import { TILE_BOUNDS } from '../src/campus.ts';
 import { classifyBuildings, summarize } from './classify-buildings.ts';
 import { tilePaths, toTileFeatures } from './map-data.ts';
 import { checkMap } from './check-map.ts';
+import { campusSvg } from './campus-svg.ts';
 
 const region = 'https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf';
 const fonts = 'https://raw.githubusercontent.com/protomaps/basemaps-assets/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts';
@@ -33,6 +34,7 @@ try {
   console.log('Buildings by the rule that decided their use:');
   console.table(summarize(uses));
   const features = toTileFeatures(data.features, uses);
+  const overview = campusSvg(features);
   writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features }));
 
   execFileSync('tippecanoe', [
@@ -40,6 +42,7 @@ try {
     '--clip-bounding-box=' + bounds, '-e', output, geojson,
   ], { stdio: 'inherit' });
   rmSync(join(output, 'metadata.json'));
+  writeFileSync(join(output, 'campus.svg'), overview);
   for (const path of tilePaths()) {
     const file = join(output, path);
     if (!existsSync(file)) {

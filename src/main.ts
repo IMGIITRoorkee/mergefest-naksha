@@ -390,6 +390,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function positionBelowTitleCard(): void {
+  if (document.body.classList.contains('has-overview')) return;
   const top = `${mapTools.getBoundingClientRect().bottom + 8}px`;
   document.body.style.setProperty('--below-tools', top);
 }
@@ -408,6 +409,7 @@ const filteredSelection = document.querySelector<HTMLElement>('#text-filter-sele
 const filteredSelectionNote = document.createElement('p');
 filteredSelectionNote.hidden = true;
 let textLegend: ReturnType<typeof renderLegend> | undefined;
+let syncOverview: ((place?: Place) => void) | undefined;
 let lastHandledHash = window.location.hash;
 
 function rememberPlace(place: Place): void {
@@ -426,10 +428,12 @@ function openFallbackPlace(place: Place, updateHistory = true): void {
   clearFallbackPin();
   if (updateHistory) rememberPlace(place);
   savedPlacesUi?.opened(place);
+  syncOverview?.(place);
   showPlaceDetails(place);
 }
 
 function clearFallbackPlace(): void {
+  syncOverview?.();
   window.clearInterval(fallbackHoursTimer);
   placeDetails.hidden = true;
   filteredSelectionNote.hidden = true;
@@ -552,6 +556,12 @@ if (previewDay) {
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
+  let highlight: ((place?: Place) => void) | undefined;
+  syncOverview = place => {
+    searchInput.value = place?.properties.name ?? '';
+    searchClear.hidden = !place;
+    highlight?.(place);
+  };
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace, (p) => displayPlaceName(p, currentLang));
   setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang));
@@ -566,6 +576,27 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (p) => displayPlaceName(p, currentLang),
   );
   syncFallbackFromLocation();
+
+  // Older basemap releases have no SVG. Search and the list work independently.
+  void import('./campus-overview.ts')
+    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace))
+    .then(select => {
+      if (!select) return;
+      highlight = select;
+      // The user may have navigated while the asset was loading.
+      highlight(findPlace(parsePlaceId(location.hash)));
+      // Keep a visible card in view across rotation without losing the user's
+      // place if they have already scrolled away to browse other rows.
+      new ResizeObserver(() => {
+        if (placeDetails.hidden) return;
+        const card = placeDetails.getBoundingClientRect();
+        const list = noWebgl.getBoundingClientRect();
+        if (placeDetails.contains(document.activeElement) ||
+            (card.top < list.bottom && card.bottom > list.top)) scrollToDetails();
+      }).observe(noWebgl);
+      if (!placeDetails.hidden) scrollToDetails();
+    })
+    .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
     if (window.location.hash === lastHandledHash) return;
@@ -2083,6 +2114,10 @@ function showPlaceDetails(place: Place): void {
 
   placeDetails.hidden = false;
   title.focus({ preventScroll: true });
+  scrollToDetails();
+}
+
+function scrollToDetails(): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 

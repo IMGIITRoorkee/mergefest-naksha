@@ -52,7 +52,8 @@ jobs:
           gh release download "$TAG" -p map.tar.gz
           mkdir -p public
           tar -xzf map.tar.gz -C public
-          npm run check:map
+          # The last published archive may predate campus.svg. Fresh builds require it.
+          npm run check:map -- --allow-legacy
       - run: npm test
       - name: Build the site
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
