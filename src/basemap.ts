@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import { buildingColor } from './building-use.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
@@ -142,7 +143,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       {
         id: 'buildings', type: 'fill', source, 'source-layer': 'building',
         paint: {
-          'fill-color': color('#ded9d1', '#354555'),
+          'fill-color': buildingColor(dark),
           'fill-outline-color': color('#c0b9ad', '#526475'),
         },
       },

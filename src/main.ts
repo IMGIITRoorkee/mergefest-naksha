@@ -22,6 +22,7 @@ import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding, updateBuildingHighlightTheme } from './building-highlight.ts';
+import { BUILDING_USES } from './building-use.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -843,7 +844,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     positionBelowTitleCard();
   }
 
-  const { element: legend, refresh: refreshMapLegend } = renderLegend(places.features, applyMapFilters);
+  const { element: legend, refresh: refreshMapLegend } = renderLegend(places.features, applyMapFilters, { buildings: true });
   document.body.append(legend);
 
   let placeListController: { refresh: () => void } | undefined;
@@ -2085,10 +2086,38 @@ function showPlaceDetails(place: Place): void {
   placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
-function renderLegend(places: readonly Place[], onChange: () => void) {
+function legendHeading(title: string): HTMLElement {
+  const heading = document.createElement('h2');
+  heading.className = 'legend-heading';
+  heading.id = `legend-${title.toLowerCase()}`;
+  heading.textContent = title;
+  return heading;
+}
+
+function buildingsLegend(): [HTMLElement, HTMLElement] {
+  const heading = legendHeading('Buildings');
+
+  const list = document.createElement('ul');
+  list.className = 'legend-list legend-buildings';
+  // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
+  list.setAttribute('role', 'list');
+  list.setAttribute('aria-labelledby', heading.id);
+  for (const { label, color, darkColor } of Object.values(BUILDING_USES)) {
+    const item = document.createElement('li');
+    item.className = 'legend-item';
+    item.style.setProperty('--dot-light', color);
+    item.style.setProperty('--dot-dark', darkColor);
+    item.textContent = label;
+    list.append(item);
+  }
+  return [heading, list];
+}
+
+/** The category filters. The map's own legend also explains the building colours. */
+function renderLegend(places: readonly Place[], onChange: () => void, { buildings = false } = {}) {
   const aside = document.createElement('aside');
   aside.className = 'legend-card';
-  aside.setAttribute('aria-label', 'Category filters');
+  aside.setAttribute('aria-label', buildings ? 'Map legend' : 'Category filters');
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -2110,6 +2139,7 @@ function renderLegend(places: readonly Place[], onChange: () => void) {
   const checkboxes = new Map<Category, HTMLInputElement>();
   const list = document.createElement('ul');
   list.className = 'legend-list';
+  list.setAttribute('role', 'list');
   const counts = countByCategory(places);
 
   const emptyMessage = document.createElement('p');
@@ -2178,7 +2208,16 @@ function renderLegend(places: readonly Place[], onChange: () => void) {
   }
 
   refresh();
-  aside.append(toggle, list, showAllButton, emptyMessage);
+  const body = document.createElement('div');
+  body.className = 'legend-body';
+  body.append(list, showAllButton, emptyMessage);
+  if (buildings) {
+    const heading = legendHeading('Places');
+    list.setAttribute('aria-labelledby', heading.id);
+    body.prepend(heading);
+    body.append(...buildingsLegend());
+  }
+  aside.append(toggle, body);
 
   return { element: aside, refresh };
 }

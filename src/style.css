@@ -1059,6 +1059,8 @@ body {
   z-index: 1;
   width: 150px;
   box-sizing: border-box;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--surface);
@@ -1113,17 +1115,22 @@ body {
   content: '▴';
 }
 
+.legend-heading {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .legend-list {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   padding: 0;
   display: grid;
   gap: 6px;
 }
 
-.legend-card[data-open='false'] .legend-list,
-.legend-card[data-open='false'] .legend-show-all,
-.legend-card[data-open='false'] .legend-empty {
+.legend-card[data-open='false'] .legend-body {
   display: none;
 }
 
@@ -1165,6 +1172,20 @@ body {
   border-radius: 50%;
   background: var(--dot-light);
   box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(0 0 0 / 0.12);
+}
+
+.legend-buildings .legend-item {
+  cursor: default;
+}
+
+/* Square, like a building, and outlined as these colours are pale. */
+.legend-buildings .legend-item::before {
+  border-radius: 2px;
+}
+
+.legend-buildings .legend-item::before,
+:root[data-theme='dark'] .legend-buildings .legend-item::before {
+  box-shadow: 0 0 0 1px var(--muted);
 }
 
 :root[data-theme='dark'] .legend-item::before {
