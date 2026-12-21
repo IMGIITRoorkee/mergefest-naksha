@@ -83,6 +83,7 @@ import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
+import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
 import { SolarLighting } from './solar-lighting.ts';
 import { previewTimeFrom } from './solar.ts';
 import {
@@ -106,6 +107,15 @@ let isDark =
   (!document.documentElement.dataset.theme && darkQuery.matches);
 
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+const satelliteToggle = document.querySelector<HTMLButtonElement>('#satellite-toggle')!;
+let satelliteOn = savedSatellite(browserStorage());
+
+function syncSatelliteUi(): void {
+  satelliteToggle.setAttribute('aria-pressed', String(satelliteOn));
+  satelliteToggle.textContent = satelliteOn ? '🗺️ Map' : '🛰️ Satellite';
+  satelliteToggle.setAttribute('aria-label', satelliteOn ? 'Switch to the map' : 'Switch to satellite photos');
+}
+syncSatelliteUi();
 const categoryFilters = openCategoryFilters();
 let onThemeChange: (() => void) | undefined;
 
@@ -1151,7 +1161,26 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     addPlaces();
     applyMapFilters();
     if (usingRemoteStyle) updateBasemapTheme();
+    if (satelliteOn) showSatellite();
     lighting.styleLoaded(usingRemoteStyle);
+  });
+
+  // Built once: with VITE_ESRI_KEY set at build time it's Esri, else Sentinel-2.
+  const imagery = satelliteSource(import.meta.env.VITE_ESRI_KEY);
+  // A new style drops the photos, so they are added again on every style.load.
+  function showSatellite(): void {
+    setSatellite(map, satelliteOn, isDark, () => {
+      satelliteOn = false;
+      saveSatellite(browserStorage(), false);
+      syncSatelliteUi();
+      showNotice('Satellite photos couldn\'t load, so this is the map instead.');
+    }, imagery);
+  }
+  satelliteToggle.addEventListener('click', () => {
+    satelliteOn = !satelliteOn;
+    saveSatellite(browserStorage(), satelliteOn);
+    syncSatelliteUi();
+    if (map.getStyle()) showSatellite();
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
@@ -1393,6 +1422,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.once('style.load', () => onThemeChange?.());
       return;
     }
+    if (satelliteOn) showSatellite();
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
