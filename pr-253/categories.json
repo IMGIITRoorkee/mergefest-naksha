@@ -38,5 +38,10 @@
     "key": "food",
     "label": "Food",
     "color": "#0049f5"
+  },
+  {
+    "key": "shops",
+    "label": "Shops",
+    "color": "#3c0000"
   }
 ]
