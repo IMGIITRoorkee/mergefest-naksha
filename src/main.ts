@@ -1215,16 +1215,74 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   });
   retryButton.addEventListener('click', () => void basemapLoader.load());
 
-  // Mouse clicks stay on the rendered dot; touch gets a larger nearest-dot target.
+  // Mouse clicks stay precise; nearby overlapping dots get a chooser.
   map.on('click', 'places', (event) => {
     if (lastInputWasTouch) return;
     if (mapTools.hidden || mapGestureMoved) {
       mapGestureMoved = false;
       return;
     }
-    const id = event.features?.[0]?.properties.id;
-    const place = findPlace(typeof id === 'string' ? id : undefined);
-    if (place) openPopup(place, map.getCanvas());
+
+    const clickedFeature = event.features?.[0];
+    const clickedId = clickedFeature?.properties.id;
+    const clickedPlace = findPlace(
+      typeof clickedId === 'string' ? clickedId : undefined,
+    );
+
+    if (!clickedPlace || clickedFeature?.geometry.type !== 'Point') return;
+
+    const clickedPoint = map.project(
+      clickedFeature.geometry.coordinates as [number, number],
+    );
+    const overlapRadius = 12;
+
+    const features = map.queryRenderedFeatures(
+      [
+        [clickedPoint.x - overlapRadius, clickedPoint.y - overlapRadius],
+        [clickedPoint.x + overlapRadius, clickedPoint.y + overlapRadius],
+      ],
+      { layers: ['places'] },
+    );
+
+    const seen = new Set<string>();
+    const dots: DotCandidate<Place>[] = [];
+
+    for (const feature of features) {
+      const id = feature.properties.id;
+      if (
+        typeof id !== 'string' ||
+        seen.has(id) ||
+        feature.geometry.type !== 'Point'
+      ) continue;
+
+      seen.add(id);
+      const place = findPlace(id);
+      if (!place) continue;
+
+      const screen = map.project(
+        feature.geometry.coordinates as [number, number],
+      );
+      dots.push({ value: place, point: { x: screen.x, y: screen.y } });
+    }
+
+    const result = findNearestDot(
+      clickedPoint,
+      dots,
+      overlapRadius,
+      overlapRadius,
+    );
+    const choices = result?.overlaps.map((dot) => dot.value) ?? [];
+
+    if (choices.length > 1) {
+      showPlaceChoices(
+        choices,
+        (place) => openPopup(place, map.getCanvas()),
+        map.getCanvas(),
+        (place) => displayPlaceName(place, currentLang),
+      );
+    } else {
+      openPopup(clickedPlace, map.getCanvas());
+    }
   });
 
   map.on('click', (event) => {
