@@ -18,7 +18,7 @@ const stage = mkdtempSync('node_modules/.basemap-');
 const output = join(temp, 'map');
 
 function download(url: string, file: string) {
-  execFileSync('curl', ['-fsSL', '--retry', '3', '--output', file, url], { stdio: 'inherit' });
+  execFileSync('curl', ['-fsSL', '--retry', '3', '--retry-all-errors', '--output', file, url], { stdio: 'inherit' });
 }
 
 try {
