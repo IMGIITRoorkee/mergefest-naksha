@@ -20,6 +20,7 @@ const USE_OF_CATEGORY: Record<Category, BuildingUse | undefined> = {
   services: 'services',
   health: 'services',
   food: 'services',
+  shops: 'services',
   'student-life': 'services',
   landmark: undefined,
 };

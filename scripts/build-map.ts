@@ -8,6 +8,7 @@ import { TILE_BOUNDS } from '../src/campus.ts';
 import { classifyBuildings, summarize } from './classify-buildings.ts';
 import { tilePaths, toTileFeatures } from './map-data.ts';
 import { checkMap } from './check-map.ts';
+import { sportsMarkings } from './sports-fields.ts';
 import { campusSvg } from './campus-svg.ts';
 
 const region = 'https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf';
@@ -35,7 +36,9 @@ try {
   console.table(summarize(uses));
   const features = toTileFeatures(data.features, uses);
   const overview = campusSvg(features);
-  writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features }));
+  const { markings, skipped } = sportsMarkings(data.features);
+  for (const { osm, what, reason } of skipped) console.warn(`Left plain: ${osm} (${what}): ${reason}`);
+  writeFileSync(geojson, JSON.stringify({ type: 'FeatureCollection', features: [...features, ...markings] }));
 
   execFileSync('tippecanoe', [
     '-q', '-Z14', '-z17', '-r1', '--no-tile-compression', '--no-tiny-polygon-reduction',

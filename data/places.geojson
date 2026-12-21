@@ -23,6 +23,9 @@
   {"type":"Feature","properties":{"id":"kasturba-bhawan","name":"Kasturba Bhawan","category":"bhawan","osm":"relation/6107151","buildings":["relation/6107151","relation/6110297","relation/6110298","way/408107021"]},"geometry":{"type":"Point","coordinates":[77.900682,29.867225]}},
   {"type":"Feature","properties":{"id":"lbs-stadium","name":"Lal Bahadur Shastri Stadium","category":"sports","osm":"way/263985344","aliases":["LBS"]},"geometry":{"type":"Point","coordinates":[77.895528,29.867266]}},
   {"type":"Feature","properties":{"id":"lecture-hall-complex","name":"New Lecture Hall Complex","category":"academic","osm":"way/309750616","aliases":["LHC"]},"geometry":{"type":"Point","coordinates":[77.893855,29.86481]}},
+  {"type":"Feature","properties":{"id":"liberty-drycleaner","name":"Liberty Drycleaner","category":"shops","keywords":["dry cleaner","laundry"]},"geometry":{"type":"Point","coordinates":[77.896741,29.870157]}},
+  {"type":"Feature","properties":{"id":"mac-barber-shop","name":"Barber Shop","category":"shops","keywords":["haircut","salon"]},"geometry":{"type":"Point","coordinates":[77.896669,29.870256]}},
+  {"type":"Feature","properties":{"id":"mac-stationery-shop","name":"Stationery Shop","category":"shops","keywords":["stationary"]},"geometry":{"type":"Point","coordinates":[77.896358,29.870279]}},
   {"type":"Feature","properties":{"id":"main-building","name":"James Thomason Building","category":"academic","osm":"relation/8255183","aliases":["MB"]},"geometry":{"type":"Point","coordinates":[77.896574,29.864672]}},
   {"type":"Feature","properties":{"id":"main-gate","name":"Main Gate","category":"landmark","osm":"node/2696640220"},"geometry":{"type":"Point","coordinates":[77.889353,29.865426]}},
   {"type":"Feature","properties":{"id":"major-dhyan-chand-stadium","name":"Major Dhyan Chand Stadium","category":"sports","osm":"way/626202069"},"geometry":{"type":"Point","coordinates":[77.898852,29.867724]}},
@@ -45,5 +48,7 @@
   {"type":"Feature","properties":{"id":"sbi","name":"State Bank of India","category":"services","osm":"node/2932822246","opening_hours":"Mo-Sa 10:00-16:00; Sa[2,4] off; PH off"},"geometry":{"type":"Point","coordinates":[77.89595,29.864516]}},
   {"type":"Feature","properties":{"id":"student-activity-centre","name":"Student Activity Centre","category":"student-life","osm":"way/1080933915","aliases":["SAC"]},"geometry":{"type":"Point","coordinates":[77.899749,29.866513]}},
   {"type":"Feature","properties":{"id":"swimming-pool","name":"Swimming Pool","category":"sports","osm":"node/3150787598"},"geometry":{"type":"Point","coordinates":[77.897393,29.866348]}},
-  {"type":"Feature","properties":{"id":"vigyan-kunj-canteen","name":"Vigyan Kunj Canteen","category":"food","osm":"node/10155416038"},"geometry":{"type":"Point","coordinates":[77.9003,29.86214]}}
+  {"type":"Feature","properties":{"id":"vigyan-kunj-canteen","name":"Vigyan Kunj Canteen","category":"food","osm":"node/10155416038"},"geometry":{"type":"Point","coordinates":[77.9003,29.86214]}},
+  {"type":"Feature","properties":{"id":"water-resources-development-and-management","name":"Department of Water Resources Development and Management","category":"academic","osm":"way/358869181","aliases":["WRDM"]},"geometry":{"type":"Point","coordinates":[77.898302,29.863607]}},
+  {"type":"Feature","properties":{"id":"wonder-mart","name":"Wonder Mart","category":"shops","osm":"node/11335932764","keywords":["convenience store","general store"]},"geometry":{"type":"Point","coordinates":[77.89657,29.870369]}}
 ]}

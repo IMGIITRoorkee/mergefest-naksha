@@ -116,8 +116,23 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
             'water', color('#a2d4eb', '#214b69'),
             'hospital', color('#f6e0df', '#492f39'),
             'pitch', color('#b5dec2', '#245445'),
+            'pitch-grass', color('#9fd3a5', '#25573c'),
+            'pitch-clay', color('#e8bf9c', '#6a4635'),
+            'pitch-hard', color('#b7c8d6', '#36506a'),
             'parking', color('#e9e5df', '#293743'),
             color('#d7e9cb', '#203f35')],
+        },
+      },
+      {
+        // Court markings and track lanes, worked out from the outlines when
+        // the tiles are built (scripts/sports-fields.ts). Drawn under roads,
+        // buildings and labels so they never hide a place.
+        id: 'sports-markings', type: 'line', source, 'source-layer': 'marking', minzoom: 16,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': color('#4f7262', '#d5e3ea'),
+          'line-opacity': dark ? 0.75 : 1,
+          'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.5, 18, 1.2, 20, 3],
         },
       },
       {
