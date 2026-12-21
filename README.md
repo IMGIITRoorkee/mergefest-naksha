@@ -57,7 +57,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 
 | | Feature | |
 | :---: | --- | --- |
-| 🔎 | **Search** | Finds places by name or nickname, so "MB" and "LHC" work |
+| 🔎 | **Search** | Finds places by name or nickname, so "MB" and "LHC" work, and so do "libary" and "dept of civil" |
 | 🏷️ | **Category filters** | Academic, Bhawan, Food, Sports and more, with a count for each |
 | 🕒 | **Open now** | Shows what's open right now, with weekly hours that know about holidays |
 | 📋 | **List of places** | Every place in one list, for when you'd rather read than pan |

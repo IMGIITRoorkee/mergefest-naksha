@@ -97,6 +97,22 @@ test('events keep their own UID between builds, the same one "Add to calendar" u
   assert.deepEqual(uids(eventCalendar(quiz, 'Hall', site + '#hall', now)), [first[1]]);
 });
 
+test('keeps the event UID while publishing corrected title, time and venue', () => {
+  const original = unfold(publish([quiz])['events.ics']);
+  const corrected = { ...quiz, title: 'Campus quiz', start: '2026-12-21T09:15+05:30', place: 'library' };
+  const feed = unfold(publish([corrected])['events.ics']);
+  const download = unfold(eventCalendar(corrected, 'Library', site + '#library', now));
+  const uid = (lines: string[]) => lines.find((line) => line.startsWith('UID:'));
+
+  assert.ok(uid(original));
+  assert.equal(uid(feed), uid(original));
+  assert.equal(uid(download), uid(feed));
+  for (const line of ['SUMMARY:Campus quiz', 'DTSTART:20261221T034500Z', 'LOCATION:Library']) {
+    assert.ok(feed.includes(line), line);
+    assert.ok(download.includes(line), line);
+  }
+});
+
 test('special characters in titles survive in both files', () => {
   const title = 'Music, art; "Q&A" \\ <b>\nसंगीत 🎵 ' + 'संध्या '.repeat(20).trim();
   const files = publish([{ ...openMic, title }, quiz]);
