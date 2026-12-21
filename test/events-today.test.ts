@@ -15,12 +15,14 @@ function place(id: string, name: string): Place {
 const PLACES = [place('central-library', 'Mahatma Gandhi Central Library'), place('main-building', 'Main Building')];
 
 const talk: CampusEvent = {
+  id: 'talk',
   title: 'Guest talk',
   place: 'main-building',
   start: '2026-12-20T18:00:00+05:30',
   end: '2026-12-20T20:00:00+05:30',
 };
 const exhibition: CampusEvent = {
+  id: 'exhibition',
   title: 'Exhibition',
   place: 'central-library',
   start: '2026-12-19T09:00:00+05:30',

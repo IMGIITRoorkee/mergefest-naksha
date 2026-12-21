@@ -4,7 +4,7 @@ const PREFERENCE = 'naksha.building-mode';
 const PITCH = 50;
 type Mode = '2D' | '3D';
 
-function modeAt(pitch: number): Mode {
+export function modeAt(pitch: number): Mode {
   return pitch < 0.01 ? '2D' : '3D';
 }
 
@@ -17,7 +17,7 @@ export function initialPitch(savedPitch = 0, storage: () => Pick<Storage, 'getIt
   return savedPitch;
 }
 
-export function setBuildingMode(map: MapLibreMap, mode: Mode): void {
+export function setBuildingMode(map: MapLibreMap, mode: Mode | 'hidden'): void {
   map.setLayoutProperty('buildings', 'visibility', mode === '2D' ? 'visible' : 'none');
   map.setLayoutProperty('buildings-3d', 'visibility', mode === '3D' ? 'visible' : 'none');
 }
@@ -39,7 +39,7 @@ export function buildingControl(): IControl {
     button.title = `Switch to ${target} buildings`;
     button.setAttribute('aria-label', button.title);
     group.hidden = !map.getLayer('buildings-3d');
-    if (!group.hidden) setBuildingMode(map, mode);
+    if (!group.hidden && !map.getLayer('satellite')) setBuildingMode(map, mode);
   }
 
   function onPitch() {

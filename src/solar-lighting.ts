@@ -104,7 +104,7 @@ export class SolarLighting {
   private originalSky?: SkySpecification;
   private readonly map: LightingMap;
   private readonly preferences: () => { dark: boolean; reducedMotion: boolean };
-  private readonly previewTime: number | null;
+  private previewTime: number | null;
   private readonly now: () => number;
 
   constructor(
@@ -152,6 +152,11 @@ export class SolarLighting {
       this.map.setLight({ ...this.originalLight, 'position-transition': instant, 'color-transition': instant, 'intensity-transition': instant });
       this.map.setSky(this.originalSky);
     }
+  }
+
+  setPreviewTime(previewTime: number | null): void {
+    this.previewTime = previewTime;
+    this.refresh();
   }
 
   refresh(): void {

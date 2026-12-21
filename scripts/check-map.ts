@@ -1,10 +1,14 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { isBuildingUse } from '../src/building-use.ts';
 import { tilePaths } from './map-data.ts';
 
 const minimum = { building: 4000, namedBuildings: 50, gate: 30, path: 60, road: 1000, landcover: 45, poi: 60 };
+// Places on the map, so a tile build that ignores them can't pass.
+const academic = ['relation/8255183', 'way/289730185', 'way/309750616'];
 
 export function checkDimensions(properties: Record<string, unknown>, path: string) {
   const { render_height: top, render_base: base } = properties;
@@ -20,7 +24,17 @@ export function checkDimensions(properties: Record<string, unknown>, path: strin
   }
 }
 
-export function checkMap(directory: string) {
+export function checkCampusSvg(directory: string, allowLegacy = false) {
+  const file = join(directory, 'campus.svg');
+  if (allowLegacy && !existsSync(file)) return;
+  const svg = readFileSync(file);
+  if (!svg.length) throw new Error('Empty campus.svg');
+  const gzipBytes = gzipSync(svg).length;
+  if (gzipBytes >= 100_000) throw new Error(`campus.svg must be under 100 KB gzipped, got ${gzipBytes} bytes`);
+  console.log('campus.svg', { bytes: svg.length, gzipBytes });
+}
+
+export function checkMap(directory: string, allowLegacy = false) {
   let tiles = 0;
   const zooms = new Map<string, Map<string, Set<string>>>();
   for (const path of tilePaths()) {
@@ -35,8 +49,12 @@ export function checkMap(directory: string) {
       for (let i = 0; i < layer.length; i++) {
         const feature = layer.feature(i);
         if (!feature.loadGeometry().length) throw new Error(`Empty geometry in ${path}`);
-        const { osm, name: label } = feature.properties;
+        const { osm, name: label, use } = feature.properties;
         if (typeof osm !== 'string') throw new Error(`Missing OSM reference in ${path}`);
+        if (name === 'building') {
+          if (!isBuildingUse(use)) throw new Error(`Building ${osm} has no known use in ${path}: ${use}`);
+          if (academic.includes(osm) && use !== 'academic') throw new Error(`${osm} should be academic, got ${use}`);
+        }
         ids.add(osm);
         if (name === 'building') checkDimensions(feature.properties, path);
         if (name === 'building' && label) {
@@ -53,17 +71,25 @@ export function checkMap(directory: string) {
       const count = layers.get(name)?.size ?? 0;
       if (count < min) throw new Error(`Zoom ${zoom}: expected at least ${min} ${name}, got ${count}`);
     }
-    for (const ref of ['relation/8255183', 'way/289730185', 'way/309750616']) {
+    for (const ref of academic) {
       if (!layers.get('building')?.has(ref)) throw new Error(`Missing campus building: ${ref}`);
     }
     if (!layers.get('landcover')?.has('way/1110093487')) throw new Error('Missing Institute Hospital grounds');
     if (!layers.get('gate')?.has('node/2932791822')) throw new Error('Missing Century Gate');
+    // Court markings are drawn from zoom 16. The tennis courts east of LBS are
+    // a full-size court each, so they always get markings.
+    if (Number(zoom) >= 16) {
+      const marked = layers.get('marking') ?? new Set<string>();
+      if (marked.size < 5) throw new Error(`Zoom ${zoom}: expected markings on at least 5 fields, got ${marked.size}`);
+      if (!marked.has('way/1221813682')) throw new Error(`Zoom ${zoom}: missing tennis court markings (way/1221813682)`);
+    }
     console.log(zoom, Object.fromEntries([...layers].map(([name, refs]) => [name, refs.size])));
   }
   for (const file of ['OFL.txt', 'Noto Sans Medium/0-255.pbf']) {
     const size = statSync(join(directory, 'fonts', file)).size;
     if (!size) throw new Error(`Missing font data: ${file}`);
   }
+  checkCampusSvg(directory, allowLegacy);
   const bytes = readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
     .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
@@ -71,4 +97,4 @@ export function checkMap(directory: string) {
   console.log({ tiles, bytes });
 }
 
-if (import.meta.main) checkMap('public/map');
+if (import.meta.main) checkMap('public/map', process.argv.includes('--allow-legacy'));
