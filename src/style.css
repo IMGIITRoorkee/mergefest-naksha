@@ -378,6 +378,13 @@ body {
   background: var(--hover);
 }
 
+.place-search li.place-result-show-all {
+  border-bottom: 1px solid var(--line);
+  border-radius: 4px 4px 0 0;
+  color: var(--navy);
+  font-weight: 600;
+}
+
 .place-search p {
   margin: 0;
 }
@@ -578,6 +585,87 @@ body {
   outline-offset: -3px;
 }
 
+.my-lists {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.my-lists summary,
+.list-choices label {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.my-lists details > ul,
+.my-lists details > p,
+.my-lists .list-management,
+.my-lists .list-name-form {
+  margin-left: 16px;
+}
+
+.list-choices label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.list-choices input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--navy);
+}
+
+.list-name-form,
+.list-management,
+.new-list {
+  margin-top: 8px;
+}
+
+.list-name-form input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.list-name-form [role='alert'] {
+  margin: 6px 0;
+}
+
+.list-name-form [role='alert']:empty {
+  margin: 0;
+}
+
+.list-management button,
+.list-name-form button,
+.new-list {
+  min-height: 44px;
+  margin-right: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.my-lists summary:focus-visible,
+.list-choices input:focus-visible,
+.list-name-form input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
 .place h2 {
   margin: 0 18px 4px 0;
   font-size: 15px;
@@ -614,7 +702,7 @@ body {
   color: var(--muted);
 }
 
-.place-list h3::before {
+.place-list-category::before {
   content: '';
   width: 10px;
   height: 10px;
@@ -634,7 +722,7 @@ body {
   flex-shrink: 0;
 }
 
-:root[data-theme='dark'] .place-list h3::before,
+:root[data-theme='dark'] .place-list-category::before,
 :root[data-theme='dark'] .place-icon {
   background: var(--dot-dark);
   color: #0c0c0c;
@@ -719,6 +807,10 @@ body {
   background: var(--hover);
 }
 
+.place-share-button.add-to-list {
+  padding-inline: 8px;
+}
+
 .dropped-pin-nearest {
   margin: 2px 0 6px;
   color: var(--muted);
@@ -776,6 +868,10 @@ body {
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;
+}
+
+.fallback-label-faded {
+  opacity: 0.4;
 }
 
 .fallback-label {
@@ -913,6 +1009,15 @@ body {
 
 .holiday-notice {
   border-color: var(--navy);
+}
+
+.title-card .search-note button {
+  flex: none;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .no-webgl .holiday-notice {
@@ -1346,6 +1451,17 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.place-event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.place-event-actions .place-share {
+  margin-top: 0;
 }
 
 .place-event-time {

@@ -41,6 +41,7 @@ This writes the Indian Standard Time offset even if your computer uses a differe
 ]
 ```
 
+- `id` is unique. `npm run add-event` generates it automatically. Keep it when correcting an event, and use a fresh ID for each new event.
 - `title` is the event name. `place` must be an active place id.
 - `start` and `end` are real dates and times with an explicit offset. For an event running past midnight,
   use the next day's date for the end. The end must be later than the start.

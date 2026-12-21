@@ -5,12 +5,14 @@ import type { CampusEvent } from '../src/events.ts';
 
 // Made-up events.
 const quiz: CampusEvent = {
+  id: 'quiz',
   title: 'Made-up quiz',
   place: 'central-library',
   start: '2026-12-20T18:00+05:30',
   end: '2026-12-20T20:00+05:30',
 };
 const show: CampusEvent = {
+  id: 'show',
   title: 'Made-up show',
   place: 'convocation-hall',
   start: '2026-12-21T19:00+05:30',

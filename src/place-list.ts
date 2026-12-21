@@ -1,5 +1,7 @@
 import { CATEGORIES } from './categories.ts';
+import { setUpMyLists } from './named-lists.ts';
 import { groupPlaces, type Place } from './places.ts';
+import type { NamedPlaceLists } from './saved-places.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -9,6 +11,7 @@ export function setUpPlaceList(
   button: HTMLButtonElement,
   dialog: HTMLDialogElement,
   places: Place[],
+  lists: NamedPlaceLists,
   onChoose: (place: Place) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): void {
@@ -29,10 +32,20 @@ export function setUpPlaceList(
 
   const body = document.createElement('div');
   body.className = 'place-list-body';
+  function choosePlace(place: Place): void {
+    // Restore focus first, then let onChoose move it to the place details.
+    dialog.close();
+    onChoose(place);
+  }
+  const myLists = document.createElement('section');
+  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName);
+  body.append(myLists);
+
   for (const group of groupPlaces(places)) {
     const { label, color, darkColor } = CATEGORIES[group.category];
 
     const heading = document.createElement('h3');
+    heading.className = 'place-list-category';
     heading.style.setProperty('--dot-light', color);
     heading.style.setProperty('--dot-dark', darkColor);
     heading.textContent = label;
@@ -45,11 +58,7 @@ export function setUpPlaceList(
       choose.type = 'button';
       choose.dataset.placeId = place.properties.id;
       choose.textContent = getPlaceName(place);
-      choose.addEventListener('click', () => {
-        // close() gives focus back to the button straight away, so onChoose can then move it on.
-        dialog.close();
-        onChoose(place);
-      });
+      choose.addEventListener('click', () => choosePlace(place));
       const item = document.createElement('li');
       item.append(choose);
       list.append(item);
@@ -61,6 +70,7 @@ export function setUpPlaceList(
   dialog.append(header, body);
 
   button.addEventListener('click', () => {
+    refreshLists();
     for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
       const found = places.find((p) => p.properties.id === btn.dataset.placeId);
       if (found) btn.textContent = getPlaceName(found);

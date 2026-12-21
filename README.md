@@ -70,7 +70,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 | 🌙 | **Dark mode** | Follows your system, or switch it yourself |
 | ☀️ | **Real sunlight** | Tilt the map and the sky and light follow the sun over Roorkee |
 | ➕ | **Add a place** | Fill in a form on the map and send it as a GitHub request, no code needed |
-| 🧩 | **Open data** | [`places.geojson`](https://imgiitroorkee.github.io/mergefest-naksha/places.geojson) and [`categories.json`](https://imgiitroorkee.github.io/mergefest-naksha/categories.json) for your own apps |
+| 🧩 | **Open data** | [`places.geojson`](https://imgiitroorkee.github.io/mergefest-naksha/places.geojson) and [`categories.json`](https://imgiitroorkee.github.io/mergefest-naksha/categories.json) for your own apps, and [campus events](#subscribe-to-campus-events) for your calendar |
 
 ## 🧭 Where it's going
 
@@ -152,12 +152,14 @@ This repo is part of [MergeFest](https://mergefest.channeli.in) by IMG, IIT Roor
 
 ## 📦 Use the place data in your app
 
-Other apps can fetch the places and categories from two fixed addresses:
+Other apps can fetch the places, categories and events from fixed addresses:
 
 - https://imgiitroorkee.github.io/mergefest-naksha/places.geojson: every place, as GeoJSON
 - https://imgiitroorkee.github.io/mergefest-naksha/categories.json: each category's `key`, `label` and `color`
+- https://imgiitroorkee.github.io/mergefest-naksha/events.json: every event in `data/events.json`, with its `title`, `place` (the place's id), `start`, `end` and, if it has one, `url`, plus the `venue` name and a `placeUrl` that opens the venue on the map
+- https://imgiitroorkee.github.io/mergefest-naksha/events.ics: the same events, as a calendar feed
 
-Both are made from `data/places.geojson` and `src/categories.ts` on every build, so they're always up to date with the map. The build fails if the place data is broken, so a broken file is never published.
+They're made from `data/places.geojson`, `src/categories.ts` and `data/events.json` on every build, so they're always up to date with the map. The build fails if the place or event data is broken, so a broken file is never published.
 
 ```js
 const base = 'https://imgiitroorkee.github.io/mergefest-naksha';
@@ -171,6 +173,20 @@ for (const place of places.features) {
 ```
 
 The place data comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/). If you use it, show "© OpenStreetMap contributors" where you show the data, and if you share a changed copy of the data, share it under the ODbL too.
+
+### Subscribe to campus events
+
+Add this address to your calendar app once, and new events and corrected times show up on their own:
+
+```
+https://imgiitroorkee.github.io/mergefest-naksha/events.ics
+```
+
+- **Google Calendar**, on a computer: next to **Other calendars**, choose **+**, then **From URL**, and paste the address. It shows up in the phone app too.
+- **Apple Calendar**, on a Mac: choose **File → New Calendar Subscription** and paste the address.
+- **Outlook**, on the web: choose **Add calendar → Subscribe from web** and paste the address.
+
+Subscribe to the address instead of downloading the file and importing it, because an imported copy never updates. Your calendar app decides how often to check for changes, and Google Calendar can take a day or so. Times show in your calendar's own timezone.
 
 ## 🛠️ For maintainers
 
