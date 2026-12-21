@@ -64,6 +64,7 @@ import {
 import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
 import { setUpPlaceSearch } from './place-search.ts';
+import { eventInside, isEditableEscapeTarget, resolveGlobalEscape } from './global-escape.ts';
 import {
   fitPadding,
   highlightOpacity,
@@ -1300,19 +1301,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     isOpenUnderActiveFilter,
   );
-  // Escape puts the map back from "Show all", from the search box or the map,
-  // but not from a popup, another field or a dialog. It runs before the
-  // pin's Escape, so one press undoes one thing.
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !searchHighlight || event.defaultPrevented) return;
-    // The path from when the key was pressed: a popup's own Escape has
-    // already removed it from the page by the time this runs.
-    const inside = event.composedPath().some((node) => node !== searchInput && node instanceof Element
-      && node.matches('.maplibregl-popup, input, textarea, select, dialog, [contenteditable="true"]'));
-    if (inside) return;
-    event.preventDefault();
-    clearSearchHighlight();
-  });
   savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
@@ -1498,9 +1486,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (frame !== undefined) cancelAnimationFrame(frame);
     });
 
-    popup.getElement().addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') popup.remove();
-    });
     const showEntrances = entranceMarkers(map, popup, content, onResize);
 
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
@@ -1734,13 +1719,38 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (lastInputWasTouch || isOnPlaceDot(event.point)) return;
     dropPinAt(event.point);
   });
-  // Escape removes the pin wherever focus is, e.g. back on the toolbar after
-  // closing the card with ×, unless a popup, form field or dialog has it.
+  // One global Escape handler closes the topmost open overlay from anywhere
+  // on the map or page, while leaving typing inside search or the place editor alone.
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !pin || event.defaultPrevented || !noWebgl.hidden) return;
-    const target = event.target instanceof Element ? event.target : undefined;
-    if (target?.closest('.maplibregl-popup, input, textarea, select, dialog, [contenteditable="true"]')) return;
-    removePin();
+    const openDialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+    const otherDialogOpen = [...openDialogs].some((dialog) => dialog !== listDialog);
+    const inSearchBox = event.target === searchInput || event.composedPath().includes(searchInput);
+    const action = resolveGlobalEscape({
+      key: event.key,
+      defaultPrevented: event.defaultPrevented,
+      isComposing: event.isComposing,
+      inSearchBox,
+      inPlaceEditor: eventInside(event, '#place-editor'),
+      inEditable: isEditableEscapeTarget(event),
+      otherDialogOpen,
+      listDialogOpen: listDialog.open,
+      mapVisible: noWebgl.hidden === true,
+      popupOpen: Boolean(opened.popup),
+      searchHighlightOpen: Boolean(searchHighlight),
+      pinOpen: Boolean(pin),
+    });
+    if (action === 'none') return;
+    event.preventDefault();
+    if (action === 'close-list') {
+      listDialog.close();
+      (titlePanel.hidden ? moreButton : listButton).focus();
+    } else if (action === 'close-popup') {
+      opened.popup?.remove();
+    } else if (action === 'clear-search-highlight') {
+      clearSearchHighlight();
+    } else if (action === 'remove-pin') {
+      removePin();
+    }
   });
 
   pinButton.hidden = false;
