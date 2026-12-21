@@ -1,6 +1,8 @@
 import type { StyleSpecification } from 'maplibre-gl';
+import { plainBackground } from './basemap.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
+import { drawWithFallback } from './print-fallback.ts';
 import { createPrintPicker } from './print-picker.ts';
 import { numberPlaces, numberSelectedPlaces, type NumberedGroup } from './print-index.ts';
 import { drawMap } from './print-map.ts';
@@ -8,6 +10,8 @@ import './print.css';
 
 // The sheet's min-height in print.css (272mm), in CSS pixels.
 const PAGE_HEIGHT = (272 * 96) / 25.4;
+
+const NO_BACKGROUND = "The background map couldn't load, so this page only has the campus outline and the places.";
 
 export function setUpPrint(button: HTMLButtonElement, places: Place[], style: StyleSpecification): void {
   let sheet = buildSheet(numberPlaces(places));
@@ -31,7 +35,17 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], style: St
       replaceSheet(groups);
       const mapBox = sheet.querySelector<HTMLElement>('.print-map')!;
       const numbered = groups.flatMap((group) => group.places);
-      mapBox.replaceChildren(...(await drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, style)));
+      const drawing = await drawWithFallback(
+        // Measured for each try, as the note below makes the map a little shorter.
+        (background) => drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, background),
+        style,
+        plainBackground(),
+        () => {
+          mapBox.before(element('p', 'print-no-background', NO_BACKGROUND));
+          paginate(sheet);
+        },
+      );
+      mapBox.replaceChildren(...drawing);
       button.textContent = 'Print';
       window.print();
     } catch (error) {

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { CATEGORIES, type Category } from '../src/categories.ts';
+import { openCategoryFilters } from '../src/category-filters.ts';
+import { parsePlaceId } from '../src/place-link.ts';
+import { syncTextDirectory, type DirectoryRow } from '../src/text-directory.ts';
 import {
   BASEMAP_TIMEOUT,
   BasemapLoader,
@@ -53,6 +57,99 @@ test('a brief context loss does not flash the text view', (t) => {
   map.emit('render');
   t.mock.timers.tick(12_000);
   assert.deepEqual(changes, []);
+});
+
+function directoryHarness(filters = openCategoryFilters(() => ({
+  getItem: () => null,
+  setItem: () => {},
+}))) {
+  const empty = { hidden: true } as HTMLElement;
+  const note = { hidden: true, textContent: '' } as HTMLElement;
+  const details = { parentElement: null as HTMLElement | null };
+  const outsideList = { append: () => { details.parentElement = outsideList; } } as unknown as HTMLElement;
+  const rows = new Map<string, DirectoryRow>();
+  for (const [id, category] of [['rajendra-bhawan', 'bhawan'], ['central-library', 'academic']] as const) {
+    const item = { hidden: false } as HTMLLIElement;
+    const button = { after: () => { details.parentElement = item; } } as unknown as HTMLButtonElement;
+    rows.set(id, { category, item, button });
+  }
+  return {
+    rows, empty, note, details, outsideList,
+    refresh(id?: string) {
+      const row = id === undefined ? undefined : rows.get(id);
+      syncTextDirectory(filters, rows.values(), empty, row && {
+        row, details: details as HTMLElement, outsideList, note,
+      });
+    },
+  };
+}
+
+test('no WebGL2 startup applies saved categories and Show all reveals the existing rows', () => {
+  const saved = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value); },
+  };
+  const original = openCategoryFilters(() => storage);
+  for (const category of Object.keys(CATEGORIES) as Category[]) original.setEnabled(category, category === 'bhawan');
+  const filters = openCategoryFilters(() => storage);
+  const directory = directoryHarness(filters);
+  assert.equal(supportsWebGL2(() => ({ getContext: () => null })), false);
+  directory.refresh();
+  const library = directory.rows.get('central-library')!.item;
+  assert.equal(library.hidden, true);
+  assert.equal(directory.rows.get('rajendra-bhawan')!.item.hidden, false);
+  filters.setEnabled('bhawan', false);
+  directory.refresh();
+  assert.equal(directory.empty.hidden, false);
+  filters.showAll();
+  directory.refresh();
+  assert.equal(directory.rows.get('central-library')!.item, library);
+  assert.equal(library.hidden, false);
+  assert.equal(directory.empty.hidden, true);
+});
+
+test('category changes during context loss are available to the restored map', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const map = new EventEmitter();
+  const filters = openCategoryFilters(() => ({ getItem: () => null, setItem: () => {} }));
+  const directory = directoryHarness(filters);
+  const recovered: Category[][] = [];
+  watchMapContext(map, (visible) => {
+    if (visible) directory.refresh();
+    else recovered.push(filters.enabled());
+  });
+  map.emit('webglcontextlost');
+  t.mock.timers.tick(1500);
+  filters.setEnabled('academic', false);
+  directory.refresh();
+  assert.equal(directory.rows.get('central-library')!.item.hidden, true);
+  map.emit('webglcontextrestored');
+  assert.equal(recovered.length, 0);
+  map.emit('render');
+  assert.deepEqual(recovered, [filters.enabled()]);
+  assert.ok(recovered[0]?.includes('bhawan'));
+  assert.ok(!recovered[0]?.includes('academic'));
+});
+
+test('a shared link shows a filtered-out place outside the list with an explanation', () => {
+  const filters = openCategoryFilters(() => ({
+    getItem: () => '["academic"]',
+    setItem: () => {},
+  }));
+  const directory = directoryHarness(filters);
+  const id = parsePlaceId('#central-library');
+  const row = directory.rows.get('central-library')!;
+  directory.refresh(id);
+  assert.equal(row.item.hidden, true);
+  assert.equal(directory.details.parentElement, directory.outsideList);
+  assert.equal(directory.note.hidden, false);
+  assert.match(directory.note.textContent!, /Academic.*hidden/);
+
+  filters.showAll();
+  directory.refresh(id);
+  assert.equal(directory.details.parentElement, row.item);
+  assert.equal(directory.note.hidden, true);
 });
 
 test('the text view stays up until a restored map renders, even across repeated losses', (t) => {

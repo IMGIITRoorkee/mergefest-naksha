@@ -3,9 +3,12 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { isBuildingUse } from '../src/building-use.ts';
 import { tilePaths } from './map-data.ts';
 
 const minimum = { building: 4000, namedBuildings: 50, gate: 30, path: 60, road: 1000, landcover: 45, poi: 60 };
+// Places on the map, so a tile build that ignores them can't pass.
+const academic = ['relation/8255183', 'way/289730185', 'way/309750616'];
 
 export function checkCampusSvg(directory: string, allowLegacy = false) {
   const file = join(directory, 'campus.svg');
@@ -32,8 +35,12 @@ export function checkMap(directory: string, allowLegacy = false) {
       for (let i = 0; i < layer.length; i++) {
         const feature = layer.feature(i);
         if (!feature.loadGeometry().length) throw new Error(`Empty geometry in ${path}`);
-        const { osm, name: label } = feature.properties;
+        const { osm, name: label, use } = feature.properties;
         if (typeof osm !== 'string') throw new Error(`Missing OSM reference in ${path}`);
+        if (name === 'building') {
+          if (!isBuildingUse(use)) throw new Error(`Building ${osm} has no known use in ${path}: ${use}`);
+          if (academic.includes(osm) && use !== 'academic') throw new Error(`${osm} should be academic, got ${use}`);
+        }
         ids.add(osm);
         if (name === 'building' && label) {
           const named = layers.get('namedBuildings') ?? new Set<string>();
@@ -49,7 +56,7 @@ export function checkMap(directory: string, allowLegacy = false) {
       const count = layers.get(name)?.size ?? 0;
       if (count < min) throw new Error(`Zoom ${zoom}: expected at least ${min} ${name}, got ${count}`);
     }
-    for (const ref of ['relation/8255183', 'way/289730185', 'way/309750616']) {
+    for (const ref of academic) {
       if (!layers.get('building')?.has(ref)) throw new Error(`Missing campus building: ${ref}`);
     }
     if (!layers.get('landcover')?.has('way/1110093487')) throw new Error('Missing Institute Hospital grounds');

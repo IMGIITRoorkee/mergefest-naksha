@@ -283,6 +283,7 @@ export function getOpeningStatus(
   schedule: Schedule,
   now: Date = new Date(),
   holidays: Holiday[] = [],
+  isCustomTime = false,
 ): OpeningStatus {
   const istTime = inIst(now);
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
@@ -293,9 +294,39 @@ export function getOpeningStatus(
   let isSure = false;
   let openShiftHoliday: { name: string; isToday: boolean } | undefined;
 
+  function currentShiftStatus(): OpeningStatus {
+    const daysAhead = Math.floor(openUntil / 1440);
+    const closingDay = (istTime.getUTCDay() + daysAhead + 7) % 7;
+
+    // No day if it closes today (midnight tonight counts as today), or if
+    // it has been open less than a day in all, like a night shift that
+    // closes at 2 am. Otherwise "closes at 9 am" could read as a time
+    // that has already passed today.
+    const closesToday = Math.floor((openUntil - 1) / 1440) === 0;
+    const when =
+      closesToday || openUntil - openSince < 1440
+        ? ''
+        : ` ${daysAhead === 7 ? 'next ' : ''}${DAY_NAMES[closingDay]}`;
+
+    if (!isSure && openShiftHoliday) {
+      const { name, isToday } = openShiftHoliday;
+      return {
+        isOpen: false,
+        isUnsure: true,
+        text: `Usually open until${when && `${when} at`} ${formatClockTime(openUntil)}${mayDiffer(name, isToday)}`,
+      };
+    }
+
+    return {
+      isOpen: true,
+      text: `Open · closes${when} at ${formatClockTime(openUntil)}`,
+    };
+  }
+
   // Count from yesterday's midnight, including overnight shifts.
-  // Continue far enough to support monthly rules such as Sa[5].
-  for (let offset = -1; offset <= 100; offset++) {
+  // Fifth weekdays can be 119 days apart. Allow a year for holiday exceptions,
+  // but keep the search bounded for schedules that never open.
+  for (let offset = -1; offset <= 366; offset++) {
     const { date, holiday, unsureHoliday, shifts } = dayAt(schedule, istTime, offset, holidays);
     const midnight = offset * 1440;
 
@@ -304,34 +335,7 @@ export function getOpeningStatus(
 
       // A gap means the previous continuous opening period has ended.
       if (start > openUntil) {
-        if (openUntil > currentMinute) {
-          const daysAhead = Math.floor(openUntil / 1440);
-          const closingDay = (istTime.getUTCDay() + daysAhead + 7) % 7;
-
-          // No day if it closes today (midnight tonight counts as today), or if
-          // it has been open less than a day in all, like a night shift that
-          // closes at 2 am. Otherwise "closes at 9 am" could read as a time
-          // that has already passed today.
-          const closesToday = Math.floor((openUntil - 1) / 1440) === 0;
-          const when =
-            closesToday || openUntil - openSince < 1440
-              ? ''
-              : ` ${daysAhead === 7 ? 'next ' : ''}${DAY_NAMES[closingDay]}`;
-
-          if (!isSure && openShiftHoliday) {
-            const { name, isToday } = openShiftHoliday;
-            return {
-              isOpen: false,
-              isUnsure: true,
-              text: `Usually open until${when && `${when} at`} ${formatClockTime(openUntil)}${mayDiffer(name, isToday)}`,
-            };
-          }
-
-          return {
-            isOpen: true,
-            text: `Open · closes${when} at ${formatClockTime(openUntil)}`,
-          };
-        }
+        if (openUntil > currentMinute) return currentShiftStatus();
 
         const when =
           offset === 0
@@ -348,7 +352,7 @@ export function getOpeningStatus(
         if (unsureHoliday !== undefined) {
           return {
             isOpen: false,
-            text: `Closed · usually opens${when} at ${formatClockTime(start)}${mayDiffer(unsureHoliday, offset === 0)}`,
+            text: `Closed · usually opens${when} at ${formatClockTime(start)}${mayDiffer(unsureHoliday, offset === 0 && !isCustomTime)}`,
           };
         }
 
@@ -367,7 +371,7 @@ export function getOpeningStatus(
 
       if (start <= currentMinute && end > currentMinute) {
         if (unsureHoliday === undefined) isSure = true;
-        else openShiftHoliday = { name: unsureHoliday, isToday: offset === 0 };
+        else openShiftHoliday = { name: unsureHoliday, isToday: offset === 0 && !isCustomTime };
       }
       if (openUntil === currentMinute && start <= currentMinute && end > currentMinute) {
         openSince = start;
@@ -378,6 +382,9 @@ export function getOpeningStatus(
         return { isOpen: true, text: 'Open 24 hours' };
       }
     }
+
+    // A shift ending before midnight cannot connect to any later day's hours.
+    if (openUntil > currentMinute && openUntil < midnight + 1440) return currentShiftStatus();
 
     // Preserve the holiday-specific closure message.
     if (offset === 0) {
@@ -401,5 +408,5 @@ export function getOpeningStatus(
     }
   }
 
-  return { isOpen: false, text: 'Closed' };
+  return openUntil > currentMinute ? currentShiftStatus() : { isOpen: false, text: 'Closed' };
 }
