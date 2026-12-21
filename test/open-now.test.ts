@@ -97,3 +97,9 @@ test('formats and parses IST datetime-local strings and custom-time notes', () =
     'Usually open until 12 am · hours may differ (Christmas Day)',
   );
 });
+
+test('Open now includes a fifth Thursday shift until its closing time', () => {
+  const places = [makePlace('desk', 'Th[5] 09:00-12:00')];
+  assert.deepEqual(getOpenPlaceIds(places, new Date('2026-12-31T10:00:00+05:30')), ['desk']);
+  assert.deepEqual(getOpenPlaceIds(places, new Date('2026-12-31T12:00:00+05:30')), []);
+});
