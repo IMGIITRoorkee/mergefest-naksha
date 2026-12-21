@@ -283,6 +283,7 @@ export function getOpeningStatus(
   schedule: Schedule,
   now: Date = new Date(),
   holidays: Holiday[] = [],
+  isCustomTime = false,
 ): OpeningStatus {
   const istTime = inIst(now);
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
@@ -348,7 +349,7 @@ export function getOpeningStatus(
         if (unsureHoliday !== undefined) {
           return {
             isOpen: false,
-            text: `Closed · usually opens${when} at ${formatClockTime(start)}${mayDiffer(unsureHoliday, offset === 0)}`,
+            text: `Closed · usually opens${when} at ${formatClockTime(start)}${mayDiffer(unsureHoliday, offset === 0 && !isCustomTime)}`,
           };
         }
 
@@ -367,7 +368,7 @@ export function getOpeningStatus(
 
       if (start <= currentMinute && end > currentMinute) {
         if (unsureHoliday === undefined) isSure = true;
-        else openShiftHoliday = { name: unsureHoliday, isToday: offset === 0 };
+        else openShiftHoliday = { name: unsureHoliday, isToday: offset === 0 && !isCustomTime };
       }
       if (openUntil === currentMinute && start <= currentMinute && end > currentMinute) {
         openSince = start;

@@ -14,7 +14,8 @@ export function setUpPlaceList(
   lists: NamedPlaceLists,
   onChoose: (place: Place) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
-): void {
+  isPlaceVisible?: (place: Place) => boolean,
+): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
   title.textContent = 'List of places';
@@ -39,37 +40,42 @@ export function setUpPlaceList(
   }
   const myLists = document.createElement('section');
   const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName);
-  body.append(myLists);
 
-  for (const group of groupPlaces(places)) {
-    const { label, color, darkColor } = CATEGORIES[group.category];
+  function renderBody(): void {
+    body.replaceChildren(myLists);
+    const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
+    for (const group of groupPlaces(visiblePlaces)) {
+      const { label, color, darkColor } = CATEGORIES[group.category];
 
-    const heading = document.createElement('h3');
-    heading.className = 'place-list-category';
-    heading.style.setProperty('--dot-light', color);
-    heading.style.setProperty('--dot-dark', darkColor);
-    heading.textContent = label;
+      const heading = document.createElement('h3');
+      heading.className = 'place-list-category';
+      heading.style.setProperty('--dot-light', color);
+      heading.style.setProperty('--dot-dark', darkColor);
+      heading.textContent = label;
 
-    const list = document.createElement('ul');
-    // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
-    list.setAttribute('role', 'list');
-    for (const place of group.places) {
-      const choose = document.createElement('button');
-      choose.type = 'button';
-      choose.dataset.placeId = place.properties.id;
-      choose.textContent = getPlaceName(place);
-      choose.addEventListener('click', () => choosePlace(place));
-      const item = document.createElement('li');
-      item.append(choose);
-      list.append(item);
+      const list = document.createElement('ul');
+      // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
+      list.setAttribute('role', 'list');
+      for (const place of group.places) {
+        const choose = document.createElement('button');
+        choose.type = 'button';
+        choose.dataset.placeId = place.properties.id;
+        choose.textContent = getPlaceName(place);
+        choose.addEventListener('click', () => choosePlace(place));
+        const item = document.createElement('li');
+        item.append(choose);
+        list.append(item);
+      }
+      body.append(heading, list);
     }
-    body.append(heading, list);
   }
 
+  renderBody();
   dialog.setAttribute('aria-labelledby', title.id);
   dialog.append(header, body);
 
   button.addEventListener('click', () => {
+    renderBody();
     refreshLists();
     for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
       const found = places.find((p) => p.properties.id === btn.dataset.placeId);
@@ -80,4 +86,6 @@ export function setUpPlaceList(
     body.scrollTop = 0;
     title.focus();
   });
+
+  return { refresh: renderBody };
 }
