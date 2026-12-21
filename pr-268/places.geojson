@@ -25,6 +25,7 @@
   {"type":"Feature","properties":{"id":"lecture-hall-complex","name":"New Lecture Hall Complex","category":"academic","osm":"way/309750616","aliases":["LHC"]},"geometry":{"type":"Point","coordinates":[77.893855,29.86481]}},
   {"type":"Feature","properties":{"id":"main-building","name":"James Thomason Building","category":"academic","osm":"relation/8255183","aliases":["MB"]},"geometry":{"type":"Point","coordinates":[77.896574,29.864672]}},
   {"type":"Feature","properties":{"id":"main-gate","name":"Main Gate","category":"landmark","osm":"node/2696640220"},"geometry":{"type":"Point","coordinates":[77.889353,29.865426]}},
+  {"type":"Feature","properties":{"id":"major-dhyan-chand-stadium","name":"Major Dhyan Chand Stadium","category":"sports","osm":"way/626202069"},"geometry":{"type":"Point","coordinates":[77.898852,29.867724]}},
   {"type":"Feature","properties":{"id":"management-studies","name":"Department of Management Studies","category":"academic","osm":"way/289737852"},"geometry":{"type":"Point","coordinates":[77.894595,29.864742]}},
   {"type":"Feature","properties":{"id":"mathematics","name":"Department of Mathematics","category":"academic","osm":"way/1110096247","aliases":["MnC Department","Maths Department"]},"geometry":{"type":"Point","coordinates":[77.89623,29.861833]}},
   {"type":"Feature","properties":{"id":"mechanical-engineering","name":"Department of Mechanical and Industrial Engineering","category":"academic","osm":"way/289746872","aliases":["MIED"]},"geometry":{"type":"Point","coordinates":[77.897326,29.862602]}},
