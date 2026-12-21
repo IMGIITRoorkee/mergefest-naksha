@@ -177,7 +177,10 @@ export function setUpPlaceSearch(
 
   return {
     refresh(): void {
-      if (normalizePlaceQuery(input.value)) showResults();
+      if (!normalizePlaceQuery(input.value)) return;
+      const scroll = list.scrollTop;
+      showResults();
+      list.scrollTop = scroll;
     },
   };
 }

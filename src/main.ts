@@ -915,6 +915,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
   }
 
+  function startOpenNowTimer(): number {
+    let previous = openPlaceIds(effectiveTime());
+    return window.setInterval(() => {
+      applyMapFilters();
+      const current = openPlaceIds(effectiveTime());
+      if (current.length === previous.length && current.every((id, i) => id === previous[i])) return;
+      previous = current;
+      // The popup has its own status timer. Reopening it would interrupt keyboard users.
+      placeListController?.refresh();
+      if (document.activeElement === searchInput) placeSearchController?.refresh();
+    }, 15_000);
+  }
+
   function refreshOpenViews(): void {
     applyMapFilters();
     placeListController?.refresh();
@@ -937,7 +950,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     window.clearInterval(openNowTimer);
     openNowTimer = undefined;
     if (openNowOnly && !chosenTime) {
-      openNowTimer = window.setInterval(applyMapFilters, 15_000);
+      openNowTimer = startOpenNowTimer();
     }
     refreshOpenViews();
   }
@@ -949,7 +962,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     window.clearInterval(openNowTimer);
     openNowTimer = undefined;
     if (enabled && !chosenTime) {
-      openNowTimer = window.setInterval(applyMapFilters, 15_000);
+      openNowTimer = startOpenNowTimer();
     }
     refreshOpenViews();
   }
