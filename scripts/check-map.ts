@@ -61,6 +61,13 @@ export function checkMap(directory: string, allowLegacy = false) {
     }
     if (!layers.get('landcover')?.has('way/1110093487')) throw new Error('Missing Institute Hospital grounds');
     if (!layers.get('gate')?.has('node/2932791822')) throw new Error('Missing Century Gate');
+    // Court markings are drawn from zoom 16. The tennis courts east of LBS are
+    // a full-size court each, so they always get markings.
+    if (Number(zoom) >= 16) {
+      const marked = layers.get('marking') ?? new Set<string>();
+      if (marked.size < 5) throw new Error(`Zoom ${zoom}: expected markings on at least 5 fields, got ${marked.size}`);
+      if (!marked.has('way/1221813682')) throw new Error(`Zoom ${zoom}: missing tennis court markings (way/1221813682)`);
+    }
     console.log(zoom, Object.fromEntries([...layers].map(([name, refs]) => [name, refs.size])));
   }
   for (const file of ['OFL.txt', 'Noto Sans Medium/0-255.pbf']) {

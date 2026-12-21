@@ -250,6 +250,13 @@ The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deploym
 
 </details>
 
+<details>
+<summary><b>Satellite photos</b></summary>
+
+The Satellite switch uses [Sentinel-2 cloudless](https://cloudless.eox.at) by EOX (free for non-commercial use, CC BY-NC-SA 4.0), which is soft at campus zooms. For sharp photos, create an API key on a free [ArcGIS Location Platform](https://location.arcgis.com/) account with access to basemaps, restrict it to the site's address, and save it as the `ESRI_KEY` repository secret. The Publish site workflow passes it to the build as `VITE_ESRI_KEY`, and the switch then uses Esri World Imagery. The key ends up in the site's JavaScript, which is why it must be restricted to the site's address. Locally, `VITE_ESRI_KEY=... npm run dev` does the same.
+
+</details>
+
 ## 📜 License
 
 The code is under the [MIT License](LICENSE).
