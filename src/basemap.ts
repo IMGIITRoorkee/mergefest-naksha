@@ -91,7 +91,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
   };
   return {
     version: 8,
-    state: { selectedBuildings: { default: [] } },
+    state: { selectedBuildings: { default: [] }, selectedPath: { default: '' } },
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       'campus-mask': outsideCampusMask(),
@@ -151,7 +151,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       {
         id: 'walkways', type: 'line', source, 'source-layer': 'path',
         paint: {
-          'line-color': ['match', ['get', 'kind'], 'steps', color('#984729', '#ffaa7f'), color('#a66542', '#e7bc91')],
+          'line-color': color('#a66542', '#e7bc91'),
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 2, 20, 5],
           'line-dasharray': [2, 1.5],
         },
@@ -187,6 +187,25 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
           'fill-extrusion-color': ['case',
             ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
             color('#569dcc', '#6acaef'), buildingColor(dark)],
+        },
+      },
+      {
+        id: 'selected-path', type: 'line', source, 'source-layer': 'path',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-opacity': ['case', ['==', ['get', 'osm'], ['global-state', 'selectedPath']], 1, 0],
+          'line-color': color('#0066b7', '#5ddaff'),
+          'line-width': 13,
+        },
+      },
+      {
+        id: 'stairs', type: 'line', source, 'source-layer': 'path',
+        filter: ['==', ['get', 'kind'], 'steps'],
+        paint: {
+          'line-color': ['case', ['==', ['get', 'osm'], ['global-state', 'selectedPath']],
+            color('#ffffff', '#08263d'), color('#702c15', '#ffd0a3')],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4, 17, 7, 20, 10],
+          'line-dasharray': [0.28, 0.32],
         },
       },
       {
