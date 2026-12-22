@@ -62,7 +62,7 @@ import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl, selectedPlaceId } from './place-link.ts';
 import { setUpListPicker } from './named-lists.ts';
 import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
 import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
@@ -243,12 +243,16 @@ function placeFromLocation(): { place: Place | undefined; notice?: string } {
     const place = findPlace(eventLink.event?.place);
     return place ? { place } : { place, notice: 'This event could not be found. It may have been removed.' };
   }
-  const id = parsePlaceId(hash);
+  const id = selectedPlaceId(window.location.pathname, hash);
   const place = findPlace(id);
   return !place && id !== undefined ? { place, notice: `Place not found: "${id}"` } : { place };
 }
 
 const { place: initialPlace, notice: initialNotice } = placeFromLocation();
+// Set only while a place page's preview picture is taken.
+const previewPlaceId = initialPlace && new URLSearchParams(window.location.search).get('preview-place') === initialPlace.properties.id
+  ? initialPlace.properties.id
+  : undefined;
 const savedView = linksToSomething(window.location) ? undefined : readSavedView();
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
@@ -806,7 +810,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (!select) return;
       highlight = select;
       // The user may have navigated while the asset was loading.
-      highlight(findPlace(parsePlaceId(location.hash)));
+      highlight(findPlace(selectedPlaceId(location.pathname, location.hash)));
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {
@@ -941,6 +945,50 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   let usingRemoteStyle = false;
+  const previewReadiness = document.documentElement.dataset;
+
+  function updatePreviewReadiness(): void {
+    if (!previewPlaceId || !usingRemoteStyle) return;
+
+    const styleLoaded = map.isStyleLoaded();
+    const tilesLoaded = map.areTilesLoaded();
+    const sourceLoaded = Boolean(map.getSource('openmaptiles')) && map.isSourceLoaded('openmaptiles');
+    const roadFeatures = map.getLayer('road')
+      ? map.queryRenderedFeatures({ layers: ['road'] }).length
+      : 0;
+    const buildingFeatures = map.getLayer('buildings')
+      ? map.queryRenderedFeatures({ layers: ['buildings'] }).length
+      : 0;
+
+    previewReadiness.mapStyleLoaded = String(styleLoaded);
+    previewReadiness.mapTilesLoaded = String(tilesLoaded);
+    previewReadiness.mapSourceLoaded = String(sourceLoaded);
+    previewReadiness.mapRoadFeatures = String(roadFeatures);
+    previewReadiness.mapBuildingFeatures = String(buildingFeatures);
+    if (styleLoaded && tilesLoaded && sourceLoaded && roadFeatures > 0 && buildingFeatures > 0) {
+      previewReadiness.mapIdle = 'true';
+    } else {
+      delete previewReadiness.mapIdle;
+    }
+  }
+
+  map.on('idle', () => {
+    updatePreviewReadiness();
+  });
+  map.on('sourcedataloading', (event) => {
+    if (previewPlaceId && usingRemoteStyle && event.sourceId === 'openmaptiles') {
+      delete previewReadiness.mapIdle;
+      previewReadiness.mapSourceLoaded = 'false';
+    }
+  });
+  if (previewPlaceId) {
+    map.on('error', (event) => {
+      if (!usingRemoteStyle) return;
+      previewReadiness.mapError = event.error.message;
+      delete previewReadiness.mapIdle;
+    });
+  }
+
   function loadCategoryIcons(): void {
     const stroke = isDark ? '#0c0c0c' : '#ffffff';
     for (const [key, { icon }] of Object.entries(CATEGORIES)) {
@@ -984,9 +1032,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       ? ['in', ['get', 'id'], ['literal', openIds]]
       : undefined;
 
-    const combinedFilter: ExpressionSpecification = openNowFilter
-      ? ['all', categoryFilter, openNowFilter]
-      : categoryFilter;
+    const previewFilter: ExpressionSpecification | undefined = previewPlaceId
+      ? ['!=', ['get', 'id'], previewPlaceId]
+      : undefined;
+
+    const filters: ExpressionSpecification[] = [categoryFilter];
+    if (openNowFilter) filters.push(openNowFilter);
+    if (previewFilter) filters.push(previewFilter);
+
+    const combinedFilter: ExpressionSpecification =
+      filters.length === 1 ? filters[0]! : ['all', ...filters];
 
     for (const layerId of ['places', 'place-icons', 'event-rings', 'closed-rings']) {
       if (map.getLayer(layerId)) {
@@ -1147,6 +1202,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         id: 'places',
         type: 'circle',
         source: 'places',
+        ...(previewPlaceId ? { filter: ['!=', ['get', 'id'], previewPlaceId] } : {}),
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 5, 18, 10],
           'circle-color': categoryColor(isDark),
@@ -1159,6 +1215,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         type: 'symbol',
         source: 'places',
         minzoom: 15.5,
+        ...(previewPlaceId ? { filter: ['!=', ['get', 'id'], previewPlaceId] } : {}),
         layout: {
           'icon-image': ['concat', 'icon-', ['get', 'category']],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.65, 18, 0.95],
@@ -1173,7 +1230,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         type: 'symbol',
         source: 'places',
         minzoom: 14,
-        filter: ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
+        filter: previewPlaceId
+          ? [
+              'all',
+              ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
+              ['!=', ['get', 'id'], previewPlaceId],
+            ]
+          : ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Medium'],
@@ -1314,6 +1377,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       return basemap(mapRoot, isDark, places.features);
     },
     async applyStyle(style) {
+      delete previewReadiness.mapIdle;
+      delete previewReadiness.mapError;
+      delete previewReadiness.mapLoadError;
       usingRemoteStyle = true;
       fallback.clear();
       // The tile requests have already proved the service is available. Do
@@ -1325,11 +1391,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     restoreFallback() {
       if (usingRemoteStyle) {
         usingRemoteStyle = false;
+        delete previewReadiness.mapIdle;
         lighting.styleChanging();
         map.setStyle(FALLBACK_STYLE, { diff: false });
       }
     },
     setError(visible) {
+      if (previewPlaceId) {
+        if (visible) previewReadiness.mapLoadError = 'The basemap tile availability check failed';
+        else delete previewReadiness.mapLoadError;
+      }
       if (status.hidden === !visible) return;
       status.hidden = !visible;
     },
@@ -2002,7 +2073,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       clearHighlight?.();
       if (opened.closed(popup)) {
         fallback.select();
-        if (!suppressCloseHistory && placeFromLocation().place) {
+        if (!suppressCloseHistory && window.location.hash && placeFromLocation().place) {
           history.pushState(null, '', clearedPlaceUrl(window.location));
           lastHandledHash = window.location.hash;
         }

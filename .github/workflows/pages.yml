@@ -35,6 +35,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       # Raise the number in BASEMAP (top of this file) when check:map needs something older tiles don't have.
       # The next publish then builds new ones instead of failing on the old.
       - name: Find the last checked basemap
@@ -61,8 +70,15 @@ jobs:
           # The last published archive may predate campus.svg. Fresh builds require it.
           npm run check:map -- --allow-legacy
       - run: npm test
+      - uses: actions/cache@v4
+        with:
+          path: .place-image-cache
+          key: place-images-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: place-images-${{ runner.os }}-
       - name: Build the site
         env:
+          PLACE_BASE: /${{ github.event.repository.name }}/
+          SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
           # Optional: an ArcGIS Location Platform key, restricted to this site's
           # address, for sharp Esri satellite photos. Without it, Sentinel-2.
           VITE_ESRI_KEY: ${{ secrets.ESRI_KEY }}

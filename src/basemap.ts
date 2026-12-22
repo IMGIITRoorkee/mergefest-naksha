@@ -64,9 +64,9 @@ export function plainBackground(): StyleSpecification {
 }
 
 /** Sample real campus tiles regardless of the user's current viewport. */
-export function campusTileUrls(root: URL): URL[] {
+export function campusTileUrls(root: URL, zooms: readonly number[] = [14, 15]): URL[] {
   const [lng, lat] = CAMPUS_CENTER;
-  return [14, 15].map((zoom) => {
+  return zooms.map((zoom) => {
     const n = 2 ** zoom;
     const x = Math.floor((lng + 180) / 360 * n);
     const y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) * n / 2);

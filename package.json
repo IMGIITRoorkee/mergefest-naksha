@@ -9,9 +9,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-                    "stress-data":  "node scripts/generate-stress-places.ts",
+    "stress-data": "node scripts/generate-stress-places.ts",
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/build.ts",
     "build:map": "node scripts/build-map.ts",
     "check:map": "node scripts/check-map.ts",
     "preview": "vite preview",
@@ -42,6 +42,7 @@
     "@types/node": "^24.19.4",
     "jsqr": "^1.4.0",
     "pbf": "5.2.1",
+    "playwright": "1.66.1",
     "polyclip-ts": "0.16.8",
     "sharp": "^0.35.6",
     "typescript": "^7.0.2",
