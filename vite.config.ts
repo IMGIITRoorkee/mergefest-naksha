@@ -1,6 +1,7 @@
 import { indoorFiles } from './scripts/indoor.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { categoriesJson, checkedPlaces, eventFiles } from './src/public-data.ts';
 
 const PLACES_FILE = new URL('./data/places.geojson', import.meta.url);
@@ -87,7 +88,46 @@ const publishedMap = `${publishedSite}map/`;
 const mapBase = process.env.VITE_MAP_BASE || (existsSync('public/map/fonts/OFL.txt') ? '' : publishedMap);
 
 export default defineConfig({
-  plugins: [publicData(), preloadMapLibre()],
+  plugins: [
+    publicData(),
+    preloadMapLibre(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: {
+        name: 'Naksha · IIT Roorkee campus map',
+        short_name: 'Naksha',
+        description: 'Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students.',
+        theme_color: '#1b435e',
+        background_color: '#f8fafc',
+        display: 'standalone',
+        start_url: './',
+        scope: './',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}', 'assets/*.json', 'indoor/*.json'],
+        globIgnores: ['map/**'],
+        clientsClaim: true,
+        navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\/pr-\d+(\/|$)/, /\.\w+$/],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => (url.origin === self.location.origin || url.hostname.endsWith('.github.io')) && url.pathname.includes('/map/'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'naksha-map-v1',
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+      },
+    }),
+  ],
   define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase) },
   build: {
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.
