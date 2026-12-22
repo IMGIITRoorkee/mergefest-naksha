@@ -276,9 +276,11 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 
 The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, that every building has a use, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
+Before tiling, the build collects named campus building outlines in `map/buildings.json`. It uses the same names as the tiles, excluding houses and private buildings. Search fetches this file on first focus and skips OSM IDs already in the directory.
+
 The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. This allows a missing `campus.svg` in archives made before the overview was introduced.
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. Rebuild archives that lack the building index. The legacy flag allows a missing `campus.svg` in archives made before the overview was introduced.
 
 </details>
 
@@ -293,7 +295,7 @@ The Satellite switch uses [Sentinel-2 cloudless](https://cloudless.eox.at) by EO
 
 The code is under the [MIT License](LICENSE).
 
-The light and dark styles are original to Naksha and use the same MIT license. The vector tiles are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
+The light and dark styles are original to Naksha and use the same MIT license. The vector tiles and building index are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
 
 The place data in `data/` comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/) (ODbL), © OpenStreetMap contributors. See [data/README.md](data/README.md).
 
