@@ -129,13 +129,13 @@ test('the map recovers the time last applied in the text directory', async ({ pa
   await expect(page).toHaveURL(/time=2026-12-21T17%3A30#sbi$/);
 });
 
-// The fallback labels sit 10 CSS pixels below the dots. Hide overlays only for
+// Labels are anchored at the dots and translated into free space. Hide overlays for
 // the colour sample, since a wider toolbar can cover a dot on some systems.
 async function drawnDots(page: Page, places: typeof expected) {
   const png = (await page.screenshot({
-    style: '.fallback-label, .map-tools, .legend-card, .maplibregl-control-container { visibility: hidden; }',
+    style: '.fallback-label, .map-tools, .legend-card, .maplibregl-control-container { visibility: hidden !important; }',
   })).toString('base64');
-  return page.locator('.fallback-label').evaluateAll(async (labels, { png, places }) => {
+  return page.locator('.fallback-label').evaluateAll(async (labels: HTMLElement[], { png, places }) => {
     const image = new Image();
     image.src = 'data:image/png;base64,' + png;
     await image.decode();
@@ -145,9 +145,9 @@ async function drawnDots(page: Page, places: typeof expected) {
     for (const label of labels) {
       const place = places.find(p => p.name === label.textContent);
       if (!place) continue;
-      const box = label.getBoundingClientRect();
-      const x = Math.round(box.x + box.width / 2);
-      const y = Math.round(box.y - 10);
+      const origin = label.offsetParent!.getBoundingClientRect();
+      const x = Math.round(origin.left + label.offsetLeft);
+      const y = Math.round(origin.top + label.offsetTop);
       const pixels = ctx.getImageData(x - 5, y - 5, 11, 11).data;
       for (let i = 0; i < pixels.length; i += 4) {
         const rgb = (pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!;
@@ -174,17 +174,16 @@ async function waitForDots(page: Page, places: typeof expected) {
 async function emptyMapPoint(canvas: Locator) {
   return canvas.evaluate(element => {
     const { left, top, width, height } = element.getBoundingClientRect();
-    const labels = Array.from(document.querySelectorAll('.fallback-label'), label => label.getBoundingClientRect());
-    // Leave room around each label for its dot (10px above it) and the tap.
+    const dots = Array.from(document.querySelectorAll<HTMLElement>('.fallback-label'), label => ({
+      x: label.offsetLeft, y: label.offsetTop,
+    }));
     const gap = 32;
     for (let y = height - gap; y >= gap; y -= gap) {
       for (let x = gap; x <= width - gap; x += gap) {
         const px = left + x;
         const py = top + y;
         if (document.elementFromPoint(px, py) !== element) continue;
-        const nearPlace = labels.some(box =>
-          px >= box.left - gap && px <= box.right + gap && py >= box.top - gap && py <= box.bottom + gap
-        );
+        const nearPlace = dots.some(dot => Math.abs(x - dot.x) <= gap && Math.abs(y - dot.y) <= gap);
         if (!nearPlace) return { x, y };
       }
     }
