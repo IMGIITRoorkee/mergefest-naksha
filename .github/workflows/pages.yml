@@ -15,10 +15,10 @@ concurrency:
   group: gh-pages
   cancel-in-progress: false
 
-# Bump when the tiles' layers change (v2: building uses, v3: sports markings, v4: building index),
+# Bump when the tiles' layers change (v2: building uses, v3: sports markings, v4: building index, v5: building heights),
 # so a merge rebuilds them instead of restoring tiles the new check:map would reject.
 env:
-  BASEMAP: basemap-v4
+  BASEMAP: basemap-v5
 
 jobs:
   publish:

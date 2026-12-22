@@ -33,8 +33,8 @@ const USE_OF_TAG: Record<string, BuildingUse> = {
   ...allAre('services', ['hospital', 'commercial', 'retail', 'supermarket', 'kiosk']),
 };
 
-const STUDENT_HOUSING = /\b(hostel|bhawan|bhavan)\b/i;
-const ACADEMIC = /\b(department|engineering|convocation)\b/i;
+export const STUDENT_HOUSING = /\b(hostel|bhawan|bhavan)\b/i;
+export const ACADEMIC = /\b(department|engineering|convocation)\b/i;
 
 function allAre(use: BuildingUse, tags: string[]): Record<string, BuildingUse> {
   return Object.fromEntries(tags.map((tag) => [tag, use]));

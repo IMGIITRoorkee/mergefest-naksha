@@ -20,6 +20,7 @@
     "test:browser": "playwright test --config test/browser/playwright.config.ts",
     "check-data": "node scripts/check-data.ts",
     "check-osm": "node scripts/check-osm.ts",
+    "find-missing": "node scripts/find-missing.ts",
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
     "add-event": "node scripts/add-event.ts",

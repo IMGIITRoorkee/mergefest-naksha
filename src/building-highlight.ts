@@ -10,7 +10,7 @@
 
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { Geometry } from 'geojson';
-import { polygons, type Outline } from './buildings.ts';
+import { polygons, type MappedBuilding } from './buildings.ts';
 import type { LngLat } from './campus.ts';
 import { entrancesFor, type Entrance } from './entrances.ts';
 
@@ -381,15 +381,16 @@ function findBuilding(map: MapLibreMap, point: LngLat, shown: Building): Buildin
 
 /** Puts a building into the highlight layers. An empty one clears them. */
 function draw(map: MapLibreMap, building: Building): void {
+  const ids = new Set(building.flatMap(piece => piece.osm ?? []));
   drawGeometry(map, building.flatMap((piece) => [
     { type: 'Polygon' as const, coordinates: piece.rings },
     { type: 'MultiLineString' as const, coordinates: wallsOf(piece) },
-  ]));
+  ]), [...ids]);
 }
 
-export function highlightOutline(map: MapLibreMap, geometry: Outline): () => void {
+export function highlightOutline(map: MapLibreMap, { geometry, osm }: MappedBuilding): () => void {
   const show = () => {
-    drawGeometry(map, [geometry, { type: 'MultiLineString', coordinates: polygons(geometry).flat() }]);
+    drawGeometry(map, [geometry, { type: 'MultiLineString', coordinates: polygons(geometry).flat() }], [osm]);
   };
   if (map.getSource('places')) show();
   map.on('style.load', show);
@@ -399,7 +400,8 @@ export function highlightOutline(map: MapLibreMap, geometry: Outline): () => voi
   };
 }
 
-function drawGeometry(map: MapLibreMap, shapes: Geometry[]): void {
+function drawGeometry(map: MapLibreMap, shapes: Geometry[], ids: string[] = []): void {
+  if (map.getSource(SOURCE)) map.setGlobalStateProperty('selectedBuildings', ids);
   const data = { type: 'FeatureCollection' as const, features: shapes.map(feature) };
   const source = map.getSource<GeoJSONSource>(HIGHLIGHT);
   if (source) source.setData(data);
