@@ -110,6 +110,54 @@ body {
   inset: 0;
 }
 
+/* The map's own ground colour, so nothing flashes when it appears. */
+#map {
+  background: #f5f3ed;
+}
+
+:root[data-theme='dark'] #map {
+  background: #17242e;
+}
+
+.map-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.map-loading[hidden] {
+  display: none;
+}
+
+.map-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--navy);
+  border-radius: 50%;
+  animation: map-spin 0.8s linear infinite;
+}
+
+@keyframes map-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-loading-spinner {
+    animation: none;
+  }
+}
+
 /* Keep the canvas sized for recovery, including when the phone rotates. */
 #map[inert],
 #map[inert] * {
@@ -695,6 +743,23 @@ body {
   margin: 0 18px 4px 0;
   font-size: 15px;
   line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.path-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 16px;
+  margin: 8px 0 4px;
+}
+
+.path-details dt {
+  color: var(--muted);
+}
+
+.path-details dd {
+  margin: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -1550,6 +1615,42 @@ body {
 
 .preview-note a {
   color: inherit;
+}
+
+/* The frame has a fixed shape, so the popup doesn't jump when the picture arrives. */
+.place-photo {
+  width: 220px;
+  max-width: 100%;
+  margin: 8px 0 0;
+}
+
+.place-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.place-photo figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* If a popup is taller than the screen, it scrolls instead of being cut off. */
+.maplibregl-popup-content {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 26px);
+  overflow-y: auto;
+}
+
+/* A short screen has little height, so the photo is a strip. */
+@media (max-height: 700px) {
+  .place-photo img {
+    aspect-ratio: 5 / 2;
+  }
 }
 
 /* Sits at the bottom and leaves the top of the map showing. */
