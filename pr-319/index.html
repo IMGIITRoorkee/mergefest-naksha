@@ -23,12 +23,18 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-319/assets/index-D56aKGYO.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-319/assets/offline-BQq9TeTn.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-319/assets/index-D0awfxYe.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-319/assets/index-9ijR_jPH.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-319/assets/offline-ZD8nlLJ4.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-319/assets/index-VQTk3OQo.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-319/assets/maplibre-CiH9SHlS.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-319/assets/maplibre-gl-dIyVrIMD.js">
   <link rel="manifest" href="/mergefest-naksha/pr-319/manifest.webmanifest"></head>
   <body>
     <div id="map"></div>
+    <div id="map-loading" class="map-loading" role="status" hidden>
+      <span class="map-loading-spinner" aria-hidden="true"></span>
+      <span>Loading map…</span>
+    </div>
     <div class="map-tools">
       <header class="title-card" aria-label="Naksha">
         <div class="place-search">
@@ -67,11 +73,12 @@
             <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
             <button type="button" id="open-at-button" aria-expanded="false" aria-controls="open-at-picker">Open at…</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="path-list-button" aria-haspopup="dialog" hidden>Path details</button>
             <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
             <button type="button" id="closed-button" aria-haspopup="dialog" hidden>Closed today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
-            <button type="button" id="print-button" aria-haspopup="dialog">Print</button>
+            <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -100,6 +107,10 @@
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
       </div>
+      <div id="map-load-error" class="map-status" role="alert" hidden>
+        <span>Could not download the map. Check your connection and try again.</span>
+        <button id="retry-map-load" type="button">Try again</button>
+      </div>
     </div>
     <section id="no-webgl" class="no-webgl" hidden>
       <h1>Naksha · IIT Roorkee campus map</h1>
@@ -124,6 +135,16 @@
       </div>
     </dialog>
     <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="path-list" class="place-list" aria-labelledby="path-list-title">
+      <div class="place-list-header">
+        <h2 id="path-list-title">Paths in view</h2>
+        <form method="dialog"><button class="place-list-close">Close</button></form>
+      </div>
+      <div class="place-list-body">
+        <p>Only paths with mapped stairs, ramps or handrail details are listed. Other paths may also have steps.</p>
+        <ul role="list"></ul>
+      </div>
+    </dialog>
     <dialog id="list-picker" class="place-list" aria-labelledby="list-picker-title">
       <div class="place-list-header">
         <h2 id="list-picker-title" tabindex="-1">Add to list</h2>
