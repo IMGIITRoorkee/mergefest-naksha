@@ -26,7 +26,7 @@ import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
-import { openCategoryFilters } from './category-filters.ts';
+import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
 import { closedText, isClosedAt, type Closure } from './closures.ts';
@@ -83,6 +83,7 @@ import {
   splitByFilters,
   type SearchHighlight,
 } from './search-results.ts';
+import { setUpOffline } from './offline.ts';
 import { setUpPrint } from './print.ts';
 import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
@@ -213,7 +214,7 @@ const events = JSON.parse(eventsText) as CampusEvent[];
 const closures = JSON.parse(closuresText) as Closure[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
-const previewDay = previewDayFrom(location.search);
+let previewDay = previewDayFrom(location.search);
 // Draws what's on again on the map, if there is one.
 let redrawMapEvents: (() => void) | undefined;
 const redrawEvents = () => {
@@ -672,7 +673,10 @@ function buildDirectoryRows(): void {
   });
 }
 
+let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
+
 function refreshTextDirectory(): void {
+  updateOverviewFilters?.(categoryFilters);
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
@@ -704,17 +708,69 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Says which day is being previewed, with a way back to today.
-if (previewDay) {
-  const note = document.createElement('p');
-  note.className = 'preview-note';
-  note.append(`Previewing events for ${formatDay(previewDay)}. `);
-  const back = document.createElement('a');
-  back.href = location.pathname;
-  back.textContent = 'Back to today';
-  note.append(back);
-  titleCard.after(note);
+const previewNote = document.createElement('p');
+previewNote.className = 'preview-note';
+const previewLabel = document.createElement('span');
+previewLabel.setAttribute('role', 'status');
+const backToToday = document.createElement('button');
+backToToday.type = 'button';
+backToToday.textContent = 'Back to today';
+backToToday.addEventListener('click', () => chooseEventDay(null));
+previewNote.append(previewLabel, backToToday);
+titleCard.after(previewNote);
+
+function syncEventPreviewNote(): void {
+  previewLabel.textContent = previewDay ? `Previewing events for ${formatDay(previewDay)}. ` : '';
+  if (!previewDay && document.activeElement === backToToday) {
+    const target = titlePanel.hidden || todayButton.disabled ? focusWhenNoChips() : todayButton;
+    target.focus();
+  }
+  previewNote.hidden = previewDay === null;
 }
+
+function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
+  const setEventDay = setUpTodayList(
+    todayButton, todayDialog, events, places.features, previewDay,
+    (place) => select(place, todayButton), undefined, chooseEventDay,
+  );
+  const setClosureDay = setUpTodayList(
+    closedButton, closedDialog, closures, places.features, previewDay,
+    (place) => select(place, closedButton), closedText,
+  );
+  refreshEventLists = (day) => {
+    setEventDay(day);
+    setClosureDay(day);
+  };
+  todayButton.disabled = false;
+}
+
+let refreshEventLists: ((day: string | null) => void) | undefined;
+
+function syncEventDayFromLocation(): void {
+  const day = previewDayFrom(location.search);
+  if (day === previewDay) return;
+  previewDay = day;
+  eventWatch.setPreviewDay(day);
+  closureWatch.setPreviewDay(day);
+  // The list is initialized with the current date once the map has loaded.
+  refreshEventLists?.(day);
+  syncEventPreviewNote();
+  syncHolidayNotice();
+  redrawEvents();
+}
+
+function chooseEventDay(day: string | null): void {
+  const url = new URL(window.location.href);
+  if (day) url.searchParams.set('date', day);
+  else url.searchParams.delete('date');
+  if (url.href === window.location.href) return;
+  history.pushState(null, '', url);
+  syncEventDayFromLocation();
+}
+
+syncEventPreviewNote();
+// Date-only history entries can have the same place hash.
+window.addEventListener('popstate', syncEventDayFromLocation);
 
 let mapStarted = false;
 setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
@@ -743,8 +799,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     undefined, undefined, { load: loadBuildings, choose: openFallbackBuilding },
     { load: loadRooms, choose: openRoom },
   );
-  setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => openFallbackPlace(place));
-  setUpTodayList(closedButton, closedDialog, closures, places.features, previewDay, (place) => openFallbackPlace(place), closedText);
+  setUpEventLists((place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
     savedContainer,
@@ -757,12 +812,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   // Older basemap releases have no SVG. Search and the list work independently.
   void import('./campus-overview.ts')
-    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace))
-    .then(select => {
-      if (!select) return;
-      highlight = select;
+    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters))
+    .then(overview => {
+      if (!overview) return;
+      highlight = overview.select;
+      updateOverviewFilters = overview.filter;
+      // Re-apply current filters in case categories changed while campus.svg was loading.
+      overview.filter(categoryFilters);
       // The user may have navigated while the asset was loading.
-      highlight(findPlace(selectedPlaceId(location.pathname, location.hash)));
+      overview.select(findPlace(selectedPlaceId(location.pathname, location.hash)));
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {
@@ -784,6 +842,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
+  setUpOffline(mapRoot, places.features);
 } else {
   const loading = document.querySelector<HTMLElement>('#map-loading')!;
   const loadError = document.querySelector<HTMLElement>('#map-load-error')!;
@@ -825,6 +884,11 @@ function startMap({
     maxBounds: MAP_BOUNDS,
   });
   mapStarted = true;
+
+  setUpOffline(mapRoot, places.features, (run) => {
+    if (!map.isMoving() && map.areTilesLoaded()) run();
+    else map.once('idle', run);
+  });
 
   let buildingPitch = initialPitch(savedView?.pitch);
   map.on('moveend', () => {
@@ -1609,8 +1673,7 @@ function startMap({
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
   );
-  setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => selectPlace(place, todayButton));
-  setUpTodayList(closedButton, closedDialog, closures, places.features, previewDay, (place) => selectPlace(place, closedButton), closedText);
+  setUpEventLists(selectPlace);
 
   const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
   const contextStatus = document.querySelector<HTMLElement>('#context-status')!;

@@ -2,6 +2,7 @@
 import placesText from '../data/places.geojson?raw';
 import { cardPng, cardsPdf, cardsZip } from './card-files.ts';
 import { drawCard } from './draw-card.ts';
+import { registerOfflineSw } from './offline.ts';
 import type { PlaceCollection } from './places.ts';
 import { CARDS_PER_PAGE } from './qr-card.ts';
 import { findPlaces } from './search.ts';
@@ -88,3 +89,5 @@ const pages = Math.ceil(places.length / CARDS_PER_PAGE);
 allPng.textContent = `All ${places.length} as PNG (zip)`;
 allPdf.textContent = `All ${places.length} as PDF (${pages} A4 ${pages === 1 ? 'page' : 'pages'})`;
 showMatches();
+
+registerOfflineSw();

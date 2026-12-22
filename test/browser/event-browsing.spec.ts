@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test';
+import { createServer, type ViteDevServer } from 'vite';
+
+const saturday = '2026-12-19';
+const sunday = '2026-12-20';
+const friday = new Date('2026-12-18T12:00:00+05:30');
+const library = 'central-library';
+const venue = 'Mahatma Gandhi Central Library';
+const timePreview = '2026-12-21T11:00';
+
+const events = [
+  { id: 'night', title: 'Astronomy', place: library, start: `${saturday}T23:00+05:30`, end: `${sunday}T01:00+05:30` },
+  { id: 'afternoon', title: 'Paper crafts', place: library, start: `${saturday}T14:00+05:30`, end: `${saturday}T15:00+05:30` },
+  { id: 'morning', title: 'Printmaking', place: library, start: `${saturday}T10:00+05:30`, end: `${saturday}T11:00+05:30` },
+];
+const closures = [
+  { title: 'Library maintenance', reason: 'Test closure', place: library, start: `${saturday}T16:00+05:30`, end: `${saturday}T18:00+05:30` },
+];
+
+let server: ViteDevServer;
+let url: string;
+
+test.beforeAll(async () => {
+  // Serve raw data modules so each browser can supply its own schedule.
+  server = await createServer({
+    define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify('/map/') },
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+  });
+  await server.listen();
+  url = server.resolvedUrls!.local[0]!;
+});
+
+test.afterAll(async () => {
+  await server?.close();
+});
+
+async function chooseDate(page: Page, day: string): Promise<void> {
+  await page.getByLabel('Date in Roorkee').fill(day);
+  await page.getByRole('button', { name: 'Show events' }).press('Enter');
+}
+
+for (const view of ['map', 'directory'] as const) {
+  test(`browses and restores event dates in the ${view}`, async ({ page }) => {
+    await page.route('**/map/**', route => route.fulfill({ body: '' }));
+    for (const [file, data] of [['events', events], ['closures', closures]] as const) {
+      await page.route(url => url.pathname === `/data/${file}.json` && url.searchParams.has('raw'), route => route.fulfill({
+        contentType: 'text/javascript',
+        body: `export default ${JSON.stringify(JSON.stringify(data))};`,
+      }));
+    }
+    if (view === 'directory') {
+      await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (getContext, element, args) =>
+            args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+        });
+      });
+    }
+    await page.clock.setFixedTime(friday);
+    await page.goto(`${url}?time=${timePreview}`);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+
+    const browse = page.getByRole('button', { name: 'Browse events' });
+    const list = page.locator('#today-list');
+    const closed = page.getByRole('button', { name: /^Closed \(/ });
+    await browse.focus();
+    await page.keyboard.press('Enter');
+    await expect(list.getByText('No upcoming events today.')).toBeVisible();
+    await expect(page.getByLabel('Date in Roorkee')).toHaveValue('2026-12-18');
+
+    await chooseDate(page, saturday);
+    await expect(list.getByRole('heading')).toHaveText(/Sat, 19 Dec/);
+    await expect(list.locator('li strong')).toHaveText(['Printmaking', 'Paper crafts', 'Astronomy']);
+    await expect(list.getByRole('button', { name: /Printmaking.*10:00 am.*Mahatma Gandhi Central Library/ })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`date=${saturday}`));
+    expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
+
+    await chooseDate(page, sunday);
+    await expect(list.getByText('No events on this date.')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByLabel('Date in Roorkee')).toHaveValue(saturday);
+    await expect(list.locator('li')).toHaveCount(3);
+    await page.goForward();
+    await expect(page.getByLabel('Date in Roorkee')).toHaveValue(sunday);
+    await expect(list.locator('li')).toHaveCount(0);
+    await list.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(browse).toBeFocused();
+    await expect(closed).toBeHidden();
+    await page.goBack();
+    await expect(closed).toBeVisible();
+
+    const sharedDay = page.url();
+    await page.reload();
+    await closed.click();
+    await expect(page.locator('#closed-list')).toContainText('Library maintenance');
+    await page.locator('#closed-list').getByRole('button', { name: 'Close', exact: true }).click();
+    await browse.press('Enter');
+    await expect(page.getByLabel('Date in Roorkee')).toHaveValue(saturday);
+    await list.getByRole('button', { name: /Printmaking/ }).click();
+    await expect(page).toHaveURL(/#central-library$/);
+    const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
+    await expect(details.getByRole('heading', { name: venue })).toBeVisible();
+    await expect(details.locator('.place-events')).toContainText('Printmaking');
+    await expect(details.locator('.place-closed')).toContainText('Test closure');
+
+    await page.goto(sharedDay);
+    await browse.click();
+    await expect(list.locator('li')).toHaveCount(3);
+    await page.clock.setFixedTime(new Date(`${saturday}T10:30:00+05:30`));
+    await list.getByRole('button', { name: 'Back to today' }).click();
+    await expect(list.getByRole('heading')).toHaveText("What's on today");
+    await expect(list.getByRole('button', { name: /Printmaking.*On now/ })).toBeVisible();
+    await expect(page.getByLabel('Date in Roorkee')).toBeFocused();
+    expect(new URL(page.url()).searchParams.has('date')).toBe(false);
+    expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
+  });
+}
