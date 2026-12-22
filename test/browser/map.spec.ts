@@ -299,6 +299,38 @@ test.describe('room directions on a phone', () => {
   }
 });
 
+test.describe('named map features on a phone', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  test('open a road by keyboard and a shop by touch with one search request', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/map/map-search.json', route => {
+      requests++;
+      return route.fulfill({ json: [
+        { name: 'Campus Road', osm: 'way/10', kind: 'Road',
+          geometry: { type: 'MultiLineString', coordinates: [[[77.895, 29.866], [77.897, 29.866]]] } },
+        { name: 'Campus Shop', osm: 'node/20', kind: 'Landmark',
+          geometry: { type: 'Point', coordinates: [77.896, 29.866] } },
+      ] });
+    });
+    const input = page.locator('#place-search');
+    const group = page.getByRole('group', { name: 'Roads, paths and landmarks' });
+    const popup = page.locator('.maplibregl-popup');
+    await input.focus();
+    expect(requests).toBe(0);
+    await input.fill('Campus Road');
+    await expect(group).toContainText('Campus Road');
+    await input.press('ArrowUp');
+    await input.press('Enter');
+    await expect(popup.locator('a.place-osm')).toHaveAttribute('href', 'https://www.openstreetmap.org/way/10');
+    await page.keyboard.press('Escape');
+    await expect(popup).toHaveCount(0);
+    await input.fill('Campus Shop');
+    await group.getByRole('option', { name: /Campus Shop/ }).tap();
+    await expect(popup.locator('a.place-osm')).toHaveAttribute('href', 'https://www.openstreetmap.org/node/20');
+    expect(requests).toBe(1);
+  });
+});
+
 test('a failed room index retries only on a new search and caches success', async ({ page }) => {
   let attempts = 0;
   await page.route('**/indoor/rooms.json', route => {
