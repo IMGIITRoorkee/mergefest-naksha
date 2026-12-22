@@ -7,6 +7,7 @@ import type { PlaceCollection } from '../src/places.ts';
 import { TILE_BOUNDS } from '../src/campus.ts';
 import { classifyBuildings, summarize } from './classify-buildings.ts';
 import { buildingIndex, tilePaths, toTileFeatures } from './map-data.ts';
+import { fontRanges, mapInputs } from './map-inputs.ts';
 import { checkMap } from './check-map.ts';
 import { sportsMarkings } from './sports-fields.ts';
 import { campusSvg } from './campus-svg.ts';
@@ -48,6 +49,7 @@ try {
   rmSync(join(output, 'metadata.json'));
   writeFileSync(join(output, 'buildings.json'), JSON.stringify(buildings));
   writeFileSync(join(output, 'campus.svg'), overview);
+  writeFileSync(join(output, 'inputs.sha256'), mapInputs(places.features) + '\n');
   for (const path of tilePaths()) {
     const file = join(output, path);
     if (!existsSync(file)) {
@@ -56,12 +58,9 @@ try {
     }
   }
 
-  const ranges = new Set([0]);
-  for (const feature of [...features, ...places.features]) {
-    if ('name' in feature.properties) {
-      for (const char of feature.properties.name ?? '') ranges.add(char.charCodeAt(0) & 0xff00);
-    }
-  }
+  const ranges = fontRanges([...features, ...places.features].map(({ properties }) =>
+    'name' in properties ? properties.name ?? '' : '',
+  ));
   const face = 'Noto Sans Medium';
   const directory = join(output, 'fonts', face);
   mkdirSync(directory, { recursive: true });

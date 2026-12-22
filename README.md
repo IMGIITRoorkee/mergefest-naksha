@@ -315,7 +315,9 @@ The Publish site workflow pushes the built site to the `gh-pages` branch, so kee
 
 Before tiling, the build collects named campus building outlines in `map/buildings.json`. It uses the same names as the tiles, excluding houses and private buildings. Search fetches this file on first focus and skips OSM IDs already in the directory.
 
-The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
+The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped.
+
+Pages and PR previews compare `map/inputs.sha256` with the current inputs before reusing a map. A missing or different fingerprint triggers a rebuild. The fingerprint covers the map builder, campus boundary, classification inputs (place coordinates, category and OSM reference) and font ranges required by place names. Hours, aliases and README edits can reuse the map. Keep [the input list](scripts/map-inputs.ts) up to date when adding a map dependency.
 
 The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. Rebuild archives that lack the building index. The legacy flag allows a missing `campus.svg` in archives made before the overview was introduced.
 
