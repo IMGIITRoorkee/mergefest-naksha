@@ -14,6 +14,11 @@ type DrawPrintMap = (
   showOutline: () => void,
 ) => Promise<Element[]>;
 
+interface SheetState {
+  element: HTMLElement;
+  refreshLabels: () => void;
+}
+
 export function setUpPrint(
   button: HTMLButtonElement,
   places: Place[],
@@ -21,14 +26,14 @@ export function setUpPrint(
   placeLabel: (place: Place) => string = (place) => place.properties.name,
 ): void {
   let sheet = buildSheet(numberPlaces(places), placeLabel);
-  document.body.append(sheet);
-  paginate(sheet);
+  document.body.append(sheet.element);
+  paginate(sheet.element);
 
   function replaceSheet(groups: NumberedGroup[]): void {
     const next = buildSheet(groups, placeLabel);
-    sheet.replaceWith(next);
+    sheet.element.replaceWith(next.element);
     sheet = next;
-    paginate(sheet);
+    paginate(sheet.element);
   }
   let busy = false;
 
@@ -39,11 +44,11 @@ export function setUpPrint(
       button.textContent = 'Preparing…';
       const groups = numberSelectedPlaces(places, ids);
       replaceSheet(groups);
-      const mapBox = sheet.querySelector<HTMLElement>('.print-map')!;
+      const mapBox = sheet.element.querySelector<HTMLElement>('.print-map')!;
       const numbered = groups.flatMap((group) => group.places);
       const drawing = await drawMap(numbered, mapBox, () => {
         mapBox.before(element('p', 'print-no-background', NO_BACKGROUND));
-        paginate(sheet);
+        paginate(sheet.element);
       });
       mapBox.replaceChildren(...drawing);
       button.textContent = 'Print';
@@ -76,8 +81,9 @@ export function setUpPrint(
 
   // A tab can stay open for days, so the date is set again for every print.
   window.addEventListener('beforeprint', () => {
-    if (!busy) replaceSheet(numberPlaces(places));
-    sheet.querySelector('.print-footer')!.textContent = footerText();
+    sheet.refreshLabels();
+    paginate(sheet.element);
+    sheet.element.querySelector('.print-footer')!.textContent = footerText();
   });
 }
 
@@ -102,15 +108,20 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
-function buildSheet(groups: NumberedGroup[], placeLabel: (place: Place) => string): HTMLElement {
+function buildSheet(groups: NumberedGroup[], placeLabel: (place: Place) => string): SheetState {
   const title = element('h2', 'print-title', 'Naksha · IIT Roorkee campus map');
   const map = element('div', 'print-map');
   // Replaced by the map. Seen only if someone uses the browser's menu to print before that.
   map.append(element('p', 'print-note', 'To get the map here, close this and press the Print button.'));
 
+  const rows: { number: number; place: Place; el: HTMLParagraphElement }[] = [];
   const index = element('div', 'print-index');
   for (const group of groups) {
-    const items = group.places.map(({ number, place }) => element('p', '', `${number}. ${placeLabel(place)}`));
+    const items = group.places.map(({ number, place }) => {
+      const el = element('p', '', `${number}. ${placeLabel(place)}`);
+      rows.push({ number, place, el });
+      return el;
+    });
     // Keeps a heading from being left alone at the bottom of a column.
     const start = element('div', 'print-keep');
     start.append(element('h3', '', CATEGORIES[group.category].label), items[0]!);
@@ -121,5 +132,13 @@ function buildSheet(groups: NumberedGroup[], placeLabel: (place: Place) => strin
 
   const sheet = element('div', 'print-sheet');
   sheet.append(title, map, index, footer);
-  return sheet;
+  return {
+    element: sheet,
+    refreshLabels() {
+      for (const { number, place, el } of rows) {
+        const next = `${number}. ${placeLabel(place)}`;
+        if (el.textContent !== next) el.textContent = next;
+      }
+    },
+  };
 }

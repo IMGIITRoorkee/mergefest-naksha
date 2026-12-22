@@ -182,7 +182,7 @@ describe('Hindi place names on map labels and Print UI', () => {
       setUpPrint(
         button as unknown as HTMLButtonElement,
         subset,
-        async () => [],
+        async () => [new FakeElement('svg') as unknown as Element],
         (place) => displayPlaceName(place, lang),
       );
 
@@ -204,21 +204,21 @@ describe('Hindi place names on map labels and Print UI', () => {
       assert.equal(hiOptions.includes('Cafe Coffee Day'), true);
 
       // 3. Confirm print in Hindi and verify the numbered index sheet
+      for (const box of printOptions.querySelectorAll('input')) {
+        box.checked = box.value === 'convocation-hall' || box.value === 'cafe-coffee-day';
+      }
       confirmBtn.click();
       await new Promise((r) => setTimeout(r, 0));
 
       const printedRows = () => body.querySelectorAll('.print-sheet .print-index p').map((p) => p.textContent);
-      assert.equal(printedRows().some((t) => t.includes('दीक्षान्त भवन')), true);
-      assert.equal(printedRows().some((t) => t.includes('महात्मा गाँधी केन्द्रीय पुस्तकालय')), true);
-      assert.equal(printedRows().some((t) => t.includes('विद्युत अभियांत्रिकी विभाग')), true);
-      assert.equal(printedRows().some((t) => t.includes('Cafe Coffee Day')), true);
+      assert.deepEqual(printedRows(), ['1. दीक्षान्त भवन', '2. Cafe Coffee Day']);
+      assert.equal(body.querySelectorAll('.print-sheet .print-map svg').length, 1);
 
-      // 4. Switch back to English and verify beforeprint refreshes the sheet
+      // 4. Switch back to English and trigger browser beforeprint: labels update in place while keeping the 2-place map
       lang = 'en';
       for (const fn of winListeners.get('beforeprint') ?? []) fn();
-      const enRows = printedRows();
-      assert.equal(enRows.some((t) => t.includes('Convocation Hall')), true);
-      assert.equal(enRows.some((t) => t.includes('दीक्षान्त भवन')), false);
+      assert.deepEqual(printedRows(), ['1. Convocation Hall', '2. Cafe Coffee Day']);
+      assert.equal(body.querySelectorAll('.print-sheet .print-map svg').length, 1);
     } finally {
       globalThis.window = prevWindow;
       globalThis.document = prevDocument;
