@@ -244,7 +244,7 @@ test.describe('room directions on a phone', () => {
         const path = new URL(route.request().url()).pathname;
         requests.push(path);
         if (path === '/indoor/rooms.json') return route.fulfill({ json: [
-          { building: 'sample-hall', name: 'Sample Hall', id: 'b', label: '101', aliases: ['Demo 101'], floorLabel: 'First floor' },
+          { building: 'sample-hall', name: 'Sample Hall', buildingAliases: ['SH'], id: 'b', label: '101', aliases: ['Demo 101'], floorLabel: 'First floor' },
         ] });
         return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
       });
@@ -253,7 +253,7 @@ test.describe('room directions on a phone', () => {
       await input.fill('LHC');
       await expect(page.locator('#place-search-results')).toContainText('New Lecture Hall Complex');
       expect(requests).toEqual([]);
-      await input.fill('Demo 101');
+      await input.fill(textOnly ? 'Sample Hall 101' : 'SH 101');
       const room = page.getByRole('option', { name: /Sample Hall/ });
       await expect(room).toBeVisible();
       expect(requests).toEqual(['/indoor/rooms.json']);
@@ -261,9 +261,12 @@ test.describe('room directions on a phone', () => {
       const panel = page.getByRole('dialog', { name: 'Sample Hall' });
       await expect(panel).toContainText('101 · First floor');
       await expect(panel).toContainText('West gate');
+      await expect(panel).toContainText('No toilet on this floor');
       await expect(panel.locator('svg .selected')).toHaveText('101');
       await panel.getByRole('button', { name: 'Ground floor' }).tap();
       await expect(panel.getByRole('button', { name: 'G01' })).toBeVisible();
+      await expect(panel.locator('svg')).toContainText('West gate');
+      await expect(panel).not.toContainText('No toilet on this floor');
       await panel.getByRole('button', { name: 'First floor' }).press('Enter');
       await expect(panel.locator('svg .selected')).toHaveText('101');
       await page.keyboard.press('Escape');
@@ -271,6 +274,28 @@ test.describe('room directions on a phone', () => {
       expect(requests).toEqual(['/indoor/rooms.json', '/indoor/sample-hall.json']);
     });
   }
+});
+
+test('a failed room index retries only on a new search and caches success', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/indoor/rooms.json', route => {
+    attempts++;
+    if (attempts === 1) return route.fulfill({ body: 'incomplete response' });
+    return route.fulfill({ json: [
+      { building: 'sample-hall', name: 'Sample Hall', buildingAliases: ['SH'], id: 'b', label: '101',
+        aliases: ['Demo 101'], floorLabel: 'First floor' },
+    ] });
+  });
+  const input = page.locator('#place-search');
+  await input.fill('SH 101');
+  await expect(page.locator('#place-search-status')).toContainText('Room search unavailable');
+  expect(attempts).toBe(1);
+  await input.fill('Demo 101');
+  const option = page.getByRole('option', { name: /Sample Hall/ });
+  await expect(option).toBeVisible();
+  await input.fill('Sample Hall 101');
+  await expect(option).toBeVisible();
+  expect(attempts).toBe(2);
 });
 
 test('Back and Forward restore the preview clock, including live entries', async ({ page }) => {

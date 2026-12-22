@@ -5,6 +5,8 @@ export interface Floor {
   label: string;
   checked: string;
   corridors: Point[][];
+  /** Confirmed absent during the survey, rather than left unchecked. */
+  absent?: ('lift' | 'toilet')[];
   facilities: { kind: 'stairs' | 'lift' | 'toilet' | 'entrance'; label: string; at: Point }[];
 }
 export interface Room {
@@ -26,6 +28,7 @@ export interface Indoor {
 export interface RoomMatch extends Pick<Room, 'id' | 'label' | 'aliases'> {
   building: string;
   name: string;
+  buildingAliases?: string[];
   floorLabel: string;
 }
 
@@ -41,8 +44,13 @@ export function findRooms(index: RoomMatch[], text: string): RoomMatch[] {
   const partial: RoomMatch[] = [];
   for (const room of index) {
     const names = [room.label, ...room.aliases].map(normalizePlaceQuery);
-    if (names.includes(query)) exact.push(room);
-    else if (names.some(name => name.startsWith(query))) partial.push(room);
+    const queries = [query];
+    for (const building of [room.name, ...(room.buildingAliases ?? [])]) {
+      const prefix = normalizePlaceQuery(building);
+      if (query.startsWith(prefix) && query.length > prefix.length) queries.push(query.slice(prefix.length));
+    }
+    if (queries.some(q => names.includes(q))) exact.push(room);
+    else if (queries.some(q => names.some(name => name.startsWith(q)))) partial.push(room);
   }
   return [...exact, ...partial].slice(0, 3);
 }

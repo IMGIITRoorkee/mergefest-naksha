@@ -5,12 +5,13 @@
     "g": {
       "label": "Ground floor", "checked": "2026-12-21",
       "corridors": [[[3,50],[90,50]]],
-      "facilities": [{"kind":"stairs","label":"Stairs","at":[20,75]},{"kind":"lift","label":"Lift","at":[45,75]},{"kind":"toilet","label":"Toilets","at":[74,75]}]
+      "facilities": [{"kind":"entrance","label":"West gate","at":[10,50]},{"kind":"stairs","label":"Stairs","at":[20,75]},{"kind":"lift","label":"Lift","at":[45,75]},{"kind":"toilet","label":"Toilets","at":[74,75]}]
     },
     "first": {
       "label": "First floor", "checked": "2026-12-21",
       "corridors": [[[20,75],[20,50],[90,50]]],
-      "facilities": [{"kind":"stairs","label":"Stairs","at":[20,75]},{"kind":"lift","label":"Lift","at":[45,75]},{"kind":"toilet","label":"Toilets","at":[74,75]}]
+      "absent": ["toilet"],
+      "facilities": [{"kind":"stairs","label":"Stairs","at":[20,75]},{"kind":"lift","label":"Lift","at":[45,75]}]
     }
   },
   "rooms": [

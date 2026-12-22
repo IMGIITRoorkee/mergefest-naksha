@@ -14,15 +14,26 @@ export function checkIndoor(data: Indoor): string[] {
   if (!Array.isArray(ring) || ring.length < 4 || !ring.every(point) ||
       String(ring[0]) !== String(ring.at(-1))) return ['Expected a closed building outline'];
   if (!Object.keys(data.floors ?? {}).length || !Array.isArray(data.rooms)) return ['Expected floors and rooms'];
+  const entrances = new Set<string>();
   for (const [id, floor] of Object.entries(data.floors)) {
     if (!floor.label?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(floor.checked) ||
         !Number.isFinite(Date.parse(floor.checked)) || !new Date(floor.checked).toISOString().startsWith(floor.checked)) {
       errors.push(`${id}: expected a floor label and real survey date`);
     }
-    for (const kind of ['stairs', 'lift', 'toilet']) {
-      if (!Array.isArray(floor.facilities) || !floor.facilities.some(f => f.kind === kind)) {
-        errors.push(`${id}: missing ${kind}`);
-      }
+    const facilities = Array.isArray(floor.facilities) ? floor.facilities : [];
+    for (const facility of facilities) {
+      if (facility.kind === 'entrance') entrances.add(facility.label);
+    }
+    const absent = floor.absent === undefined ? [] : floor.absent;
+    if (!Array.isArray(absent) || !absent.every(kind => kind === 'lift' || kind === 'toilet')) {
+      errors.push(`${id}: only lift and toilet can be marked absent`);
+    }
+    if (!facilities.some(f => f.kind === 'stairs')) errors.push(`${id}: missing stairs`);
+    for (const kind of ['lift', 'toilet'] as const) {
+      const present = facilities.some(f => f.kind === kind);
+      const missing = Array.isArray(absent) && absent.includes(kind);
+      if (!present && !missing) errors.push(`${id}: missing ${kind}`);
+      if (present && missing) errors.push(`${id}: ${kind} is both present and absent`);
     }
     if (!Array.isArray(floor.corridors) || !floor.corridors.every(line => line.length >= 2 && line.every(point)) ||
         !Array.isArray(floor.facilities) || !floor.facilities.every(f => f.label?.trim() && point(f.at))) {
@@ -39,6 +50,7 @@ export function checkIndoor(data: Indoor): string[] {
       errors.push(`${room.id}: incomplete room`);
       continue;
     }
+    if (!entrances.has(room.entrance)) errors.push(`${room.id}: unknown entrance ${room.entrance}`);
     const label = normalizePlaceQuery(room.label);
     if (ids.has(room.id) || labels.has(label)) errors.push(`${room.id}: duplicate room`);
     ids.add(room.id);
@@ -60,8 +72,9 @@ export function indoorFiles(places: PlaceCollection): Record<string, string> {
     if (!place?.osm || !/^(way|relation)\/[1-9]\d*$/.test(data.osm) || data.osm !== place.osm) throw new Error(`${file}: check place ID and footprint`);
     const errors = checkIndoor(data);
     if (errors.length) throw new Error(`${file}: ${errors.join(', ')}`);
+    const buildingAliases = [...(place.aliases ?? []), ...(place.name_hi ? [place.name_hi] : [])];
     for (const { id, label, aliases, floor } of data.rooms) {
-      index.push({ building, name: place.name, id, label, aliases, floorLabel: data.floors[floor]!.label });
+      index.push({ building, name: place.name, buildingAliases, id, label, aliases, floorLabel: data.floors[floor]!.label });
     }
     files[`indoor/${file}`] = source;
   }

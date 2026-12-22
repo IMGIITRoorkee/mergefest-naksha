@@ -81,7 +81,10 @@ export async function showRoom(match: RoomMatch, root: URL, trigger: HTMLElement
       const directions = document.createElement('p');
       directions.textContent = room ? `Nearest entrance: ${room.entrance}. ${room.directions}` : 'Choose a room for directions.';
       const facilities = document.createElement('p');
-      facilities.textContent = floor.facilities.map(f => f.label).join(' · ');
+      facilities.textContent = [
+        ...floor.facilities.map(f => f.label),
+        ...(floor.absent ?? []).map(kind => `No ${kind} on this floor`),
+      ].join(' · ');
       body.replaceChildren(heading, directions, facilities);
       const choices = document.createElement('div');
       for (const r of data.rooms.filter(r => r.floor === id)) {

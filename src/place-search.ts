@@ -42,6 +42,7 @@ export function setUpPlaceSearch(
   let loading = false;
   let roomIndex: RoomMatch[] | undefined;
   let loadingRooms = false;
+  let roomLoadFailed = false;
   let options: HTMLElement[] = [];
   let activeIndex = -1;
 
@@ -130,11 +131,16 @@ export function setUpPlaceSearch(
     list.scrollTop = scroll;
   }
 
-  function showResults(): void {
-    if (rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
+  function showResults(searchRooms = false): void {
+    if (searchRooms && rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
       loadingRooms = true;
-      void rooms.load().catch(() => []).then(index => {
+      roomLoadFailed = false;
+      void rooms.load().then(index => {
         roomIndex = index;
+      }).catch(() => {
+        // A failed request says nothing about which rooms exist. Retry on the next search.
+        roomLoadFailed = true;
+      }).finally(() => {
         loadingRooms = false;
         if (roomQuery(input.value)) refreshMatches();
       });
@@ -145,6 +151,7 @@ export function setUpPlaceSearch(
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) {
         if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';
+        else if (roomLoadFailed && roomQuery(input.value)) status.textContent = 'Room search unavailable. Please try again.';
         else status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
       }
       return;
@@ -215,7 +222,7 @@ export function setUpPlaceSearch(
   clearButton.addEventListener('click', clear);
   input.addEventListener('input', () => {
     showAllOnMap?.reset();
-    showResults();
+    showResults(true);
   });
   input.addEventListener('blur', closeResults);
   input.addEventListener('keydown', (event) => {
@@ -237,7 +244,7 @@ export function setUpPlaceSearch(
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    if (list.hidden) showResults();
+    if (list.hidden) showResults(true);
     if (matches.length === 0) return;
 
     event.preventDefault();

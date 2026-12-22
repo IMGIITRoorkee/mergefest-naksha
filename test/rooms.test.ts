@@ -36,3 +36,32 @@ test('the survey needs each facility on each floor', () => {
   data.floors.first!.facilities = data.floors.first!.facilities.filter(f => f.kind !== 'lift');
   assert.deepEqual(checkIndoor(data), ['first: missing lift']);
 });
+
+test('building names and aliases qualify room labels and aliases', () => {
+  const hall = {
+    building: 'lecture-hall-complex', name: 'New Lecture Hall Complex', buildingAliases: ['LHC'],
+    floorLabel: 'First', id: '101', label: '101', aliases: ['Lab 1'],
+  };
+  const other = { ...hall, building: 'other', name: 'Other Hall', buildingAliases: [] };
+  for (const query of ['LHC 101', 'new lecture hall complex room 101', 'L.H.C. Lab 1', 'lhc101']) {
+    assert.deepEqual(findRooms([other, hall], query), [hall]);
+  }
+  assert.deepEqual(findRooms([hall], 'LHC'), []);
+  assert.deepEqual(findRooms([hall], 'room LHC'), []);
+});
+
+test('absent facilities must be explicit and cannot also be drawn', () => {
+  const data = structuredClone(fixture);
+  const floor = data.floors.first!;
+  floor.facilities = floor.facilities.filter(f => f.kind === 'stairs');
+  floor.absent = ['lift', 'toilet'];
+  assert.deepEqual(checkIndoor(data), []);
+  floor.facilities.push({ kind: 'lift', label: 'Lift', at: [45, 75] });
+  assert.ok(checkIndoor(data).includes('first: lift is both present and absent'));
+});
+
+test('an upstairs room must refer to an entrance facility in the building', () => {
+  const data = structuredClone(fixture);
+  data.rooms[1]!.entrance = 'Stairs';
+  assert.ok(checkIndoor(data).includes('b: unknown entrance Stairs'));
+});

@@ -150,11 +150,15 @@ for the shape. Keep all test records under `test/`.
 3. In `floors`, give each floor a stable key, signed label and `checked` visit
    date (YYYY-MM-DD). Draw corridors as arrays of points. Each facility has
    a `kind` (stairs, lift, toilet or entrance), a public label and an `at`
-   point. Verify stairs, lift and toilets for every surveyed floor.
+   point. Record stairs on each floor. If a walkthrough confirms there is
+   no lift or toilet, list the missing kind in `absent`, for example
+   `"absent": ["toilet"]`. An unchecked facility is not a confirmed absence.
+   Never list a facility as both present and absent.
 4. Each room needs a unique stable lowercase ID, label, aliases array, floor
    key, position, nearest public entrance and self-contained directions.
-   Include the building abbreviation and number as an alias for searches
-   such as “LHC 101”. Numbered searches and queries containing “room” load
+   The entrance must exactly match an `entrance` facility label on any floor
+   in this building. The search index uses the place name and aliases for
+   “LHC 101” automatically. Numbered searches and queries containing “room” load
    the separate room index. A plain building search stays in place search.
 5. For a correction, revisit the affected floor, update its date and edit
    the record in place. Keep a former number as an alias only while unused.
