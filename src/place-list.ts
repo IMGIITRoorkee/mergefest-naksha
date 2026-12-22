@@ -1,5 +1,5 @@
 import { CATEGORIES } from './categories.ts';
-import { setUpMyLists } from './named-lists.ts';
+import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type Place } from './places.ts';
 import type { NamedPlaceLists } from './saved-places.ts';
 
@@ -13,6 +13,7 @@ export function setUpPlaceList(
   places: Place[],
   lists: NamedPlaceLists,
   onChoose: (place: Place) => void,
+  showOnMap: ShowListOnMap,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
 ): { refresh: () => void } {
@@ -39,7 +40,13 @@ export function setUpPlaceList(
     onChoose(place);
   }
   const myLists = document.createElement('section');
-  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName);
+  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName, {
+    available: showOnMap.available,
+    show(list) {
+      dialog.close();
+      showOnMap.show(list);
+    },
+  });
 
   body.append(myLists);
 

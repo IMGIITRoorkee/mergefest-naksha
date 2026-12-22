@@ -718,6 +718,18 @@ body {
   margin: 0;
 }
 
+.list-management:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+}
+
+/* Share sits in the same row as the other buttons. */
+.list-management .place-share {
+  display: contents;
+}
+
 .list-management button,
 .list-name-form button,
 .new-list {
@@ -1117,6 +1129,16 @@ body {
 
 .holiday-notice {
   border-color: var(--navy);
+}
+
+.search-note {
+  flex-wrap: wrap;
+}
+
+.search-note span {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .title-card .search-note button {

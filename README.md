@@ -62,7 +62,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 | 🕒 | **Open now** | Shows what's open right now, with weekly hours that know about holidays |
 | 📋 | **List of places** | Every place in one list, for when you'd rather read than pan |
 | 📍 | **Drop a pin** | Long-press anywhere to get its [DIGIPIN](https://github.com/INDIAPOST-gov/digipin) and a link to that exact spot |
-| 🔗 | **Share and save** | Share a place, star your favourites, and pick up where you left off |
+| 🔗 | **Share and save** | Share a place or a whole list of them, star your favourites, and pick up where you left off |
 | 🧭 | **Nearby** | Each place lists the closest ones, with distance and direction |
 | 📅 | **What's on** | Today's campus events and holiday notices on the map |
 | 🖨️ | **Print** | A printable map with an index of places |

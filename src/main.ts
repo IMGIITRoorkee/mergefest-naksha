@@ -54,6 +54,7 @@ import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
+import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl, selectedPlaceId } from './place-link.ts';
 import { setUpListPicker } from './named-lists.ts';
 import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
@@ -224,6 +225,8 @@ const redrawEvents = () => {
 const eventWatch = watchEvents(events, previewDay, redrawEvents);
 const closureWatch = watchEvents(closures, previewDay, redrawEvents);
 
+const resolveSavedId = (id: string) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds);
+
 function findPlace(id: string | undefined): Place | undefined {
   const currentId = id ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
   return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
@@ -231,6 +234,8 @@ function findPlace(id: string | undefined): Place | undefined {
 
 function placeFromLocation(): { place: Place | undefined; notice?: string } {
   const { hash } = window.location;
+  const listLink = resolveListLink(hash, resolveSavedId);
+  if (listLink) return { place: undefined, notice: listLinkProblem(listLink.list) };
   const eventLink = resolveEventLink(hash, events);
   if (eventLink) {
     const place = findPlace(eventLink.event?.place);
@@ -239,6 +244,26 @@ function placeFromLocation(): { place: Place | undefined; notice?: string } {
   const id = selectedPlaceId(window.location.pathname, hash);
   const place = findPlace(id);
   return !place && id !== undefined ? { place, notice: `Place not found: "${id}"` } : { place };
+}
+
+/** The list in the address, if it has places to show. */
+function listFromLocation(): SharedList | undefined {
+  const list = resolveListLink(window.location.hash, resolveSavedId)?.list;
+  return list?.placeIds.length ? list : undefined;
+}
+
+/** "Save to My lists" for a shared list. Undefined when it's already saved. */
+function createSaveListButton(list: SharedList, onSaved: (message: string) => void): HTMLButtonElement | undefined {
+  if (namedLists.findCopy(list.name, list.placeIds)) return undefined;
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.textContent = 'Save to My lists';
+  save.addEventListener('click', () => {
+    const { name } = namedLists.saveCopy(list.name, list.placeIds);
+    save.remove();
+    onSaved(name === list.name ? 'Saved to My lists' : `Saved to My lists as "${name}"`);
+  });
+  return save;
 }
 
 const { place: initialPlace, notice: initialNotice } = placeFromLocation();
@@ -307,7 +332,6 @@ let fallbackHours: ReturnType<typeof appendHours>;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
 
-const resolveSavedId = (id: string) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds);
 const savedPlaces = openSavedPlaces(resolveSavedId);
 const namedLists = openNamedPlaceLists(resolveSavedId);
 const createAddToListButton = setUpListPicker(listPicker, namedLists);
@@ -539,6 +563,47 @@ function openFallbackPin(code: string, updateHistory = true): void {
   content.focus({ preventScroll: true });
 }
 
+/** Without the map, a shared list is a card with a button for each place. */
+function openFallbackList(list: SharedList): void {
+  const title = document.createElement('h2');
+  title.tabIndex = -1;
+  title.textContent = list.name;
+  const note = document.createElement('p');
+  note.setAttribute('role', 'status');
+  note.textContent = listNoteText(list);
+  const items = document.createElement('ul');
+  items.setAttribute('role', 'list');
+  for (const id of list.placeIds) {
+    const place = findPlace(id)!;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = displayPlaceName(place, currentLang);
+    button.addEventListener('click', () => openFallbackPlace(place));
+    const item = document.createElement('li');
+    item.append(button);
+    items.append(item);
+  }
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => {
+    clearFallbackPin();
+    rememberHash(clearedPlaceUrl(window.location));
+    focusWhenNoChips().focus();
+  });
+  const save = createSaveListButton(list, (message) => {
+    note.textContent = `${listNoteText(list)} · ${message}`;
+    close.focus();
+  });
+  const actions = document.createElement('div');
+  actions.className = 'list-management';
+  actions.append(...(save ? [save] : []), close);
+  fallbackPin.append(title, note, items, actions);
+  fallbackPin.hidden = false;
+  noWebgl.scrollTop = 0;
+  title.focus({ preventScroll: true });
+}
+
 function clearFallbackPin(): void {
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
@@ -697,6 +762,8 @@ function syncFallbackFromLocation(): void {
     clearFallbackPlace();
     if (notice) showNotice(notice);
     else hidePlaceNotFound();
+    const list = listFromLocation();
+    if (list) openFallbackList(list);
   }
 }
 
@@ -792,7 +859,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     highlight?.(place);
   };
   showTextView();
-  setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace, (p) => displayPlaceName(p, currentLang));
+  setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
+    { available: () => false, show: () => {} }, (p) => displayPlaceName(p, currentLang));
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
@@ -1051,8 +1119,9 @@ function startMap({
 
   const LABEL_ZOOM_FILTER: ExpressionSpecification = ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]];
   let openNowTimer: number | undefined;
-  // The places from "Show all N on the map", until the search is cleared.
+  // The places from "Show all N on the map" or a list, until it's cleared.
   let searchHighlight: SearchHighlight | undefined;
+  let notedHighlight: SearchHighlight | undefined;
   const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 
   function applyMapFilters(): void {
@@ -1126,25 +1195,35 @@ function startMap({
   function syncSearchNote(openIds?: Set<string>): void {
     if (!searchHighlight) {
       searchNote.hidden = true;
+      notedHighlight = undefined;
       return;
     }
-    const { places: found, query } = searchHighlight;
+    const { places: found, query, list } = searchHighlight;
     const { shown } = splitByFilters(found, (place) => passesFilters(place, openIds));
-    const text = searchNoteText(query, found.length, shown.length);
+    const text = list ? listNoteText(list, shown.length) : searchNoteText(query, found.length, shown.length);
     const label = searchNote.querySelector('span');
-    if (searchNote.hidden || !label) {
+    if (notedHighlight !== searchHighlight || !label) {
+      notedHighlight = searchHighlight;
       searchNote.hidden = false;
       const span = document.createElement('span');
       span.textContent = text;
       const clear = document.createElement('button');
       clear.type = 'button';
-      clear.textContent = 'Clear';
-      clear.setAttribute('aria-label', 'Clear the places shown on the map');
+      clear.textContent = list ? 'Close' : 'Clear';
+      clear.setAttribute('aria-label', list ? `Close ${list.name}` : 'Clear the places shown on the map');
       clear.addEventListener('click', () => {
         clearSearchHighlight();
         focusWhenNoChips().focus();
       });
       searchNote.replaceChildren(span, clear);
+      const save = list && createSaveListButton(list, (message) => {
+        const saved = document.createElement('span');
+        saved.textContent = message;
+        clear.before(saved);
+        clear.focus();
+        positionBelowTitleCard();
+      });
+      if (save) clear.before(save);
     } else if (label.textContent !== text) {
       label.textContent = text;
     }
@@ -1166,10 +1245,36 @@ function startMap({
   }
 
   function showSearchResults(found: Place[], query: string): void {
+    searchHighlight = { query, places: found };
     // An open popup would cover some of the matches. Close it with history,
     // so the address drops the old place too.
     opened.popup?.remove();
-    searchHighlight = { query, places: found };
+    leaveListLink();
+    showHighlight(found);
+  }
+
+  /** Shows a list the way "Show all" shows a search. The address keeps its link, for Back and refresh. */
+  function showList(list: SharedList, hash: string): void {
+    hidePlaceNotFound();
+    cancelMove?.();
+    closePopupWithoutHistory();
+    removePin({ updateHistory: false });
+    rememberHash(hash);
+    const found = list.placeIds.map((id) => findPlace(id)!);
+    searchHighlight = { query: list.name, places: found, list: { ...list, hash } };
+    showHighlight(found);
+  }
+
+  /** The address once a popup or pin closes: back to the list on the map, if there is one. */
+  function closedUrl(): string {
+    return searchHighlight?.list?.hash ?? clearedPlaceUrl(window.location);
+  }
+
+  function leaveListLink(): void {
+    if (resolveListLink(window.location.hash, resolveSavedId)) rememberHash(clearedPlaceUrl(window.location));
+  }
+
+  function showHighlight(found: Place[]): void {
     applyMapFilters();
     positionBelowTitleCard();
     // On a phone, put the keyboard away so the map can be seen.
@@ -1192,9 +1297,10 @@ function startMap({
     });
   }
 
-  function clearSearchHighlight(): void {
+  function clearSearchHighlight({ updateHistory = true } = {}): void {
     if (!searchHighlight) return;
     searchHighlight = undefined;
+    if (updateHistory) leaveListLink();
     applyMapFilters();
     positionBelowTitleCard();
   }
@@ -1461,7 +1567,7 @@ function startMap({
     cancelMove?.();
     closePopupWithoutHistory();
     removePin({ updateHistory: false });
-    if (location.hash) rememberHash(clearedPlaceUrl(location));
+    if (location.hash) rememberHash(closedUrl());
     if (returnFocusTo === pathButton || map.getZoom() < 18) {
       map.jumpTo({ center: point, zoom: Math.max(map.getZoom(), 18) });
     }
@@ -1670,6 +1776,15 @@ function startMap({
     places.features,
     namedLists,
     (place) => selectPlace(place, listButton),
+    {
+      // While the map is interrupted only the list of places is on screen.
+      available: () => noWebgl.hidden === true,
+      show({ name, placeIds }) {
+        showActions(false);
+        showList({ name, placeIds: [...placeIds], skipped: 0 }, formatListHash(name, placeIds));
+        map.getCanvas().focus({ preventScroll: true });
+      },
+    },
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
   );
@@ -1691,7 +1806,8 @@ function startMap({
     if (visible) {
       cancelMove?.();
       listPicker.close();
-      clearSearchHighlight();
+      // The address keeps a list's link, so the text view and the recovered map can show it.
+      clearSearchHighlight({ updateHistory: false });
       closePopupWithoutHistory();
       listDialog.close();
       showActions(false);
@@ -1721,7 +1837,11 @@ function startMap({
     if (place) {
       map.jumpTo({ center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) });
       openPopup(place, map.getCanvas(), { updateHistory: false, focus: document.activeElement !== searchInput });
-    } else if (focusedList) map.getCanvas().focus();
+      return;
+    }
+    const list = listFromLocation();
+    if (list) showList(list, window.location.hash);
+    if (focusedList) map.getCanvas().focus();
   }
 
   /** The pin can be removed or changed in the list while the map is away. */
@@ -1807,7 +1927,7 @@ function startMap({
     hidePlaceNotFound();
     closePopupWithoutHistory();
     removePin({ updateHistory: false });
-    if (location.hash) rememberHash(clearedPlaceUrl(location));
+    if (location.hash) rememberHash(closedUrl());
 
     const bounds = new LngLatBounds();
     for (const part of polygons(building.geometry)) {
@@ -1839,7 +1959,7 @@ function startMap({
       // While the map is interrupted only the list of places is on screen.
       available: () => noWebgl.hidden === true,
       show: showSearchResults,
-      reset: clearSearchHighlight,
+      reset: () => clearSearchHighlight(),
     },
     isOpenUnderActiveFilter,
     { load: loadBuildings, choose: selectBuilding },
@@ -2115,7 +2235,7 @@ function startMap({
       if (opened.closed(popup)) {
         fallback.select();
         if (!suppressCloseHistory && window.location.hash && placeFromLocation().place) {
-          history.pushState(null, '', clearedPlaceUrl(window.location));
+          history.pushState(null, '', closedUrl());
           lastHandledHash = window.location.hash;
         }
       }
@@ -2137,6 +2257,8 @@ function startMap({
   } else if (initialNotice) {
     showNotice(initialNotice);
   }
+  const initialList = listFromLocation();
+  if (initialList) showList(initialList, window.location.hash);
 
   function syncFromLocation(): void {
     restoreTimeFromLocation();
@@ -2155,10 +2277,15 @@ function startMap({
     }
     removePin({ updateHistory: false });
 
+    const list = listFromLocation();
+    if (list) return showList(list, window.location.hash);
+
     const { place, notice } = placeFromLocation();
     if (!place) {
       cancelMove?.();
       closePopupWithoutHistory();
+      // Back to before the list was opened. A search stays until it's cleared.
+      if (searchHighlight?.list) clearSearchHighlight({ updateHistory: false });
       if (notice) showNotice(notice);
       else hidePlaceNotFound();
       return;
@@ -2205,7 +2332,7 @@ function startMap({
     pinMarker = undefined;
     pin = undefined;
     if (updateHistory && pinHashCode(window.location.hash) !== undefined) {
-      history.pushState(null, '', clearedPlaceUrl(window.location));
+      history.pushState(null, '', closedUrl());
       lastHandledHash = window.location.hash;
     }
   }
