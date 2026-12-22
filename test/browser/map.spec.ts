@@ -273,6 +273,7 @@ for (const view of ['search', 'list']) {
     if (view === 'search') {
       await expect(input).toBeFocused();
       await expect(input).toHaveValue('State Bank');
+      await expect(page.locator('#place-search-status')).toHaveText('No matching places.');
     } else {
       await expect(list.locator('[data-place-id="central-library"]')).toBeFocused();
     }
@@ -353,4 +354,27 @@ test.describe('recent places', () => {
     await expect(popup).toContainText('State Bank of India');
     expect(await recent()).toEqual(['sbi']);
   });
+});
+
+test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
+  await page.reload();
+  const input = page.locator('#place-search');
+  const results = page.locator('#place-search-results');
+  const toggle = page.locator('#open-now-toggle');
+  await input.fill('State Bank');
+  await expect(results).toContainText('State Bank');
+  await input.press('Escape');
+  await expect(results).toBeHidden();
+
+  await toggle.click();
+  await expect(toggle).toBeFocused();
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await expect(results).toBeHidden();
+  await page.clock.fastForward(25_000);
+  await expect(results).toBeHidden();
+  await expect(input).toHaveValue('State Bank');
+  await input.press('ArrowDown');
+  await expect(results).toBeVisible();
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
 });

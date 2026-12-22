@@ -45,6 +45,11 @@ export function setUpPlaceSearch(
     clearButton.hidden = input.value.length === 0;
   }
 
+  // An active search with no matches still has a status message.
+  function searchIsActive(): boolean {
+    return !list.hidden || !!status.textContent;
+  }
+
   function closeResults(): void {
     matches = [];
     options = [];
@@ -166,7 +171,7 @@ export function setUpPlaceSearch(
         index = [];
       }
       loading = false;
-      if (list.hidden && !status.textContent) return;
+      if (!searchIsActive()) return;
       const active = activeIndex;
       showResults();
       if (options[active]) activate(active);
@@ -194,7 +199,7 @@ export function setUpPlaceSearch(
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
 
-    if (event.key === 'Escape' && (!list.hidden || status.textContent)) {
+    if (event.key === 'Escape' && searchIsActive()) {
       event.preventDefault();
       closeResults();
       return;
@@ -223,7 +228,7 @@ export function setUpPlaceSearch(
 
   return {
     refresh(): void {
-      if (!normalizePlaceQuery(input.value)) return;
+      if (!searchIsActive()) return;
       const scroll = list.scrollTop;
       showResults();
       list.scrollTop = scroll;
