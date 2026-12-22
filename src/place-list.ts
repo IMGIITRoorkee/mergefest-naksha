@@ -105,3 +105,64 @@ export function setUpPlaceList(
     },
   };
 }
+
+/** Shows an accessible chooser when multiple place dots overlap. */
+export function showPlaceChoices(
+  places: Place[],
+  onChoose: (place: Place) => void,
+  returnFocusTo: HTMLElement,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+): void {
+  if (places.length === 0) return;
+  if (places.length === 1) {
+    onChoose(places[0]!);
+    return;
+  }
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'place-list';
+  const title = document.createElement('h2');
+  title.textContent = 'Choose a place';
+  title.tabIndex = -1;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'place-list-close';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => dialog.close());
+
+  const header = document.createElement('div');
+  header.className = 'place-list-header';
+  header.append(title, close);
+
+  const body = document.createElement('div');
+  body.className = 'place-list-body';
+  const list = document.createElement('ul');
+  list.setAttribute('role', 'list');
+
+  for (const place of places) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = getPlaceName(place);
+    button.addEventListener('click', () => {
+      dialog.close();
+      onChoose(place);
+    });
+    const item = document.createElement('li');
+    item.append(button);
+    list.append(item);
+  }
+
+  body.append(list);
+  dialog.setAttribute('aria-labelledby', 'place-choice-title');
+  title.id = 'place-choice-title';
+  dialog.append(header, body);
+  document.body.append(dialog);
+
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    returnFocusTo.focus();
+  }, { once: true });
+
+  dialog.showModal();
+  title.focus();
+}

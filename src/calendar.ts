@@ -30,7 +30,7 @@ function eventEntry(event: CampusEvent, venue: string, placeUrl: string, now: Da
   const description = [event.url, placeUrl].filter(Boolean).join('\n');
   return [
     'BEGIN:VEVENT',
-    'UID:' + escapeText(JSON.stringify([event.place, start, event.title])) + '@naksha.iitr',
+    'UID:' + escapeText(event.id) + '@naksha.iitr',
     'DTSTAMP:' + utc(now),
     'DTSTART:' + start,
     'DTEND:' + utc(new Date(event.end)),
