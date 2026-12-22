@@ -252,6 +252,44 @@ for (const width of [1280, 360]) {
   });
 }
 
+for (const view of ['search', 'list']) {
+  test(`Open now updates the visible ${view} at closing time`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-21T15:59:50+05:30') });
+    await page.reload();
+    await page.locator('#open-now-toggle').click();
+    const input = page.locator('#place-search');
+    const list = page.locator('#place-list .place-list-body');
+    if (view === 'search') await input.fill('State Bank');
+    else {
+      await page.locator('#place-list-button').click();
+      await list.locator('[data-place-id="central-library"]').focus();
+    }
+    const results = view === 'search' ? page.locator('#place-search-results') : list;
+    await expect(results).toContainText('State Bank');
+    const scroll = await results.evaluate(el => (el.scrollTop = 30, el.scrollTop));
+    await page.clock.fastForward(25_000);
+    await expect(results).not.toContainText('State Bank');
+    expect(await results.evaluate(el => el.scrollTop)).toBe(scroll);
+    if (view === 'search') {
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('State Bank');
+    } else {
+      await expect(list.locator('[data-place-id="central-library"]')).toBeFocused();
+    }
+  });
+}
+
+test('Open now adds newly open matches without retyping', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
+  await page.reload();
+  await page.locator('#open-now-toggle').click();
+  await page.locator('#place-search').fill('State Bank');
+  const results = page.locator('#place-search-results');
+  await expect(results).not.toContainText('State Bank');
+  await page.clock.fastForward(25_000);
+  await expect(results).toContainText('State Bank');
+});
+
 test('Back and Forward restore the preview clock, including live entries', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-21T09:00:00+05:30'));
   await page.goto('/?time=2026-12-21T10:00#sbi');

@@ -1019,6 +1019,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let placeListController: { refresh: () => void } | undefined;
   let placeSearchController: { refresh: () => void } | undefined;
 
+  function startOpenNowTimer(): number {
+    let previous = openPlaceIds(effectiveTime());
+    return window.setInterval(() => {
+      applyMapFilters();
+      const current = openPlaceIds(effectiveTime());
+      if (current.length === previous.length && current.every((id, i) => id === previous[i])) return;
+      previous = current;
+      // The popup has its own status timer. Reopening it would interrupt keyboard users.
+      placeListController?.refresh();
+      if (document.activeElement === searchInput) placeSearchController?.refresh();
+    }, 15_000);
+  }
+
   function refreshOpenViews(): void {
     applyMapFilters();
     placeListController?.refresh();
@@ -1033,7 +1046,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     lighting.setPreviewTime(chosenTime?.getTime() ?? null);
     syncMapToolbar(mapToolbar, true, openNowOnly);
     window.clearInterval(openNowTimer);
-    openNowTimer = openNowOnly && !chosenTime ? window.setInterval(applyMapFilters, 15_000) : undefined;
+    openNowTimer = openNowOnly && !chosenTime ? startOpenNowTimer() : undefined;
     refreshOpenViews();
   }
 
