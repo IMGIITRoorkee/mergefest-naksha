@@ -1,5 +1,5 @@
 import type { Feature } from 'geojson';
-import { Marker, type Map as MapLibreMap, type Popup } from 'maplibre-gl';
+import type { Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import { osmUrl } from './osm.ts';
 
@@ -68,7 +68,9 @@ export function entranceOffsets(points: { x: number; y: number }[], width: numbe
 }
 
 /** The map and popup use the same badge. Number the doors when there is more than one. */
-export function entranceMarkers(map: MapLibreMap, popup: Popup, content: HTMLElement, onResize: () => void) {
+export function entranceMarkers(
+  map: MapLibreMap, popup: Popup, content: HTMLElement, onResize: () => void, MapMarker: typeof Marker,
+) {
   const list = document.createElement('div');
   list.className = 'place-entrances';
   list.setAttribute('aria-live', 'polite');
@@ -96,7 +98,7 @@ export function entranceMarkers(map: MapLibreMap, popup: Popup, content: HTMLEle
       link.setAttribute('aria-label', `${number ? number + '. ' : ''}${label} on OpenStreetMap`);
       link.append(badge(number), label);
       list.append(link);
-      return new Marker({ element: badge(number) }).setLngLat(point).addTo(map);
+      return new MapMarker({ element: badge(number) }).setLngLat(point).addTo(map);
     });
     if (markers.length) {
       reposition();

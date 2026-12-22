@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.place-image-cache/
 test-results/
 public/map/
 *.log

@@ -37,6 +37,7 @@ export function checkCampusSvg(directory: string, allowLegacy = false) {
 
 export function checkMap(directory: string, allowLegacy = false) {
   let tiles = 0;
+  let hasStairDetails = false;
   const zooms = new Map<string, Map<string, Set<string>>>();
   for (const path of tilePaths()) {
     const zoom = path.split('/')[0]!;
@@ -57,6 +58,10 @@ export function checkMap(directory: string, allowLegacy = false) {
           if (academic.includes(osm) && use !== 'academic') throw new Error(`${osm} should be academic, got ${use}`);
         }
         ids.add(osm);
+        if (zoom === '17' && name === 'path' && feature.properties.kind === 'steps'
+          && feature.properties.step_count && feature.properties.ramp && feature.properties.handrail) {
+          hasStairDetails = true;
+        }
         if (name === 'building') checkDimensions(feature.properties, path);
         if (name === 'building' && label) {
           const named = layers.get('namedBuildings') ?? new Set<string>();
@@ -86,6 +91,7 @@ export function checkMap(directory: string, allowLegacy = false) {
     }
     console.log(zoom, Object.fromEntries([...layers].map(([name, refs]) => [name, refs.size])));
   }
+  if (!hasStairDetails) throw new Error('Missing step count, ramp and handrail data in campus tiles');
   const buildings = parseBuildings(JSON.parse(readFileSync(join(directory, 'buildings.json'), 'utf8')));
   for (const { osm } of buildings) {
     if (!zooms.get('17')?.get('namedBuildings')?.has(osm)) throw new Error(`Missing named building in tiles: ${osm}`);

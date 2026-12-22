@@ -1,4 +1,5 @@
 import type { IControl, Map as MapLibreMap } from 'maplibre-gl';
+import { LANDMARK_LAYER_IDS } from './landmark-layers.ts';
 
 const PREFERENCE = 'naksha.building-mode';
 const PITCH = 50;
@@ -19,7 +20,9 @@ export function initialPitch(savedPitch = 0, storage: () => Pick<Storage, 'getIt
 
 export function setBuildingMode(map: MapLibreMap, mode: Mode | 'hidden'): void {
   map.setLayoutProperty('buildings', 'visibility', mode === '2D' ? 'visible' : 'none');
-  map.setLayoutProperty('buildings-3d', 'visibility', mode === '3D' ? 'visible' : 'none');
+  for (const id of ['buildings-3d', ...LANDMARK_LAYER_IDS]) {
+    map.setLayoutProperty(id, 'visibility', mode === '3D' ? 'visible' : 'none');
+  }
 }
 
 export function buildingControl(): IControl {
