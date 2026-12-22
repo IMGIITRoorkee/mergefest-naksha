@@ -1,10 +1,7 @@
-import type { StyleSpecification } from 'maplibre-gl';
-import { plainBackground } from './basemap.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
-import { drawWithFallback } from './print-fallback.ts';
 import { createPrintPicker } from './print-picker.ts';
-import { numberPlaces, numberSelectedPlaces, type NumberedGroup } from './print-index.ts';
+import { numberPlaces, numberSelectedPlaces, type NumberedGroup, type NumberedPlace } from './print-index.ts';
 import './print.css';
 
 // The sheet's min-height in print.css (272mm), in CSS pixels.
@@ -12,7 +9,13 @@ const PAGE_HEIGHT = (272 * 96) / 25.4;
 
 const NO_BACKGROUND = "The background map couldn't load, so this page only has the campus outline and the places.";
 
-export function setUpPrint(button: HTMLButtonElement, places: Place[], style: StyleSpecification): void {
+type DrawPrintMap = (
+  places: NumberedPlace[],
+  box: HTMLElement,
+  showOutline: () => void,
+) => Promise<Element[]>;
+
+export function setUpPrint(button: HTMLButtonElement, places: Place[], drawMap: DrawPrintMap): void {
   let sheet = buildSheet(numberPlaces(places));
   document.body.append(sheet);
   paginate(sheet);
@@ -30,21 +33,14 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], style: St
     busy = true;
     try {
       button.textContent = 'Preparing…';
-      const { drawMap } = await import('./print-map.ts');
       const groups = numberSelectedPlaces(places, ids);
       replaceSheet(groups);
       const mapBox = sheet.querySelector<HTMLElement>('.print-map')!;
       const numbered = groups.flatMap((group) => group.places);
-      const drawing = await drawWithFallback(
-        // Measured for each try, as the note below makes the map a little shorter.
-        (background) => drawMap(numbered, mapBox.clientWidth, mapBox.clientHeight, background),
-        style,
-        plainBackground(),
-        () => {
-          mapBox.before(element('p', 'print-no-background', NO_BACKGROUND));
-          paginate(sheet);
-        },
-      );
+      const drawing = await drawMap(numbered, mapBox, () => {
+        mapBox.before(element('p', 'print-no-background', NO_BACKGROUND));
+        paginate(sheet);
+      });
       mapBox.replaceChildren(...drawing);
       button.textContent = 'Print';
       window.print();
@@ -57,10 +53,14 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], style: St
   }
 
   const openPicker = createPrintPicker(places, printPage);
-  function choosePlaces(): void {
-    if (!busy) openPicker();
+  function choosePlaces(opener?: HTMLButtonElement): void {
+    if (busy) return;
+    // Some browsers don't focus a button on click. The modal restores the
+    // previously focused element when it closes.
+    opener?.focus();
+    openPicker();
   }
-  button.addEventListener('click', choosePlaces);
+  button.addEventListener('click', () => choosePlaces(button));
 
   // The browser's own printing can't wait for map tiles, so Ctrl+P (⌘P on a Mac) does what the button does.
   window.addEventListener('keydown', (event) => {
