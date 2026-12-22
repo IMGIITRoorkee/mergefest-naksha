@@ -2344,6 +2344,9 @@ function startMap({
 
     return { element: root, cleanup: () => window.clearInterval(hours?.timer) };
   }
+
+  // Follow a link or Back pressed while MapLibre was still downloading. Does nothing if the address is the same.
+  syncFromLocation();
 }
 
 /** Whether a closure is active at this place at the given time. */
