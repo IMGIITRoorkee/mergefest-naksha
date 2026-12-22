@@ -62,7 +62,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 | 🕒 | **Open now** | Shows what's open right now, with weekly hours that know about holidays |
 | 📋 | **List of places** | Every place in one list, for when you'd rather read than pan |
 | 📍 | **Drop a pin** | Long-press anywhere to get its [DIGIPIN](https://github.com/INDIAPOST-gov/digipin) and a link to that exact spot |
-| 🔗 | **Share and save** | Share a place, star your favourites, and pick up where you left off |
+| 🔗 | **Share and save** | Share a place or a whole list of them, star your favourites, and pick up where you left off |
 | 🧭 | **Nearby** | Each place lists the closest ones, with distance and direction |
 | 📅 | **What's on** | Today's campus events and holiday notices on the map |
 | 🖨️ | **Print** | A printable map with an index of places |
@@ -315,9 +315,11 @@ The Publish site workflow pushes the built site to the `gh-pages` branch, so kee
 
 Before tiling, the build collects named campus building outlines in `map/buildings.json`. It uses the same names as the tiles, excluding houses and private buildings. Search fetches this file on first focus and skips OSM IDs already in the directory.
 
+The same step writes `map/map-search.json` for named roads, paths, gates and landmarks. It clips ways to campus and groups connected sections before tiling. Search loads this index on the first nonempty query and checks the current directory again so a new listing takes precedence between map builds.
+
 The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. Rebuild archives that lack the building index. The legacy flag allows a missing `campus.svg` in archives made before the overview was introduced.
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. Rebuild archives that lack the building index. The legacy flag allows missing `campus.svg` and `map-search.json` files in older archives.
 
 </details>
 
@@ -332,7 +334,7 @@ The Satellite switch uses [Sentinel-2 cloudless](https://cloudless.eox.at) by EO
 
 The code is under the [MIT License](LICENSE).
 
-The light and dark styles are original to Naksha and use the same MIT license. The vector tiles and building index are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
+The light and dark styles are original to Naksha and use the same MIT license. The vector tiles and search indexes are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
 
 The place data in `data/` comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/) (ODbL), © OpenStreetMap contributors. See [data/README.md](data/README.md).
 

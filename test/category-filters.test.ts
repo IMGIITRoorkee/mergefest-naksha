@@ -115,3 +115,21 @@ test('shows all categories and remembers the state', () => {
 
   assert.deepEqual(nextVisit.enabled(), allCategories);
 });
+
+test('clears all categories and remembers the state', () => {
+  const storage = createStorage();
+  const filters = openCategoryFilters(() => storage);
+
+  filters.clearAll();
+
+  assert.deepEqual(filters.enabled(), []);
+  for (const category of allCategories) {
+    assert.equal(filters.isEnabled(category), false);
+  }
+
+  const nextVisit = openCategoryFilters(() => storage);
+  assert.deepEqual(nextVisit.enabled(), []);
+
+  nextVisit.showAll();
+  assert.deepEqual(nextVisit.enabled(), allCategories);
+});

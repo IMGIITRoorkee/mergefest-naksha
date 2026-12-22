@@ -44,8 +44,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           map_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/"
-          if git diff --quiet HEAD^1 HEAD -- scripts/map-data.ts scripts/build-map.ts scripts/check-map.ts src/campus.ts && \
+          if git diff --quiet HEAD^1 HEAD -- scripts/map-data.ts scripts/map-search.ts src/map-search.ts src/place-filter.ts scripts/build-map.ts scripts/check-map.ts src/campus.ts && \
             curl -fsSL "${map_url}fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE' && \
+            curl -fsSL "${map_url}map-search.json" | jq -se '.[0] | type == "array" and length > 0' >/dev/null && \
             curl -fsSL "${map_url}buildings.json" | jq -se '.[0] | type == "array" and length > 0' >/dev/null && \
             PUBLISHED_MAP_URL="$map_url" node --input-type=module <<'NODE'
               import { campusTileUrls } from "./src/basemap.ts";

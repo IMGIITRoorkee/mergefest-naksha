@@ -66,7 +66,8 @@ const samplePlaces: Place[] = [
   },
 ];
 
-function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch, rooms?: Parameters<typeof setUpPlaceSearch>[11]) {
+function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch, rooms?: Parameters<typeof setUpPlaceSearch>[11],
+  mapSearch?: Parameters<typeof setUpPlaceSearch>[12]) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -93,6 +94,7 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     undefined,
     buildings,
     rooms,
+    mapSearch,
   );
 
   return {
@@ -107,6 +109,68 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     },
   };
 }
+
+const landmark = {
+  name: 'Lecture Hall Shop', osm: 'node/20', kind: 'Landmark',
+  geometry: { type: 'Point', coordinates: [77.896, 29.866] },
+};
+
+test('map search waits for typing, preserves selection and groups namesakes after buildings', async t => {
+  let loads = 0;
+  let selected = '';
+  const { input, list, cleanup } = createSearchFixture(undefined, samplePlaces, {
+    load: async () => [mapped], choose() {},
+  }, undefined, {
+    load: async () => { loads++; return [landmark, { ...landmark, osm: 'node/21' }]; },
+    choose: row => { selected = row.osm; },
+  });
+  t.after(cleanup);
+  input.dispatch('focus');
+  input.value = ' ';
+  input.dispatch('input');
+  assert.equal(loads, 0);
+  input.value = 'lecture';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(input.attributes.get('aria-activedescendant'), list.children[0]!.id);
+  assert.equal(list.children[1]!.attributes.get('aria-label'), 'Other mapped buildings');
+  const group = list.children[2]!;
+  assert.equal(group.attributes.get('aria-label'), 'Roads, paths and landmarks');
+  assert.equal(group.children[2]!.children[0]!.textContent, 'Landmark 2 of 2');
+  input.dispatch('keydown', { key: 'ArrowUp' });
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.equal(selected, 'node/21');
+  input.dispatch('input');
+  assert.equal(loads, 1);
+});
+
+test('missing or malformed map search leaves directory results usable and can recover after Escape', async t => {
+  let loads = 0;
+  const { input, list, chosen, cleanup } = createSearchFixture(undefined, samplePlaces, undefined, undefined, {
+    load: async () => {
+      if (++loads === 1) throw new Error('unavailable');
+      return loads === 2 ? [{}] : [landmark];
+    },
+    choose() {},
+  });
+  t.after(cleanup);
+  for (let i = 0; i < 2; i++) {
+    input.value = 'LHC';
+    input.dispatch('input');
+    await new Promise(resolve => setImmediate(resolve));
+    input.dispatch('keydown', { key: 'Enter' });
+  }
+  assert.equal(chosen.length, 2);
+  input.value = 'shop';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'Escape' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(list.hidden, true);
+  input.dispatch('input');
+  assert.equal(list.hidden, false);
+  assert.equal(loads, 3);
+});
 
 const mapped = {
   name: 'Lecture Hall', osm: 'way/42',
