@@ -2182,6 +2182,7 @@ function appendHours(
   const schedule = raw && parseOpeningHours(raw);
   if (!schedule) return;
 
+  const placeClosures = closures.filter((closure) => closure.place === placeId);
   const hours = document.createElement('p');
   hours.className = 'place-hours';
   root.append(hours);
@@ -2207,7 +2208,7 @@ function appendHours(
     const isCustom = chosenTime !== undefined;
     const now = effectiveTime();
     const status = getOpeningStatus(schedule, now, holidays, isCustom);
-    const closed = isClosedNow(placeId, now.getTime());
+    const closed = isClosedAt(placeClosures, now.getTime());
     const text = closed ? 'Closed now' : status.text;
 
     if (hours.textContent !== text) hours.textContent = text;
@@ -2223,7 +2224,7 @@ function appendHours(
     const today = dateInIst(now);
     if (today === displayedDate) return;
     displayedDate = today;
-    const week = formatWeeklyHours(schedule, now, holidays);
+    const week = formatWeeklyHours(schedule, now, holidays, placeClosures);
     if (!week.length) {
       details.remove();
       return;
@@ -2232,7 +2233,7 @@ function appendHours(
     // Keep the disclosure open and focused when the dates roll over at midnight.
     if (!details.parentElement) hours.after(details);
     table.replaceChildren();
-    for (const { day, hours, note } of week) {
+    for (const { day, hours, closureHours, note } of week) {
       const row = table.insertRow();
       if (row.rowIndex === 0) row.setAttribute('aria-current', 'date');
       const label = document.createElement('th');
@@ -2241,6 +2242,11 @@ function appendHours(
       row.append(label);
       const cell = row.insertCell();
       cell.textContent = hours;
+      if (closureHours !== undefined) {
+        const small = document.createElement('small');
+        small.textContent = `Closed ${closureHours}`;
+        cell.append(small);
+      }
       if (note !== undefined) {
         const small = document.createElement('small');
         small.textContent = note;
