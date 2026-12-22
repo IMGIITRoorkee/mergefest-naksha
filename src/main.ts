@@ -28,7 +28,7 @@ import { BUILDING_USES } from './building-use.ts';
 import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
-import { CAMPUS_CENTER, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
+import { CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters } from './category-filters.ts';
 import { closureNote } from './closure-note.ts';
@@ -42,7 +42,8 @@ import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
-import { describeNearby, nearbyPlaces } from './nearby.ts';
+import { describeNearby, directionBetween, nearbyPlaces } from './nearby.ts';
+import { pathsInView, type PathDetails } from './path-details.ts';
 import {
   formatChosenTimeLabel,
   formatIstInputValue,
@@ -454,16 +455,29 @@ async function loadBuildings() {
   return response.json();
 }
 
-function buildingContent(building: MappedBuilding): HTMLElement {
+function mappedContent(feature: MappedBuilding | PathDetails): HTMLElement {
+  const name = 'name' in feature ? feature.name : feature.title;
   const root = document.createElement('div');
   root.className = 'place';
   root.tabIndex = -1;
   root.setAttribute('role', 'group');
-  root.setAttribute('aria-label', building.name);
+  root.setAttribute('aria-label', name);
   const title = document.createElement('h2');
-  title.textContent = building.name;
+  title.textContent = name;
   root.append(title);
-  appendOsmLink(root, building.osm);
+  if ('steps' in feature) {
+    const details = document.createElement('dl');
+    details.className = 'path-details';
+    for (const [label, value] of [['Steps', feature.steps], ['Ramp', feature.ramp], ['Handrail', feature.handrail]] as const) {
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const description = document.createElement('dd');
+      description.textContent = value;
+      details.append(term, description);
+    }
+    root.append(details);
+  }
+  appendOsmLink(root, feature.osm);
   return root;
 }
 
@@ -472,7 +486,7 @@ function openFallbackBuilding(building: MappedBuilding): void {
   clearFallbackPlace();
   clearFallbackPin();
   if (location.hash) rememberHash(clearedPlaceUrl(location));
-  const content = buildingContent(building);
+  const content = mappedContent(building);
   fallbackPin.append(content);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
@@ -1177,6 +1191,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     void basemapLoader.load();
   });
   map.on('style.load', () => {
+    pathButton.hidden = !noWebgl.hidden || !map.getLayer('walkways');
     const pitch = map.getLayer('buildings-3d') ? buildingPitch : 0;
     if (map.getPitch() !== pitch) map.setPitch(pitch);
     if (!usingRemoteStyle && map.getLayer('background')) {
@@ -1238,6 +1253,65 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
   });
   retryButton.addEventListener('click', () => void basemapLoader.load());
+
+  const pathButton = document.querySelector<HTMLButtonElement>('#path-list-button')!;
+  const pathDialog = document.querySelector<HTMLDialogElement>('#path-list')!;
+
+  function selectPath(path: PathDetails, point: Coordinates, returnFocusTo: HTMLElement): void {
+    showActions(false);
+    cancelMove?.();
+    closePopupWithoutHistory();
+    removePin({ updateHistory: false });
+    if (location.hash) rememberHash(clearedPlaceUrl(location));
+    if (returnFocusTo === pathButton || map.getZoom() < 18) {
+      map.jumpTo({ center: point, zoom: Math.max(map.getZoom(), 18) });
+    }
+    showPopup(path, point, returnFocusTo);
+  }
+
+  function visiblePaths(from: ScreenPoint, radius?: number) {
+    if (!map.getLayer('walkways')) return [];
+    const options = { layers: ['walkways'] };
+    const paths = radius ? map.queryRenderedFeatures([
+      [from.x - radius, from.y - radius], [from.x + radius, from.y + radius],
+    ], options) : map.queryRenderedFeatures(options);
+    return pathsInView(paths, p => map.project([p[0]!, p[1]!]), from, radius)
+      .map(({ point, ...path }) => ({ path, point: map.unproject([point.x, point.y]).toArray() }));
+  }
+
+  pathButton.addEventListener('click', () => {
+    const list = pathDialog.querySelector('ul')!;
+    list.replaceChildren();
+    const paths = visiblePaths(map.project(map.getCenter()));
+    for (const { path, point } of paths) {
+      const nearest = places.features.reduce((a, b) =>
+        distanceMeters(a.geometry.coordinates, point) <= distanceMeters(b.geometry.coordinates, point) ? a : b);
+      const direction = directionBetween(nearest.geometry.coordinates, point);
+      const button = document.createElement('button');
+      button.type = 'button';
+      const name = document.createElement('strong');
+      name.textContent = path.steps === 'Unknown' ? path.title : path.steps === '1' ? '1 step' : path.steps + ' steps';
+      button.append(name, ' ' + direction + ' of ' + displayPlaceName(nearest, currentLang));
+      button.addEventListener('click', () => {
+        pathDialog.close();
+        selectPath(path, point, pathButton);
+      });
+      const item = document.createElement('li');
+      item.append(button);
+      list.append(item);
+    }
+    if (!paths.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'No path details in view. Try zooming out.';
+      list.append(empty);
+    }
+    pathDialog.showModal();
+  });
+
+  function inspectPath(point: ScreenPoint, radius: number): void {
+    const [hit] = visiblePaths(point, radius);
+    if (hit) selectPath(hit.path, hit.point, map.getCanvas());
+  }
 
   // Mouse clicks stay precise; nearby overlapping dots get a chooser.
   map.on('click', 'places', (event) => {
@@ -1310,9 +1384,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   });
 
   map.on('click', (event) => {
-    if (!lastInputWasTouch) return;
     if (mapTools.hidden || mapGestureMoved || !map.getLayer('places')) {
       mapGestureMoved = false;
+      return;
+    }
+    if (!lastInputWasTouch) {
+      if (!map.queryRenderedFeatures(event.point, { layers: ['places'] }).length) inspectPath(event.point, 6);
       return;
     }
 
@@ -1338,7 +1415,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
 
     const result = findNearestDot(event.point, dots, hitRadius);
-    if (!result) return;
+    if (!result) return inspectPath(event.point, hitRadius);
 
     const choices = result.overlaps.map((dot) => dot.value);
     if (choices.length > 1) {
@@ -1406,6 +1483,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const contextStatus = document.querySelector<HTMLElement>('#context-status')!;
   watchMapContext(map, (visible) => {
     mapElement.inert = visible;
+    pathButton.hidden = visible || !map.getLayer('walkways');
+    if (visible) pathDialog.close();
     legend.hidden = addButton.hidden = visible;
     // Keep unsaved edits even when browser storage is blocked.
     const editor = document.getElementById('place-editor');
@@ -1729,7 +1808,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function showPopup(
-    target: Place | MappedBuilding,
+    target: Place | MappedBuilding | PathDetails,
     point: Coordinates,
     returnFocusTo: HTMLElement,
     focus = true,
@@ -1737,11 +1816,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const place = 'properties' in target ? target : undefined;
     const { element: content, cleanup } = 'properties' in target
       ? popupContent(target)
-      : { element: buildingContent(target), cleanup: undefined };
+      : { element: mappedContent(target), cleanup: undefined };
     // MapLibre would focus the close button, skipping the place details for screen readers.
     const popup = new Popup({
       offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false,
-      anchor: place ? undefined : 'bottom',
+      anchor: 'name' in target ? 'bottom' : undefined,
     })
       .setLngLat(point)
       .setDOMContent(content)
@@ -1789,7 +1868,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const showEntrances = place && entranceMarkers(map, popup, content, onResize);
 
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
-    let clearHighlight = 'osm' in target ? highlightOutline(map, target) : undefined;
+    let clearHighlight = 'name' in target ? highlightOutline(map, target) : undefined;
+    if ('steps' in target) {
+      map.setGlobalStateProperty('selectedPath', target.osm);
+      clearHighlight = () => {
+        if (map.getLayer('selected-path')) map.setGlobalStateProperty('selectedPath', '');
+      };
+    }
     const startHighlight = (): void => {
       if (!place || !showEntrances) return;
       if (clearHighlight || opened.popup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
@@ -1814,7 +1899,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (document.activeElement !== document.body) return;
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
       const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
-      if (target === listButton && titlePanel.hidden) moreButton.focus();
+      if ((target === listButton || target === pathButton) && titlePanel.hidden) moreButton.focus();
       // A chip can be gone by now, cleared or pushed out by newer places.
       else if (!target.isConnected) focusWhenNoChips().focus();
       else target.focus();

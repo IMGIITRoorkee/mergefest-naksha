@@ -1,6 +1,7 @@
 import type { Feature } from 'geojson';
 import { TILE_BOUNDS } from '../src/campus.ts';
 import { isMappedBuilding, type MappedBuilding } from '../src/buildings.ts';
+import { pathTags } from '../src/path-details.ts';
 import { classifyBuildings, osmRef, type Classified } from './classify-buildings.ts';
 import { pitchSurface } from './sports-fields.ts';
 
@@ -86,6 +87,7 @@ export function toTileFeature(feature: Feature) {
     geometry,
     properties: {
       kind, osm, name: typeof name === 'string' ? name : undefined,
+      ...(layer === 'path' ? pathTags(tags) : {}),
       ...(layer === 'building' ? buildingDimensions(tags, name ?? '') : {}),
     },
   };
