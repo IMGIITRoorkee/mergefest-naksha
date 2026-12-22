@@ -1,4 +1,4 @@
-import { distanceMeters, distanceToCampusBoundary, isOnCampus, type LngLat } from './campus.ts';
+import { distanceMeters, distanceToCampusBoundary, isOnCampus, MAP_BOUNDS, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
 import { normalizePlaceQuery } from './search.ts';
@@ -11,6 +11,8 @@ export interface PlaceProperties {
   name_hi?: string;
   category: Category;
   osm?: string;
+  /** Every building of a place that has several. */
+  buildings?: string[];
   opening_hours?: string;
   aliases?: string[];
   keywords?: string[];
@@ -58,6 +60,7 @@ const CATEGORY_DEFAULT_IMPORTANCE: Record<Category, Importance> = {
   sports: 2,
   services: 3,
   food: 3,
+  shops: 3,
 };
 
 export function placeImportance(place: Pick<Place, 'properties'>): Importance {
@@ -121,7 +124,8 @@ export function countByCategory(places: readonly Pick<Place, 'properties'>[]): R
 
 export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'name_hi', 'category', 'osm', 'opening_hours', 'aliases', 'keywords', 'importance']);
+const BUILDING_PATTERN = /^(way|relation)\/[1-9][0-9]*$/;
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'name_hi', 'category', 'osm', 'buildings', 'opening_hours', 'aliases', 'keywords', 'importance']);
 const DEVANAGARI_PATTERN = /[\u0900-\u097F]/u;
 const LATIN_PATTERN = /[A-Za-z]/;
 
@@ -155,6 +159,16 @@ export function isPlaceId(value: unknown): value is string {
 
 export const SAME_NAME_RADIUS_METERS = 100;
 export const SAME_SPOT_METERS = 5;
+
+/** Neighbouring places just outside the IITR campus outline that still belong on the map. */
+export const NEIGHBOURING_PLACE_IDS = new Set([
+  'central-building-research-institute',
+]);
+
+function isWithinMapBounds([lng, lat]: LngLat): boolean {
+  const [[minLng, minLat], [maxLng, maxLat]] = MAP_BOUNDS;
+  return lng >= minLng && lng <= maxLng && lat >= minLat && lat <= maxLat;
+}
 
 export interface PlaceToCompare {
   label: string;
@@ -198,6 +212,8 @@ export function validatePlaces(data: unknown): string[] {
   const seen = new Set<string>();
   const toCompare: PlaceToCompare[] = [];
   const aliasOwners = new Map<string, number>();
+  const buildingOwners = new Map<string, { label: string; index: number }>();
+  const linked: { osm: string; label: string; index: number }[] = [];
 
   data.features.forEach((feature: unknown, index: number) => {
     const where = `Feature ${index + 1}`;
@@ -246,6 +262,30 @@ export function validatePlaces(data: unknown): string[] {
 
     if (props.osm !== undefined && (typeof props.osm !== 'string' || !OSM_PATTERN.test(props.osm))) {
       errors.push(`${label}: "osm" must look like "way/289730185" (node, way or relation, then the id).`);
+    } else if (props.osm !== undefined) {
+      linked.push({ osm: props.osm, label, index });
+    }
+
+    if (props.buildings !== undefined) {
+      if (!Array.isArray(props.buildings) || props.buildings.length === 0) {
+        errors.push(`${label}: "buildings" must be a list of OpenStreetMap ids, like ["way/408124389", "way/408124365"].`);
+      } else {
+        const listed = new Set<string>();
+        for (const osm of props.buildings) {
+          if (typeof osm !== 'string' || !BUILDING_PATTERN.test(osm)) {
+            errors.push(`${label}: ${JSON.stringify(osm)} in "buildings" must look like "way/408124389" (way or relation, then the id).`);
+            continue;
+          }
+          if (listed.has(osm)) {
+            errors.push(`${label}: "buildings" lists "${osm}" more than once.`);
+            continue;
+          }
+          listed.add(osm);
+          const owner = buildingOwners.get(osm);
+          if (owner) errors.push(`${label}: ${owner.label} already lists the building "${osm}".`);
+          else buildingOwners.set(osm, { label, index });
+        }
+      }
     }
 
     if (props.opening_hours !== undefined) {
@@ -305,6 +345,15 @@ export function validatePlaces(data: unknown): string[] {
       !coords.every((n) => typeof n === 'number' && Number.isFinite(n))
     ) {
       errors.push(`${label}: "coordinates" must be [longitude, latitude].`);
+    } else if (typeof props.id === 'string' && NEIGHBOURING_PLACE_IDS.has(props.id)) {
+      if (!isWithinMapBounds(coords as LngLat)) {
+        const flipped = isWithinMapBounds([coords[1], coords[0]] as LngLat);
+        errors.push(
+          flipped
+            ? `${label}: longitude and latitude are swapped. GeoJSON puts longitude (about 77.89) first.`
+            : `${label}: is outside the map bounds.`,
+        );
+      }
     } else if (!isOnCampus(coords as LngLat)) {
       const flipped = isOnCampus([coords[1], coords[0]] as LngLat);
       errors.push(
@@ -325,6 +374,13 @@ export function validatePlaces(data: unknown): string[] {
     }
   });
 
+  for (const { osm, label, index } of linked) {
+    const owner = buildingOwners.get(osm);
+    if (owner && owner.index !== index) {
+      errors.push(`${label}: its "osm" is "${osm}", which ${owner.label} lists as one of its buildings.`);
+    }
+  }
+
   errors.push(...findDuplicatePlaces(toCompare));
   return errors;
 }
@@ -336,13 +392,14 @@ export function validatePlaces(data: unknown): string[] {
 export function formatPlaces(collection: PlaceCollection): string {
   const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
   const lines = sorted.map((f) => {
-    const { id, name, name_hi, category, osm, opening_hours, aliases, keywords, importance } = f.properties;
+    const { id, name, name_hi, category, osm, buildings, opening_hours, aliases, keywords, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
       ...(name_hi ? { name_hi } : {}),
       category,
       ...(osm ? { osm } : {}),
+      ...(buildings ? { buildings } : {}),
       ...(opening_hours ? { opening_hours } : {}),
       ...(aliases ? { aliases } : {}),
       ...(keywords ? { keywords } : {}),

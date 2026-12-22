@@ -1,12 +1,15 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
+import type { SharedList } from './list-link.ts';
 import type { Place } from './places.ts';
 import type { ScreenRect } from './popup-placement.ts';
 
-/** The places a search found, shown together on the map. */
+/** The places a search found, or the places in a list, shown together on the map. */
 export interface SearchHighlight {
   query: string;
   places: Place[];
+  /** Set for a list, with the hash that shows it again. */
+  list?: SharedList & { hash: string };
 }
 
 /** "Show all" is only worth offering when a search finds more than one place. */

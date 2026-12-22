@@ -2,8 +2,23 @@ import type { Place } from './places.ts';
 
 export const RECENT_LIMIT = 5;
 const SAVED_PLACES = 'naksha.saved-places.v1';
+const NAMED_LISTS = 'naksha.named-lists.v1';
 
 type SavedStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+function savedJson(key: string, storage: () => SavedStorage) {
+  return {
+    read: () => JSON.parse(storage().getItem(key) ?? 'null'),
+    write: (value: unknown) => storage().setItem(key, JSON.stringify(value)),
+  };
+}
+
+function currentIds(value: unknown, resolve: (id: string) => string | undefined): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.map((id) => (typeof id === 'string' ? resolve(id) : undefined));
+  // Two old ids can lead to the same place.
+  return [...new Set(ids.filter((id) => id !== undefined))];
+}
 
 interface SavedIds {
   /** In the order they were starred, so existing chips never move. */
@@ -30,18 +45,13 @@ export function openSavedPlaces(
   resolve: (id: string) => string | undefined,
   storage: () => SavedStorage = () => localStorage,
 ): SavedPlaces | undefined {
-  function currentIds(value: unknown): string[] {
-    if (!Array.isArray(value)) return [];
-    const ids = value.map((id) => (typeof id === 'string' ? resolve(id) : undefined));
-    // Two old ids can lead to the same place.
-    return [...new Set(ids.filter((id) => id !== undefined))];
-  }
+  const stored = savedJson(SAVED_PLACES, storage);
 
   // Read every time rather than keeping a copy, so that two open tabs don't undo each other's changes.
   function read(): SavedIds {
     try {
-      const data = JSON.parse(storage().getItem(SAVED_PLACES) ?? '{}');
-      return { starred: currentIds(data?.starred), recent: currentIds(data?.recent).slice(0, RECENT_LIMIT) };
+      const data = stored.read();
+      return { starred: currentIds(data?.starred, resolve), recent: currentIds(data?.recent, resolve).slice(0, RECENT_LIMIT) };
     } catch {
       return { starred: [], recent: [] };
     }
@@ -49,7 +59,7 @@ export function openSavedPlaces(
 
   function write(ids: SavedIds): void {
     try {
-      storage().setItem(SAVED_PLACES, JSON.stringify(ids));
+      stored.write(ids);
     } catch {
       // Storage can fill up later. What was saved before is still there.
     }
@@ -57,7 +67,7 @@ export function openSavedPlaces(
 
   try {
     // Reading can work where writing doesn't, so try both. This also stores the current ids.
-    storage().setItem(SAVED_PLACES, JSON.stringify(read()));
+    stored.write(read());
   } catch {
     return undefined;
   }
@@ -78,6 +88,120 @@ export function openSavedPlaces(
     },
     clearRecent() {
       write({ starred: read().starred, recent: [] });
+    },
+  };
+}
+
+export interface NamedPlaceList {
+  readonly id: string;
+  readonly name: string;
+  readonly placeIds: readonly string[];
+}
+
+type NameResult = { list: NamedPlaceList } | { error: string };
+
+export interface NamedPlaceLists {
+  all(): readonly NamedPlaceList[];
+  create(name: string): NameResult;
+  rename(id: string, name: string): NameResult;
+  remove(id: string): void;
+  setMembership(id: string, placeId: string, included: boolean): void;
+  /** The list already saved with this name, or this name and a number, and the same places. */
+  findCopy(name: string, placeIds: readonly string[]): NamedPlaceList | undefined;
+  /** Saves a shared list. A taken name gets a number, so no other list is changed. */
+  saveCopy(name: string, placeIds: readonly string[]): NamedPlaceList;
+}
+
+export function openNamedPlaceLists(
+  resolve: (id: string) => string | undefined,
+  storage: () => SavedStorage = () => localStorage,
+): NamedPlaceLists {
+  const stored = savedJson(NAMED_LISTS, storage);
+  let memory: NamedPlaceList[] = [];
+  let sessionOnly = false;
+
+  function read(): NamedPlaceList[] {
+    if (sessionOnly) return memory;
+    try {
+      const data = stored.read();
+      memory = Array.isArray(data) ? data.flatMap((entry) => {
+        if (typeof entry?.id !== 'string' || typeof entry.name !== 'string' || !entry.name.trim()) return [];
+        return [{ id: entry.id, name: entry.name.trim(), placeIds: currentIds(entry.placeIds, resolve) }];
+      }) : [];
+    } catch {
+      // Use the last snapshot if reading becomes unavailable.
+    }
+    return memory;
+  }
+
+  function write(lists: NamedPlaceList[]): void {
+    memory = lists;
+    if (sessionOnly) return;
+    try {
+      stored.write(lists);
+    } catch {
+      // Keep subsequent edits together even if reads still work after a failed write.
+      sessionOnly = true;
+    }
+  }
+
+  function saveName(name: string, id?: string): NameResult {
+    const trimmed = name.trim();
+    if (!trimmed) return { error: 'Enter a list name.' };
+    const lists = read();
+    if (lists.some((list) => list.id !== id && list.name.toLowerCase() === trimmed.toLowerCase())) {
+      return { error: 'A list with this name already exists.' };
+    }
+    if (id !== undefined) {
+      const existing = lists.find((list) => list.id === id);
+      if (!existing) return { error: 'This list no longer exists.' };
+      const list = { ...existing, name: trimmed };
+      write(lists.map((other) => (other.id === id ? list : other)));
+      return { list };
+    }
+    return { list: addList(trimmed, []) };
+  }
+
+  /** Goes through "Name", "Name (2)", "Name (3)"… to a list with these places or a free name. */
+  function findSlot(name: string, placeIds: readonly string[]): { name: string; saved?: NamedPlaceList } {
+    const wanted = new Set(placeIds);
+    const byName = new Map(read().map((list) => [list.name.toLowerCase(), list]));
+    for (let number = 1; ; number += 1) {
+      const candidate = number === 1 ? name.trim() : `${name.trim()} (${number})`;
+      const saved = byName.get(candidate.toLowerCase());
+      if (!saved) return { name: candidate };
+      if (saved.placeIds.length === wanted.size && saved.placeIds.every((id) => wanted.has(id))) {
+        return { name: saved.name, saved };
+      }
+    }
+  }
+
+  function addList(name: string, placeIds: readonly string[]): NamedPlaceList {
+    const list = { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), name, placeIds };
+    write([...read(), list]);
+    return list;
+  }
+
+  return {
+    all: read,
+    create: saveName,
+    findCopy: (name, placeIds) => findSlot(name, placeIds).saved,
+    saveCopy(name, placeIds) {
+      const slot = findSlot(name, placeIds);
+      return slot.saved ?? addList(slot.name, placeIds);
+    },
+    rename: (id, name) => saveName(name, id),
+    remove(id) {
+      write(read().filter((list) => list.id !== id));
+    },
+    setMembership(id, placeId, included) {
+      const current = resolve(placeId);
+      if (!current) return;
+      write(read().map((list) => {
+        if (list.id !== id || list.placeIds.includes(current) === included) return list;
+        const placeIds = included ? [...list.placeIds, current] : list.placeIds.filter((other) => other !== current);
+        return { ...list, placeIds };
+      }));
     },
   };
 }

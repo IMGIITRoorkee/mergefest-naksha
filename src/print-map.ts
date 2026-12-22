@@ -1,16 +1,32 @@
 import { Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
+import { plainBackground } from './basemap.ts';
 import { CAMPUS_BOUNDS, type LngLat } from './campus.ts';
+import { DOT_RADIUS, drawDots } from './print-dots.ts';
+import { drawWithFallback } from './print-fallback.ts';
 import type { NumberedPlace } from './print-index.ts';
-import { spreadDots } from './spread-dots.ts';
 
 // CSS counts 96 pixels to the inch. Paper needs about 300.
 const PIXEL_RATIO = 300 / 96;
 // CAMPUS_BOUNDS has about 200 m of margin, which wastes paper. This takes most of it off.
 const TRIM = 0.0015;
-const DOT_RADIUS = 9;
+
+export function drawWebglPrintMap(
+  places: NumberedPlace[],
+  box: HTMLElement,
+  style: StyleSpecification,
+  showOutline: () => void,
+): Promise<[HTMLImageElement, SVGSVGElement]> {
+  return drawWithFallback(
+    // The outline note can change the available map height.
+    background => drawMap(places, box.clientWidth, box.clientHeight, background),
+    style,
+    plainBackground(),
+    showOutline,
+  );
+}
 
 /** Draws the campus on a second map that nobody sees. Returns a picture of it and the dots to lay over it. */
-export async function drawMap(
+async function drawMap(
   places: NumberedPlace[],
   width: number,
   height: number,
@@ -75,47 +91,4 @@ function printBounds(places: NumberedPlace[]): [LngLat, LngLat] {
     [Math.min(west + TRIM, ...lngs), Math.min(south + TRIM, ...lats)],
     [Math.max(east - TRIM, ...lngs), Math.max(north - TRIM, ...lats)],
   ];
-}
-
-/** The numbered dots. One that had to move gets a line back to its real spot. */
-function drawDots(dots: { number: number; x: number; y: number }[], width: number, height: number): SVGSVGElement {
-  const svg = shape('svg', { viewBox: `0 0 ${width} ${height}` });
-  const moved = spreadDots(dots, 2 * DOT_RADIUS + 2, width, height);
-
-  // All the lines first, so that none of them crosses over a number.
-  dots.forEach(({ x, y }, i) => {
-    const to = moved[i]!;
-    if (Math.hypot(to.x - x, to.y - y) <= DOT_RADIUS / 2) return;
-    svg.append(
-      shape('line', { x1: x, y1: y, x2: to.x, y2: to.y, stroke: '#000', 'stroke-width': 1 }),
-      shape('circle', { cx: x, cy: y, r: 2, fill: '#000' }),
-    );
-  });
-
-  dots.forEach(({ number }, i) => {
-    const { x, y } = moved[i]!;
-    const circle = shape('circle', { cx: x, cy: y, r: DOT_RADIUS, fill: '#000', stroke: '#fff', 'stroke-width': 1.5 });
-    const label = shape('text', {
-      x,
-      y,
-      dy: '0.35em',
-      fill: '#fff',
-      'text-anchor': 'middle',
-      'font-size': 10,
-      'font-weight': 700,
-    });
-    label.textContent = String(number);
-    svg.append(circle, label);
-  });
-  return svg;
-}
-
-/** createElement for SVG, which needs its namespace. */
-function shape<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
-  return node;
 }

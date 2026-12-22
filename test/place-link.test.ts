@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from '../src/place-link.ts';
+import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, parsePlacePath, placeShareUrl, selectedPlaceId } from '../src/place-link.ts';
 
 test('placeShareUrl keeps the path and query and replaces any hash', () => {
   assert.equal(
@@ -32,6 +32,18 @@ test('parsePlaceId returns undefined for empty or malformed hashes', () => {
 
 test('formatPlaceHash builds a hash for a place id', () => {
   assert.equal(formatPlaceHash('central-library'), '#central-library');
+});
+
+test('parsePlacePath reads static routes under root and preview prefixes without affecting hashes', () => {
+  assert.equal(parsePlacePath('/place/central-library/'), 'central-library');
+  assert.equal(parsePlacePath('/mergefest-naksha/pr-12/place/central-library/'), 'central-library');
+  assert.equal(parsePlacePath('/place/hindi-%E0%A4%95/'), 'hindi-क');
+  assert.equal(parsePlacePath('/place/%E0%A4%A/'), undefined);
+  assert.equal(parsePlacePath('/other/central-library/'), undefined);
+  assert.equal(selectedPlaceId('/place/central-library/',''), 'central-library');
+  assert.equal(selectedPlaceId('/place/central-library/','#other-place'), 'other-place');
+  assert.equal(selectedPlaceId('/place/central-library/','#pin=39J-49L-L8T4'), undefined);
+  assert.equal(selectedPlaceId('/place/central-library/','#list=Banks/sbi'), undefined);
 });
 
 test('clearedPlaceUrl preserves pathname and search on root and PR preview paths', () => {

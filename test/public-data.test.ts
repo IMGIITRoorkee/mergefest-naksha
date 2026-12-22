@@ -44,13 +44,14 @@ const unfold = (ics: string) => ics.replace(/\r\n /g, '').split('\r\n');
 const count = (lines: string[], line: string) => lines.filter((l) => l === line).length;
 
 const openMic = {
+  id: 'open-mic',
   title: 'Open mic',
   place: 'library',
   start: '2026-12-19T23:30+05:30',
   end: '2026-12-20T01:30+05:30',
   url: 'https://example.org/open-mic',
 };
-const quiz = { title: 'Quiz', place: 'hall', start: '2026-12-21T09:00+05:30', end: '2026-12-21T10:00+05:30' };
+const quiz = { id: 'quiz', title: 'Quiz', place: 'hall', start: '2026-12-21T09:00+05:30', end: '2026-12-21T10:00+05:30' };
 
 test('no events still gives a valid list and calendar', () => {
   const files = publish([]);
@@ -64,7 +65,7 @@ test('no events still gives a valid list and calendar', () => {
   assert.equal(count(lines, 'END:VTIMEZONE'), 1);
 });
 
-test('events.json adds the venue name and map link to each event', () => {
+test('events.json preserves IDs and adds the venue name and map link', () => {
   assert.deepEqual(JSON.parse(publish([openMic, quiz])['events.json']), [
     { ...openMic, venue: 'Library', placeUrl: site + '#library' },
     { ...quiz, venue: 'Hall, A; B', placeUrl: site + '#hall' },
@@ -94,6 +95,22 @@ test('events keep their own UID between builds, the same one "Add to calendar" u
   assert.equal(new Set(first).size, 2);
   assert.deepEqual(uids(publish([openMic, quiz], new Date('2027-01-01T00:00:00Z'))['events.ics']), first);
   assert.deepEqual(uids(eventCalendar(quiz, 'Hall', site + '#hall', now)), [first[1]]);
+});
+
+test('keeps the event UID while publishing corrected title, time and venue', () => {
+  const original = unfold(publish([quiz])['events.ics']);
+  const corrected = { ...quiz, title: 'Campus quiz', start: '2026-12-21T09:15+05:30', place: 'library' };
+  const feed = unfold(publish([corrected])['events.ics']);
+  const download = unfold(eventCalendar(corrected, 'Library', site + '#library', now));
+  const uid = (lines: string[]) => lines.find((line) => line.startsWith('UID:'));
+
+  assert.ok(uid(original));
+  assert.equal(uid(feed), uid(original));
+  assert.equal(uid(download), uid(feed));
+  for (const line of ['SUMMARY:Campus quiz', 'DTSTART:20261221T034500Z', 'LOCATION:Library']) {
+    assert.ok(feed.includes(line), line);
+    assert.ok(download.includes(line), line);
+  }
 });
 
 test('special characters in titles survive in both files', () => {

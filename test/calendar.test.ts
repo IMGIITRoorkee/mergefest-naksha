@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { eventCalendar } from '../src/calendar.ts';
 
 const event = {
+  id: 'open-mic',
   title: 'Music, art; Q&A\r\nRoom\\1',
   place: 'hall',
   start: '2026-12-19T23:30:00+05:30',
@@ -34,6 +35,14 @@ test('preserves multi-day dates and both links, with a stable UID across exports
   const uid = file.match(/^UID:.+/m)?.[0];
   assert.ok(uid);
   assert.ok(exportAt(new Date(0)).includes(uid));
+});
+
+test('uses distinct UIDs for distinct IDs even when event details match', () => {
+  const uid = (id: string) => eventCalendar({ ...event, id }, 'Hall', link, now)
+    .replace(/\r\n /g, '').split('\r\n').find((line) => line.startsWith('UID:'));
+
+  assert.equal(uid('open-mic'), 'UID:open-mic@naksha.iitr');
+  assert.equal(uid('second-open-mic'), 'UID:second-open-mic@naksha.iitr');
 });
 
 test('folds long UTF-8 lines without splitting characters', () => {

@@ -158,6 +158,26 @@ body:has(#place-editor) .legend-card,
   font-weight: 600;
 }
 
+#draft-conflict {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+#draft-conflict > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#place-editor #draft-conflict button {
+  flex: 1 1 105px;
+  width: auto;
+}
+
 #place-editor footer {
   justify-content: space-between;
   margin-top: 12px;

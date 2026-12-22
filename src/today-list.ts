@@ -1,19 +1,64 @@
 // The "What's on" button and its list of the day's events.
-import { eventsOnDay, eventsToShow, nextChange, type CampusEvent } from './events.ts';
-import { eventRows, eventsHeading } from './events-today.ts';
+import { eventsOnDay, eventsToShow, istDay, nextChange, previewDayFrom, type CampusEvent } from './events.ts';
+import { eventRows, eventsHeading, type EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 
-/** Keeps the button and list up to date. The button is hidden when nothing is on. */
-export function setUpTodayList(
+/** What the list says. Closures use the same list as events, with their own words. */
+export interface ListText<T> {
+  /** The button's words, before the count. */
+  label: string;
+  heading(previewDay: string | null): string;
+  rows(shown: T[], places: Place[], now: number | null): EventRow[];
+}
+
+function eventDatePicker(onChoose: (day: string | null) => void) {
+  const form = document.createElement('form');
+  form.className = 'event-date-picker open-at-controls';
+  const label = document.createElement('label');
+  label.htmlFor = 'event-date';
+  label.textContent = 'Date in Roorkee';
+  const input = document.createElement('input');
+  input.id = label.htmlFor;
+  input.type = 'date';
+  input.required = true;
+  input.max = '9999-12-31';
+  const show = document.createElement('button');
+  show.type = 'submit';
+  show.textContent = 'Show events';
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.textContent = 'Back to today';
+  back.addEventListener('click', () => onChoose(null));
+  form.append(label, input, show, back);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const day = previewDayFrom(new URLSearchParams({ date: input.value }).toString());
+    if (day) onChoose(day);
+  });
+
+  return {
+    form,
+    sync(day: string | null) {
+      input.value = day ?? istDay(Date.now());
+      if (!day && document.activeElement === back) input.focus();
+      back.hidden = day === null;
+    },
+  };
+}
+
+/** Keeps the list up to date. A list with a date picker is available even on quiet days. */
+export function setUpTodayList<T extends CampusEvent>(
   button: HTMLButtonElement,
   dialog: HTMLDialogElement,
-  events: CampusEvent[],
+  events: T[],
   places: Place[],
   previewDay: string | null,
   onChoose: (place: Place) => void,
-): void {
+  text: ListText<T> = { label: 'Browse events', heading: eventsHeading, rows: eventRows },
+  onChooseDay?: (day: string | null) => void,
+): (day: string | null) => void {
   const title = document.createElement('h2');
-  title.id = 'today-list-title';
+  title.id = `${dialog.id}-title`;
   title.tabIndex = -1;
 
   const close = document.createElement('button');
@@ -31,10 +76,20 @@ export function setUpTodayList(
   const body = document.createElement('div');
   body.className = 'place-list-body';
   body.append(list);
+  const picker = onChooseDay && eventDatePicker(onChooseDay);
+  const empty = document.createElement('p');
+  if (picker) {
+    empty.className = 'event-list-empty';
+    empty.setAttribute('role', 'status');
+    body.append(empty);
+  }
 
   dialog.setAttribute('aria-labelledby', title.id);
-  dialog.append(header, body);
+  dialog.append(header);
+  if (picker) dialog.append(picker.form);
+  dialog.append(body);
   button.addEventListener('click', () => {
+    picker?.sync(previewDay);
     dialog.showModal();
     body.scrollTop = 0;
     title.focus();
@@ -47,10 +102,14 @@ export function setUpTodayList(
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
-    title.textContent = eventsHeading(previewDay);
-    button.textContent = `What's on (${shown.length})`;
+    title.textContent = text.heading(previewDay);
+    button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
+    if (picker) {
+      empty.textContent = shown.length ? '' : previewDay ? 'No events on this date.' : 'No upcoming events today.';
+      empty.hidden = shown.length > 0;
+    }
     list.replaceChildren(
-      ...eventRows(shown, places, previewDay ? null : now).map((row) => {
+      ...text.rows(shown, places, previewDay ? null : now).map((row) => {
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.key = `${row.placeId} ${row.time} ${row.title}`;
@@ -85,9 +144,9 @@ export function setUpTodayList(
       }),
     );
 
-    button.hidden = shown.length === 0;
+    button.hidden = !picker && shown.length === 0;
     if (dialog.open && button.hidden) dialog.close();
-    else if (focused) ([...list.querySelectorAll('button')].find((b) => b.dataset.key === focused) ?? title).focus();
+    else if (focused) ([...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.dataset.key === focused) ?? title).focus();
 
     clearTimeout(timer);
     // A preview shows a whole day, so it never changes.
@@ -99,4 +158,9 @@ export function setUpTodayList(
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refresh();
   });
+  return (day) => {
+    previewDay = day;
+    picker?.sync(day);
+    refresh();
+  };
 }

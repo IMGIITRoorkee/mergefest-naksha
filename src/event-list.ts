@@ -1,6 +1,8 @@
 // The list of events in a place's popup.
 import { eventCalendar } from './calendar.ts';
+import { eventShareUrl } from './event-link.ts';
 import { formatEventTime, isOnNow, type CampusEvent } from './events.ts';
+import { createLinkControl } from './share-place.ts';
 
 /** Lists events under a heading. `now` is null when previewing another day, so nothing is marked "On now". */
 export function eventList(
@@ -9,6 +11,7 @@ export function eventList(
   now: number | null,
   venue: string,
   placeUrl: string,
+  includeDate = false,
 ): HTMLElement {
   const section = document.createElement('section');
   section.className = 'place-events';
@@ -22,7 +25,7 @@ export function eventList(
 
     const time = document.createElement('span');
     time.className = 'place-event-time';
-    time.textContent = formatEventTime(event);
+    time.textContent = formatEventTime(event, includeDate);
     item.append(time, ' ');
 
     if (event.url) {
@@ -56,7 +59,16 @@ export function eventList(
       download.click();
       setTimeout(() => URL.revokeObjectURL(download.href), 1000);
     });
-    item.append(calendar);
+    const actions = document.createElement('div');
+    actions.className = 'place-event-actions';
+    actions.append(calendar, createLinkControl({
+      buttonText: 'Copy event link',
+      buttonLabel: 'Copy event link: ' + event.title,
+      title: event.title,
+      url: () => eventShareUrl(location, event.id),
+      copyOnly: true,
+    }));
+    item.append(actions);
     list.append(item);
   }
 

@@ -19,6 +19,9 @@ export interface CategoryFilters {
 
   /** Enables all categories and saves the preference. */
   showAll(): void;
+
+  /** Disables all categories and saves the preference. */
+  clearAll(): void;
 }
 
 /**
@@ -85,6 +88,11 @@ export function openCategoryFilters(
 
     showAll() {
       disabledCategories.clear();
+      save();
+    },
+
+    clearAll() {
+      disabledCategories = new Set(allCategories);
       save();
     },
   };
