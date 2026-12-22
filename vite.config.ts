@@ -7,7 +7,7 @@ const PLACES_FILE = new URL('./data/places.geojson', import.meta.url);
 const EVENTS_FILE = new URL('./data/events.json', import.meta.url);
 
 // Links in the event files are read outside the site, so they need its full address.
-const publishedSite = `https://${'imgiitroorkee.github.io'}/mergefest-naksha/`;
+const publishedSite = 'https://imgiitroorkee.github.io/mergefest-naksha/';
 
 const CONTENT_TYPES: Record<string, string> = {
   geojson: 'application/geo+json',
@@ -82,12 +82,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell + bundled places/events data; map/ tiles and fonts use runtime caching below.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
         globIgnores: ['map/**'],
+        clientsClaim: true,
         navigateFallback: 'index.html',
-        // Keep the main site's service worker (/mergefest-naksha/) out of /mergefest-naksha/pr-N/ previews.
-        navigateFallbackDenylist: [/\/pr-\d+(\/|$)/],
+        navigateFallbackDenylist: [/\/pr-\d+(\/|$)/, /\.\w+$/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => (url.origin === self.location.origin || url.hostname.endsWith('.github.io')) && url.pathname.includes('/map/'),

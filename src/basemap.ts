@@ -1,6 +1,5 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { buildingColor } from './building-use.ts';
-import { toCachedMapUrl } from './offline.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
@@ -93,13 +92,13 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
   return {
     version: 8,
     state: { selectedBuildings: { default: [] } },
-    glyphs: toCachedMapUrl(root.href + 'fonts/{fontstack}/{range}.pbf'),
+    glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       'campus-mask': outsideCampusMask(),
       'campus-outline': campusOutline(),
       [source]: {
         type: 'vector',
-        tiles: [toCachedMapUrl(root.href + '{z}/{x}/{y}.pbf')],
+        tiles: [root.href + '{z}/{x}/{y}.pbf'],
         bounds: TILE_BOUNDS,
         minzoom: 14,
         maxzoom: 17,

@@ -1,70 +1,16 @@
 /// <reference types="vite-plugin-pwa/client" />
-import { addProtocol } from 'maplibre-gl';
-
-export const MAP_CACHE_NAME = 'naksha-map-v1';
-export const MAP_CACHE_PROTOCOL = 'naksha-cache';
-
-export function toCachedMapUrl(url: string): string {
-  return typeof caches !== 'undefined' ? `${MAP_CACHE_PROTOCOL}://${url}` : url;
-}
-
-export async function fetchCachedMapResponse(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const url = input instanceof Request ? input.url : String(input);
-  const cache = typeof caches !== 'undefined' ? await caches.open(MAP_CACHE_NAME) : undefined;
-  const cached = await cache?.match(url);
-  if (cached) {
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      void fetch(url, { mode: 'cors' })
-        .then((fresh) => {
-          if (fresh.ok && cache) void cache.put(url, fresh.clone());
-        })
-        .catch(() => {});
-    }
-    return cached;
-  }
-  const response = await fetch(input, { mode: 'cors', ...init });
-  if (response.ok && cache) await cache.put(url, response.clone());
-  return response;
-}
-
-async function readFromMapCache(url: string, abortSignal?: AbortSignal): Promise<ArrayBuffer> {
-  const cache = typeof caches !== 'undefined' ? await caches.open(MAP_CACHE_NAME) : undefined;
-  const cached = await cache?.match(url);
-  if (cached) {
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      void fetch(url, { mode: 'cors' })
-        .then((fresh) => {
-          if (fresh.ok && cache) void cache.put(url, fresh.clone());
-        })
-        .catch(() => {});
-    }
-    return cached.arrayBuffer();
-  }
-  const response = await fetch(url, { mode: 'cors', signal: abortSignal });
-  if (!response.ok) {
-    if (url.includes('/fonts/')) return new ArrayBuffer(0);
-    throw new Error(`Failed to load ${url}: ${response.status}`);
-  }
-  if (cache) await cache.put(url, response.clone());
-  return response.arrayBuffer();
-}
-
-let protocolRegistered = false;
-export function registerMapCacheProtocol(): void {
-  if (protocolRegistered || typeof caches === 'undefined') return;
-  protocolRegistered = true;
-  addProtocol(MAP_CACHE_PROTOCOL, async (params, abortController) => {
-    const targetUrl = params.url.slice(`${MAP_CACHE_PROTOCOL}://`.length);
-    const data = await readFromMapCache(targetUrl, abortController.signal);
-    return { data };
-  });
-}
-
 import { TILE_BOUNDS } from './campus.ts';
 import type { Place } from './places.ts';
 
 const DEFAULT_FONT_FACE = 'Noto Sans Medium';
+const MAP_CACHE_NAME = 'naksha-map-v1';
 const PREWARM_CONCURRENCY = 4;
+
+/** Matches PR preview subpaths (/mergefest-naksha/pr-12/) so the main SW leaves them alone. */
+export const PR_PREVIEW_PATH = /\/pr-\d+(\/|$)/;
+
+/** Matches direct static/data files with extensions (.geojson, .json, .ics) so navigateFallback never swallows them. */
+export const FILE_EXTENSION_PATH = /\.\w+$/;
 
 /** Every campus vector tile path across zooms 14–17 (matches scripts/map-data.ts). */
 export function campusTilePaths(bounds: readonly [number, number, number, number] = TILE_BOUNDS): string[] {
@@ -117,17 +63,35 @@ export function offlineMapUrls(mapRoot: URL, places: readonly Pick<Place, 'prope
   return [...new Set(relative.map((path) => new URL(path, mapRoot).href))];
 }
 
-/** Fetches URLs in small parallel batches so the service worker caches them without saturating the network. */
+export type MapCacheLookup = { match: (url: string) => Promise<unknown> };
+
+async function openMapCache(): Promise<MapCacheLookup | undefined> {
+  if (typeof caches === 'undefined') return undefined;
+  try {
+    return await caches.open(MAP_CACHE_NAME);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fetches uncached URLs in small parallel batches so the service worker caches them without re-fetching existing entries. */
 export async function prewarmUrls(
   urls: readonly string[],
   fetchFn: (url: string) => Promise<unknown> = (url) => fetch(url, { mode: 'cors' }),
   concurrency: number = PREWARM_CONCURRENCY,
+  cacheLookup?: () => Promise<MapCacheLookup | undefined>,
 ): Promise<void> {
   if (!urls.length) return;
+  const cache = await (cacheLookup ? cacheLookup() : openMapCache());
   let index = 0;
   const workers = Array.from({ length: Math.min(concurrency, urls.length) }, async () => {
     while (index < urls.length) {
       const url = urls[index++]!;
+      try {
+        if (cache && (await cache.match(url))) continue;
+      } catch {
+        // Ignore blocked or unavailable Cache Storage and fall through to fetch.
+      }
       try {
         await fetchFn(url);
       } catch {
@@ -170,14 +134,11 @@ function showUpdateBanner(onReload: () => Promise<void>): void {
   document.body.append(banner);
 }
 
-export function registerOfflineSw(onRegistered?: () => void): void {
+export function registerOfflineSw(): void {
   if (import.meta.env?.DEV || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   void import('virtual:pwa-register').then(({ registerSW }) => {
     const updateSW = registerSW({
       immediate: true,
-      onRegisteredSW() {
-        onRegistered?.();
-      },
       onNeedRefresh() {
         showUpdateBanner(() => updateSW(true));
       },
@@ -185,11 +146,26 @@ export function registerOfflineSw(onRegistered?: () => void): void {
   });
 }
 
+/** Runs `run` only once a service worker controls the page so prewarm fetches enter `naksha-map-v1`. */
+export function whenServiceWorkerControls(
+  sw: Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'> | undefined,
+  run: () => void,
+): void {
+  if (!sw) return;
+  if (sw.controller) {
+    run();
+    return;
+  }
+  sw.addEventListener('controllerchange', () => run(), { once: true });
+}
+
 export function setUpOffline(
   mapRoot: URL,
   places: readonly Pick<Place, 'properties'>[],
   whenReady?: (run: () => void) => void,
 ): void {
+  if (import.meta.env?.DEV || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+
   let prewarmed = false;
   const prewarm = () => {
     if (prewarmed) return;
@@ -199,6 +175,6 @@ export function setUpOffline(
     else start();
   };
 
-  registerMapCacheProtocol();
-  registerOfflineSw(prewarm);
+  whenServiceWorkerControls(navigator.serviceWorker, prewarm);
+  registerOfflineSw();
 }
