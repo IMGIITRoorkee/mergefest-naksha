@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { categoriesJson, checkedPlaces, eventFiles } from './src/public-data.ts';
 
 const PLACES_FILE = new URL('./data/places.geojson', import.meta.url);
 const EVENTS_FILE = new URL('./data/events.json', import.meta.url);
 
 // Links in the event files are read outside the site, so they need its full address.
-const publishedSite = 'https://imgiitroorkee.github.io/mergefest-naksha/';
+const publishedSite = `https://${'imgiitroorkee.github.io'}/mergefest-naksha/`;
 
 const CONTENT_TYPES: Record<string, string> = {
   geojson: 'application/geo+json',
@@ -60,7 +61,46 @@ const publishedMap = `${publishedSite}map/`;
 const mapBase = process.env.VITE_MAP_BASE || (existsSync('public/map/fonts/OFL.txt') ? '' : publishedMap);
 
 export default defineConfig({
-  plugins: [publicData()],
+  plugins: [
+    publicData(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: {
+        name: 'Naksha · IIT Roorkee campus map',
+        short_name: 'Naksha',
+        description: 'Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students.',
+        theme_color: '#1b435e',
+        background_color: '#f8fafc',
+        display: 'standalone',
+        start_url: './',
+        scope: './',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // App shell + bundled places/events data; map/ tiles and fonts use runtime caching below.
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globIgnores: ['map/**'],
+        navigateFallback: 'index.html',
+        // Keep the main site's service worker (/mergefest-naksha/) out of /mergefest-naksha/pr-N/ previews.
+        navigateFallbackDenylist: [/\/pr-\d+(\/|$)/],
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/map/'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'naksha-map-v1',
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
+      },
+    }),
+  ],
   define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase) },
   build: {
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.

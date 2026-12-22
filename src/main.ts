@@ -84,6 +84,7 @@ import {
   splitByFilters,
   type SearchHighlight,
 } from './search-results.ts';
+import { setUpOffline } from './offline.ts';
 import { setUpPrint } from './print.ts';
 import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
@@ -732,6 +733,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
+  setUpOffline(mapRoot, places.features);
 } else {
   const map = new MapLibreMap({
     container: 'map',
@@ -743,6 +745,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     // At higher pitches MapLibre can show the horizon and its sky.
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
+  });
+
+  setUpOffline(mapRoot, places.features, (run) => {
+    if (!map.isMoving() && map.areTilesLoaded()) run();
+    else map.once('idle', run);
   });
 
   let buildingPitch = initialPitch(savedView?.pitch);
