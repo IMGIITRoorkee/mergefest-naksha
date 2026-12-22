@@ -39,3 +39,36 @@ export function nearestDot<T extends { x: number; y: number }>(
   }
   return nearest;
 }
+
+export interface OverviewMarker<T = unknown, P extends { properties: { category: string } } = { properties: { id: string; category: string; name: string } }> {
+  place: P;
+  dot: T;
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+/** Returns the selected marker only when its category is currently visible. */
+export function activeOverviewSelection<M extends OverviewMarker>(
+  selected: M | undefined,
+): M | undefined {
+  return selected && selected.visible ? selected : undefined;
+}
+
+/** Updates marker visibility from `filters` and returns only the markers currently shown. */
+export function syncOverviewMarkers<
+  M extends OverviewMarker<{ hidden?: boolean; style?: { display: string } }>,
+>(
+  markers: readonly M[],
+  filters: { isEnabled: (category: never) => boolean },
+): M[] {
+  const visible: M[] = [];
+  for (const marker of markers) {
+    const shown = filters.isEnabled(marker.place.properties.category as never);
+    marker.visible = shown;
+    marker.dot.hidden = !shown;
+    if (marker.dot.style) marker.dot.style.display = shown ? '' : 'none';
+    if (shown) visible.push(marker);
+  }
+  return visible;
+}
