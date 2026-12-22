@@ -26,6 +26,7 @@ import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding, highlightOutline, updateBuildingHighlightTheme } from './building-highlight.ts';
 import { polygons, type MappedBuilding } from './buildings.ts';
 import { BUILDING_USES } from './building-use.ts';
+import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
@@ -39,6 +40,7 @@ import { eventList } from './event-list.ts';
 import { resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
 import { describeNearby, nearbyPlaces } from './nearby.ts';
@@ -553,13 +555,22 @@ function syncChosenTimeUi(): void {
   openNowButton.setAttribute('aria-pressed', String(openNowOnly && !chosenTime && openAtPicker.hidden));
 }
 
-function setChosenTime(next: Date | undefined, openOnly = next !== undefined): void {
+// A history entry can change the time without changing the selected place.
+function restoreTimeFromLocation(): void {
+  const preview = previewTimeFrom(location.search);
+  if (preview === (chosenTime?.getTime() ?? null)) return;
+  setChosenTime(preview === null ? undefined : new Date(preview), { updateUrl: false });
+}
+
+function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, updateUrl = true } = {}): void {
   chosenTime = next;
   openNowOnly = openOnly;
-  const url = new URL(window.location.href);
-  if (next) url.searchParams.set('time', formatIstInputValue(next));
-  else url.searchParams.delete('time');
-  window.history.replaceState(window.history.state, '', url);
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set('time', formatIstInputValue(next));
+    else url.searchParams.delete('time');
+    window.history.replaceState(window.history.state, '', url);
+  }
   syncChosenTimeUi();
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
@@ -590,7 +601,7 @@ function focusOpenAt(): void {
 
 openNowButton.addEventListener('click', () => {
   if (!openAtPicker.hidden) setPickerOpen(false);
-  if (chosenTime) setChosenTime(undefined, true);
+  if (chosenTime) setChosenTime(undefined, { openOnly: true });
   else {
     openNowOnly = !openNowOnly;
     syncChosenTimeUi();
@@ -741,6 +752,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
+    restoreTimeFromLocation();
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     syncFallbackFromLocation();
@@ -754,16 +766,17 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     center: initialPlace ? initialPlace.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
     zoom: initialPlace ? 17 : savedView?.zoom ?? 15.5,
     bearing: savedView?.bearing ?? 0,
-    pitch: savedView?.pitch ?? 0,
     minZoom: 14,
     // At higher pitches MapLibre can show the horizon and its sky.
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
 
+  let buildingPitch = initialPitch(savedView?.pitch);
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
-    saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+    if (map.getLayer('buildings-3d')) buildingPitch = map.getPitch();
+    saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: buildingPitch });
   });
 
   const solarMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -787,6 +800,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
   map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+  map.addControl(buildingControl(), 'bottom-right');
   map.addControl(new ResetNorthControl(), 'bottom-right');
 
   // "Locate me" shows where you are. It sits in the same stack as the zoom buttons.
@@ -1143,20 +1157,18 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     );
   }
 
-  const labels = places.features.map(({ properties, geometry }) => {
+  const labels = rankedPlaces.features.map(place => {
     const element = document.createElement('span');
     element.className = 'fallback-label';
-    element.dataset.category = properties.category;
-    element.textContent = displayPlaceName({ properties }, currentLang);
-    return new Marker({ element, anchor: 'top', offset: [0, 10] }).setLngLat(geometry.coordinates);
+    element.dataset.category = place.properties.category;
+    element.textContent = displayPlaceName(place, currentLang);
+    return { place, element };
   });
+  const fallback = fallbackLabels(map, labels, [mapTools, legend, searchResults]);
 
   onLanguageChange = () => {
     savedPlacesUi?.refreshLabels();
-    labels.forEach((label, index) => {
-      const place = places.features[index];
-      if (place) label.getElement().textContent = displayPlaceName(place, currentLang);
-    });
+    for (const { place, element } of labels) element.textContent = displayPlaceName(place, currentLang);
     for (const [id, { button }] of directoryRows) {
       const place = findPlace(id);
       if (place) button.textContent = displayPlaceName(place, currentLang);
@@ -1171,25 +1183,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
 
   function syncFallbackLabels(openIds?: Set<string>): void {
+    if (usingRemoteStyle) return fallback.clear();
     const highlighted = searchHighlight && new Set(searchHighlight.places.map((place) => place.properties.id));
-    labels.forEach((label, index) => {
-      const element = label.getElement();
-      const category = element.dataset.category as keyof typeof CATEGORIES;
-      const id = places.features[index]?.properties.id;
-      // Names drawn before the background map arrives follow the highlight too.
-      element.classList.toggle('fallback-label-faded', Boolean(highlighted && id !== undefined && !highlighted.has(id)));
-
-      const categoryEnabled = categoryFilters.isEnabled(category);
-      element.hidden = !categoryEnabled;
-
-      const isVisible =
-        !usingRemoteStyle &&
-        categoryEnabled &&
-        (!openIds || (id !== undefined && openIds.has(id)));
-
-      if (isVisible) label.addTo(map);
-      else label.remove();
-    });
+    fallback.show((place) => passesFilters(place, openIds), highlighted);
   }
 
   map.on('load', () => {
@@ -1198,6 +1194,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     void basemapLoader.load();
   });
   map.on('style.load', () => {
+    const pitch = map.getLayer('buildings-3d') ? buildingPitch : 0;
+    if (map.getPitch() !== pitch) map.setPitch(pitch);
     if (!usingRemoteStyle && map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -1234,6 +1232,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     async applyStyle(style) {
       usingRemoteStyle = true;
+      fallback.clear();
       // The tile requests have already proved the service is available. Do
       // not wait for a render frame (which can pause in a background tab).
       // The style.load listener installs the places when MapLibre is ready.
@@ -1771,6 +1770,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       .setDOMContent(content)
       .addTo(map);
     opened.opened(popup, place);
+    fallback.select(place?.properties.id);
 
     keepPopupClear(popup);
     // Opening the legend or changing the title card can move either overlay
@@ -1800,17 +1800,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const disclosures = content.querySelectorAll('.weekly-hours, .place-nearby');
     disclosures.forEach((details) => details.addEventListener('toggle', onResize));
     map.on('resize', onResize);
+    map.on('pitchend', onResize);
     popup.on('close', () => {
       overlayObserver.disconnect();
       disclosures.forEach((details) => details.removeEventListener('toggle', onResize));
       map.off('resize', onResize);
+      map.off('pitchend', onResize);
       if (frame !== undefined) cancelAnimationFrame(frame);
     });
 
     const showEntrances = place && entranceMarkers(map, popup, content, onResize);
 
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
-    let clearHighlight = 'osm' in target ? highlightOutline(map, target.geometry) : undefined;
+    let clearHighlight = 'osm' in target ? highlightOutline(map, target) : undefined;
     const startHighlight = (): void => {
       if (!place || !showEntrances) return;
       if (clearHighlight || opened.popup !== popup || !usingRemoteStyle || !map.getSource('openmaptiles')) return;
@@ -1825,6 +1827,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.off('idle', startHighlight);
       clearHighlight?.();
       if (opened.closed(popup)) {
+        fallback.select();
         if (!suppressCloseHistory && placeFromLocation().place) {
           history.pushState(null, '', clearedPlaceUrl(window.location));
           lastHandledHash = window.location.hash;
@@ -1850,6 +1853,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function syncFromLocation(): void {
+    restoreTimeFromLocation();
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     if (!noWebgl.hidden) return syncFallbackFromLocation();

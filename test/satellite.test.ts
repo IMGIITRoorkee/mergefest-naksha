@@ -27,6 +27,7 @@ function fakeMap(layerIds = basemap(new URL('https://example.test/map/'), false,
     sources,
     layout,
     paint,
+    getPitch: () => 0,
     getStyle: () => ({ layers: layers.map((id) => ({ id })) }),
     getLayer: (id: string) => (layers.includes(id) ? { id } : undefined),
     getSource: (id: string) => (sources.has(id) ? { id } : undefined),
@@ -144,4 +145,15 @@ test('the imagery credits its source, and nothing loads it until satellite is on
   assert.doesNotMatch(style, /arcgis|eox/);
   const print = readFileSync(new URL('../src/print.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(print, /satellite/i);
+});
+
+test('satellite photos hide both building layers and restore only 3D on a tilted map', () => {
+  const map = fakeMap();
+  map.getPitch = () => 50;
+  setSatellite(asMap(map), true, false, () => {});
+  assert.equal(map.layout.get('buildings.visibility'), 'none');
+  assert.equal(map.layout.get('buildings-3d.visibility'), 'none');
+  setSatellite(asMap(map), false, false, () => {});
+  assert.equal(map.layout.get('buildings.visibility'), 'none');
+  assert.equal(map.layout.get('buildings-3d.visibility'), 'visible');
 });

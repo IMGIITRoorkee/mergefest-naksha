@@ -1,4 +1,5 @@
 import type { ErrorEvent, Map as MapLibreMap, MapSourceDataEvent, RasterLayerSpecification, RasterSourceSpecification } from 'maplibre-gl';
+import { modeAt, setBuildingMode } from './building-mode.ts';
 
 // Satellite photos under our labels. Two sources, compared in the PR for #149:
 // - Sentinel-2 cloudless by EOX, free for non-commercial use under
@@ -100,7 +101,11 @@ export function setSatellite(
 ): void {
   const layerIds = map.getStyle().layers.map((layer) => layer.id);
   for (const id of HIDDEN_ON_SATELLITE) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+    if (id === 'buildings' && map.getLayer('buildings-3d')) {
+      setBuildingMode(map, on ? 'hidden' : modeAt(map.getPitch()));
+    } else if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+    }
   }
   for (const [id, opacity] of Object.entries(ROAD_OPACITY_ON_SATELLITE)) {
     if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', on ? opacity : 1);
