@@ -5,7 +5,6 @@ import type { Place } from './places.ts';
 import { drawWithFallback } from './print-fallback.ts';
 import { createPrintPicker } from './print-picker.ts';
 import { numberPlaces, numberSelectedPlaces, type NumberedGroup } from './print-index.ts';
-import { drawMap } from './print-map.ts';
 import './print.css';
 
 // The sheet's min-height in print.css (272mm), in CSS pixels.
@@ -31,6 +30,7 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], style: St
     busy = true;
     try {
       button.textContent = 'Preparing…';
+      const { drawMap } = await import('./print-map.ts');
       const groups = numberSelectedPlaces(places, ids);
       replaceSheet(groups);
       const mapBox = sheet.querySelector<HTMLElement>('.print-map')!;
