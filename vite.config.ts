@@ -90,7 +90,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/\/pr-\d+(\/|$)/],
         runtimeCaching: [
           {
-            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/map/'),
+            urlPattern: ({ url }) => (url.origin === self.location.origin || url.hostname.endsWith('.github.io')) && url.pathname.includes('/map/'),
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'naksha-map-v1',
