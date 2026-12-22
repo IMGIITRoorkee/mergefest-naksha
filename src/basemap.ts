@@ -1,6 +1,7 @@
-import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FillExtrusionLayerSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { buildingColor } from './building-use.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
+import { LANDMARK_SOURCE, NOT_MODELLED, landmarkFootprints, landmarkModels, landmarkSource } from './landmark-layers.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
 
@@ -63,9 +64,9 @@ export function plainBackground(): StyleSpecification {
 }
 
 /** Sample real campus tiles regardless of the user's current viewport. */
-export function campusTileUrls(root: URL): URL[] {
+export function campusTileUrls(root: URL, zooms: readonly number[] = [14, 15]): URL[] {
   const [lng, lat] = CAMPUS_CENTER;
-  return [14, 15].map((zoom) => {
+  return zooms.map((zoom) => {
     const n = 2 ** zoom;
     const x = Math.floor((lng + 180) / 360 * n);
     const y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) * n / 2);
@@ -89,13 +90,21 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     'text-halo-color': halo,
     'text-halo-width': 1.4,
   };
+  const building3dPaint: FillExtrusionLayerSpecification['paint'] = {
+    'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
+    'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
+    'fill-extrusion-color': ['case',
+      ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
+      color('#569dcc', '#6acaef'), buildingColor(dark)],
+  };
   return {
     version: 8,
-    state: { selectedBuildings: { default: [] } },
+    state: { selectedBuildings: { default: [] }, selectedPath: { default: '' } },
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       'campus-mask': outsideCampusMask(),
       'campus-outline': campusOutline(),
+      [LANDMARK_SOURCE]: landmarkSource(),
       [source]: {
         type: 'vector',
         tiles: [root.href + '{z}/{x}/{y}.pbf'],
@@ -151,7 +160,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       {
         id: 'walkways', type: 'line', source, 'source-layer': 'path',
         paint: {
-          'line-color': ['match', ['get', 'kind'], 'steps', color('#984729', '#ffaa7f'), color('#a66542', '#e7bc91')],
+          'line-color': color('#a66542', '#e7bc91'),
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 2, 20, 5],
           'line-dasharray': [2, 1.5],
         },
@@ -180,13 +189,31 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       },
       {
         id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building',
+        filter: NOT_MODELLED,
         layout: { visibility: 'none' },
+        paint: building3dPaint,
+      },
+      // Next to the other 3D layer: MapLibre draws every later flat layer over them without depth
+      // testing, which keeps names and dots on top.
+      landmarkFootprints(source, building3dPaint),
+      landmarkModels(color),
+      {
+        id: 'selected-path', type: 'line', source, 'source-layer': 'path',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
-          'fill-extrusion-color': ['case',
-            ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
-            color('#569dcc', '#6acaef'), buildingColor(dark)],
+          'line-opacity': ['case', ['==', ['get', 'osm'], ['global-state', 'selectedPath']], 1, 0],
+          'line-color': color('#0066b7', '#5ddaff'),
+          'line-width': 13,
+        },
+      },
+      {
+        id: 'stairs', type: 'line', source, 'source-layer': 'path',
+        filter: ['==', ['get', 'kind'], 'steps'],
+        paint: {
+          'line-color': ['case', ['==', ['get', 'osm'], ['global-state', 'selectedPath']],
+            color('#ffffff', '#08263d'), color('#702c15', '#ffd0a3')],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4, 17, 7, 20, 10],
+          'line-dasharray': [0.28, 0.32],
         },
       },
       {

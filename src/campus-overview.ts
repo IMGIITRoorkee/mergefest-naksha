@@ -1,3 +1,4 @@
+import { loadCampusOverview } from './campus-overview-asset.ts';
 import { campusHeight, campusWidth, nearestDot, overviewView, projectCampusPoint } from './campus-projection.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
@@ -5,33 +6,9 @@ import './campus-overview.css';
 
 const ns = 'http://www.w3.org/2000/svg';
 
-// Copy only the geometry from the release asset, never inline arbitrary markup.
-function readOverview(text: string) {
-  const source = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
-  if (source.localName !== 'svg' || source.getAttribute('viewBox') !== `0 0 ${campusWidth} ${campusHeight}`) return;
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const layer of ['campus-boundary', 'campus-roads', 'campus-paths', 'campus-buildings']) {
-    const paths = source.querySelectorAll(layer === 'campus-buildings' ? 'g.campus-buildings path' : 'path.' + layer);
-    if (!paths.length) return;
-    const group = document.createElementNS(ns, 'g');
-    group.setAttribute('class', layer);
-    for (const path of paths) {
-      const d = path.getAttribute('d');
-      if (!d || !/^M[-0-9 MZ]+$/.test(d)) return;
-      const copy = document.createElementNS(ns, 'path');
-      copy.setAttribute('d', d);
-      group.append(copy);
-    }
-    svg.append(group);
-  }
-  return svg;
-}
 
 export async function mountOverview(mapRoot: URL, places: Place[], choose: (place: Place) => void) {
-  const response = await fetch(new URL('campus.svg', mapRoot));
-  if (!response.ok) return;
-  const svg = readOverview(await response.text());
+  const svg = await loadCampusOverview(mapRoot);
   if (!svg) return;
 
   const panel = document.createElement('div');
