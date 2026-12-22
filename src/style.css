@@ -698,6 +698,23 @@ body {
   overflow-wrap: anywhere;
 }
 
+.path-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 16px;
+  margin: 8px 0 4px;
+}
+
+.path-details dt {
+  color: var(--muted);
+}
+
+.path-details dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .place-report {
   display: inline-block;
   margin-top: 8px;

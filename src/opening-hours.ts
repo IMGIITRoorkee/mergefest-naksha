@@ -1,3 +1,4 @@
+import type { Closure } from './closures.ts';
 import type { Holiday } from './holidays.ts';
 
 const SHORT_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
@@ -30,6 +31,7 @@ export type Schedule = Rule[];
 
 const ALL_DAYS: DayNumber[] = [0, 1, 2, 3, 4, 5, 6];
 const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 330 * 60_000;
 
 const TIME_RANGE_PATTERN = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/;
 const DAY_PART_PATTERN = /^(Su|Mo|Tu|We|Th|Fr|Sa)(?:-(Su|Mo|Tu|We|Th|Fr|Sa))?$/;
@@ -199,7 +201,7 @@ function formatClockTime(totalMinutes: number): string {
 }
 
 function inIst(now: Date): Date {
-  return new Date(now.getTime() + 330 * 60_000);
+  return new Date(now.getTime() + IST_OFFSET_MS);
 }
 
 export function dateInIst(now: Date): string {
@@ -223,9 +225,34 @@ function mayDiffer(holiday: string, isToday: boolean): string {
   return ` · hours may differ${isToday ? ' today' : ''} (${holiday})`;
 }
 
-/** The next seven dates in India, starting today. */
-export function formatWeeklyHours(schedule: Schedule, now: Date, holidays: Holiday[] = []) {
+function mergeRanges(ranges: Shift[]): Shift[] {
+  const merged: Shift[] = [];
+  for (const range of ranges.sort((a, b) => a.openMinute - b.openMinute)) {
+    const last = merged.at(-1);
+    if (last && range.openMinute <= last.closeMinute) {
+      last.closeMinute = Math.max(last.closeMinute, range.closeMinute);
+    } else {
+      merged.push(range);
+    }
+  }
+  return merged;
+}
+
+function formatRange({ openMinute, closeMinute }: Shift): string {
+  const start = openMinute === 0 ? 'Midnight' : formatClockTime(openMinute);
+  const end = closeMinute === 1440 ? 'midnight' : formatClockTime(closeMinute);
+  return `${start}–${end}`;
+}
+
+/** The next seven dates in India, with any temporary closures for this place. */
+export function formatWeeklyHours(
+  schedule: Schedule,
+  now: Date,
+  holidays: Holiday[] = [],
+  closures: readonly Pick<Closure, 'start' | 'end'>[] = [],
+) {
   const istTime = inIst(now);
+  const closureTimes = closures.map(({ start, end }) => ({ start: Date.parse(start), end: Date.parse(end) }));
   let previous = dayAt(schedule, istTime, -1, holidays).shifts;
   const week = Array.from({ length: 7 }, (_, offset) => {
     const { date, unsureHoliday, shifts: today } = dayAt(schedule, istTime, offset, holidays);
@@ -243,29 +270,32 @@ export function formatWeeklyHours(schedule: Schedule, now: Date, holidays: Holid
 
     previous = today;
 
-    const shifts: Shift[] = [];
-    for (const range of ranges) {
-      const last = shifts.at(-1);
-      if (last && range.openMinute <= last.closeMinute) {
-        last.closeMinute = Math.max(last.closeMinute, range.closeMinute);
-      } else {
-        shifts.push(range);
-      }
+    const shifts = mergeRanges(ranges);
+    const midnight = Math.floor(date.getTime() / DAY_MS) * DAY_MS - IST_OFFSET_MS;
+    const closureRanges: Shift[] = [];
+    for (const { start, end } of closureTimes) {
+      const openMinute = Math.max(0, (start - midnight) / 60_000);
+      const closeMinute = Math.min(1440, (end - midnight) / 60_000);
+      if (openMinute < closeMinute) closureRanges.push({ openMinute, closeMinute });
     }
-    const hours = shifts.map(({ openMinute, closeMinute }) => {
-      if (openMinute === 0 && closeMinute === 1440) return 'Open 24 hours';
-      const start = openMinute === 0 ? 'Midnight' : formatClockTime(openMinute);
-      const end = closeMinute === 1440 ? 'midnight' : formatClockTime(closeMinute);
-      return `${start}–${end}`;
-    });
+    const interruptions = mergeRanges(closureRanges).filter((closure) => shifts.some((shift) =>
+      shift.openMinute < closure.closeMinute && closure.openMinute < shift.closeMinute,
+    ));
+    const closed = interruptions.length > 0 && shifts.every((shift) => interruptions.some((closure) =>
+      closure.openMinute <= shift.openMinute && shift.closeMinute <= closure.closeMinute,
+    ));
+    const hours = closed ? [] : shifts.map((shift) =>
+      shift.openMinute === 0 && shift.closeMinute === 1440 ? 'Open 24 hours' : formatRange(shift),
+    );
     return {
       day: DAY_NAMES[date.getUTCDay()]!,
       hours: hours.join(', ') || 'Closed',
+      ...(!closed && interruptions.length > 0 ? { closureHours: interruptions.map(formatRange).join(', ') } : {}),
       // A day that is usually closed stays closed on a holiday.
-      ...(unsureHoliday !== undefined && today.length > 0 ? { note: `May differ · ${unsureHoliday}` } : {}),
+      ...(!closed && unsureHoliday !== undefined && today.length > 0 ? { note: `May differ · ${unsureHoliday}` } : {}),
     };
   });
-  return week.every((row) => row.hours === 'Open 24 hours') ? [] : week;
+  return week.every((row) => row.hours === 'Open 24 hours' && !row.closureHours) ? [] : week;
 }
 
 export interface OpeningStatus {

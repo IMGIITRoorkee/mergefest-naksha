@@ -77,6 +77,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(hours).toHaveAttribute('data-state', 'open');
     await categories.getByRole('checkbox', { name: 'Services' }).check();
 
+    // Keep the same place in both entries to exercise time-only navigation.
+    await page.evaluate(() => history.pushState(history.state, '', location.href));
     const openAt = page.getByRole('button', { name: 'Open at…' });
     await openAt.focus();
     await page.keyboard.press('Enter');
@@ -88,6 +90,12 @@ test.describe('opening hours without WebGL2', () => {
     await expect(bankRow).toBeHidden();
     await expect(details).toContainText('This place has no matching opening hours for the selected time.');
     await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Mon/);
+
+    await openAt.click();
+    await input.fill('2026-12-22T10:30');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(firstDay).toHaveText(/Tue/);
 
     await page.getByRole('button', { name: 'Reset to now' }).click();
     await expect(page).toHaveURL(/\/#sbi$/);
@@ -97,11 +105,37 @@ test.describe('opening hours without WebGL2', () => {
     await expect(firstDay).toHaveText(/Sun/);
     await expect(details.getByText('This place has no matching opening hours for the selected time.')).toBeHidden();
 
+    await page.goBack();
+    await expect(page.locator('#open-at-banner')).toContainText('11:00');
+    await expect(hours).toHaveAttribute('data-state', 'open');
+    await expect(firstDay).toHaveText(/Mon/);
+    await page.goForward();
+    await expect(page.locator('#open-at-banner')).toBeHidden();
+    await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Sun/);
+
     await page.goto('/?time=2026-12-21T17:30#sbi');
     await expect(bankRow).toBeHidden();
     await expect(details.getByRole('heading', { name: 'State Bank of India' })).toBeVisible();
     await expect(details).toContainText('This place has no matching opening hours for the selected time.');
   });
+});
+
+test('the popup weekly hours follow the selected date and reset to today', async ({ page }) => {
+  await page.clock.setFixedTime(liveTime);
+  await page.goto(chosenLink);
+  const popup = page.locator('.maplibregl-popup');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  const firstDay = popup.locator('tr[aria-current="date"] th');
+  await expect(firstDay).toHaveText(/Mon/);
+
+  await page.getByRole('button', { name: 'Open at…' }).click();
+  await page.getByLabel('Date & time (IST)').fill('2026-12-22T10:30');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(firstDay).toHaveText(/Tue/);
+
+  await page.getByRole('button', { name: 'Reset to now' }).click();
+  await expect(firstDay).toHaveText(/Sun/);
 });
 
 test('the map recovers the time last applied in the text directory', async ({ page }) => {
@@ -217,3 +251,175 @@ for (const width of [1280, 360]) {
     });
   });
 }
+
+test.describe('room directions on a phone', () => {
+  test.use({ startOnMap: false, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  for (const textOnly of [false, true]) {
+    test(`loads only the requested room data in ${textOnly ? 'text' : 'map'} view`, async ({ page }) => {
+      if (textOnly) await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (get, el, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, el, args),
+        });
+      });
+      const requests: string[] = [];
+      await page.route('**/indoor/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        requests.push(path);
+        if (path === '/indoor/rooms.json') return route.fulfill({ json: [
+          { building: 'sample-hall', name: 'Sample Hall', buildingAliases: ['SH'], id: 'b', label: '101', aliases: ['Demo 101'], floorLabel: 'First floor' },
+        ] });
+        return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+      });
+      await page.goto('/');
+      const input = page.locator('#place-search');
+      await input.fill('LHC');
+      await expect(page.locator('#place-search-results')).toContainText('New Lecture Hall Complex');
+      expect(requests).toEqual([]);
+      await input.fill(textOnly ? 'Sample Hall 101' : 'SH 101');
+      const room = page.getByRole('option', { name: /Sample Hall/ });
+      await expect(room).toBeVisible();
+      expect(requests).toEqual(['/indoor/rooms.json']);
+      await room.tap();
+      const panel = page.getByRole('dialog', { name: 'Sample Hall' });
+      await expect(panel).toContainText('101 · First floor');
+      await expect(panel).toContainText('West gate');
+      await expect(panel).toContainText('No toilet on this floor');
+      await expect(panel.locator('svg .selected')).toHaveText('101');
+      await panel.getByRole('button', { name: 'Ground floor' }).tap();
+      await expect(panel.getByRole('button', { name: 'G01' })).toBeVisible();
+      await expect(panel.locator('svg')).toContainText('West gate');
+      await expect(panel).not.toContainText('No toilet on this floor');
+      await panel.getByRole('button', { name: 'First floor' }).press('Enter');
+      await expect(panel.locator('svg .selected')).toHaveText('101');
+      await page.keyboard.press('Escape');
+      await expect(input).toBeFocused();
+      expect(requests).toEqual(['/indoor/rooms.json', '/indoor/sample-hall.json']);
+    });
+  }
+});
+
+test('a failed room index retries only on a new search and caches success', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/indoor/rooms.json', route => {
+    attempts++;
+    if (attempts === 1) return route.fulfill({ body: 'incomplete response' });
+    return route.fulfill({ json: [
+      { building: 'sample-hall', name: 'Sample Hall', buildingAliases: ['SH'], id: 'b', label: '101',
+        aliases: ['Demo 101'], floorLabel: 'First floor' },
+    ] });
+  });
+  const input = page.locator('#place-search');
+  await input.fill('SH 101');
+  await expect(page.locator('#place-search-status')).toContainText('Room search unavailable');
+  expect(attempts).toBe(1);
+  await input.fill('Demo 101');
+  const option = page.getByRole('option', { name: /Sample Hall/ });
+  await expect(option).toBeVisible();
+  await input.fill('Sample Hall 101');
+  await expect(option).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
+for (const view of ['search', 'list']) {
+  test(`Open now updates the visible ${view} at closing time`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-21T15:59:50+05:30') });
+    await page.reload();
+    await page.locator('#open-now-toggle').click();
+    const input = page.locator('#place-search');
+    const list = page.locator('#place-list .place-list-body');
+    if (view === 'search') await input.fill('State Bank');
+    else {
+      await page.locator('#place-list-button').click();
+      await list.locator('[data-place-id="central-library"]').focus();
+    }
+    const results = view === 'search' ? page.locator('#place-search-results') : list;
+    await expect(results).toContainText('State Bank');
+    const scroll = await results.evaluate(el => (el.scrollTop = 30, el.scrollTop));
+    await page.clock.fastForward(25_000);
+    await expect(results).not.toContainText('State Bank');
+    expect(await results.evaluate(el => el.scrollTop)).toBe(scroll);
+    if (view === 'search') {
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('State Bank');
+    } else {
+      await expect(list.locator('[data-place-id="central-library"]')).toBeFocused();
+    }
+  });
+}
+
+test('Open now adds newly open matches without retyping', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
+  await page.reload();
+  await page.locator('#open-now-toggle').click();
+  await page.locator('#place-search').fill('State Bank');
+  const results = page.locator('#place-search-results');
+  await expect(results).not.toContainText('State Bank');
+  await page.clock.fastForward(25_000);
+  await expect(results).toContainText('State Bank');
+});
+
+test('Back and Forward restore the preview clock, including live entries', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T09:00:00+05:30'));
+  await page.goto('/?time=2026-12-21T10:00#sbi');
+  const banner = page.locator('#open-at-banner');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Open · closes');
+  await page.locator('#place-list-button').click();
+  await page.locator('#place-list [data-place-id="central-library"]').click();
+  await expect(page).toHaveURL(/#central-library$/);
+  await page.locator('#open-at-button').click();
+  await page.locator('#open-at-input').fill('2026-12-21T23:00');
+  await page.locator('#open-at-apply').click();
+  await expect(banner).toContainText('23:00');
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await expect(popup).toContainText('Open · closes');
+  await page.goForward();
+  await expect(banner).toContainText('23:00');
+  await expect(popup).toContainText('Central Library');
+  await page.locator('#open-at-reset').click();
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await page.goForward();
+  await expect(banner).toBeHidden();
+});
+
+test.describe('recent places', () => {
+  test.use({ startOnMap: false });
+
+  test('cleared recents stay empty across filters until a place is opened again', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-21T11:00:00+05:30'));
+    await page.goto('/#sbi');
+    const popup = page.locator('.maplibregl-popup');
+    const recent = () => page.evaluate(() => JSON.parse(localStorage.getItem('naksha.saved-places.v1')!).recent);
+    const expectCleared = async () => {
+      await expect(popup).toContainText('State Bank of India');
+      await expect(page.locator('#saved-places')).toBeHidden();
+      expect(await recent()).toEqual([]);
+    };
+
+    await expect(popup).toContainText('State Bank of India');
+    expect(await recent()).toEqual(['sbi']);
+    await page.getByRole('button', { name: 'Clear recent places' }).click();
+    await expectCleared();
+    await page.locator('#open-now-toggle').click();
+    await expectCleared();
+    await page.locator('#open-at-button').click();
+    await page.locator('#open-at-input').fill('2026-12-21T12:00');
+    await page.locator('#open-at-apply').click();
+    await expectCleared();
+    await page.locator('#open-at-reset').click();
+    await expectCleared();
+    await page.getByRole('checkbox', { name: /^Sports,/ }).uncheck();
+    await expectCleared();
+
+    await popup.locator('.maplibregl-popup-close-button').click();
+    await page.reload();
+    expect(await recent()).toEqual([]);
+    await page.locator('#place-list-button').click();
+    await page.locator('#place-list [data-place-id="sbi"]').click();
+    await expect(popup).toContainText('State Bank of India');
+    expect(await recent()).toEqual(['sbi']);
+  });
+});
