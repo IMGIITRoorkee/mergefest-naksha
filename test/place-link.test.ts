@@ -42,6 +42,7 @@ test('parsePlacePath reads static routes under root and preview prefixes without
   assert.equal(parsePlacePath('/other/central-library/'), undefined);
   assert.equal(selectedPlaceId('/place/central-library/',''), 'central-library');
   assert.equal(selectedPlaceId('/place/central-library/','#other-place'), 'other-place');
+  assert.equal(selectedPlaceId('/place/central-library/','#pin=39J-49L-L8T4'), undefined);
 });
 
 test('clearedPlaceUrl preserves pathname and search on root and PR preview paths', () => {

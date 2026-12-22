@@ -6,7 +6,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { escapeHtml } from '../scripts/place-page-html.ts';
 import { CATEGORIES } from '../src/categories.ts';
-import { buildFixture, removeFixture } from './build-fixture.ts';
+import { buildFixture, noChromium, removeFixture } from './build-fixture.ts';
 
 test('built static pages cover every current place with escaped metadata, canonical URLs and sitemap entries', (t) => {
   const dist = buildFixture({ images: false });
@@ -38,6 +38,8 @@ test('built static pages cover every current place with escaped metadata, canoni
       `${escapeHtml(name)} · ${escapeHtml(label)} | Naksha`,
     );
     assert.equal(html.match(/<meta property="og:description" content="([^"]+)"/)?.[1], escapeHtml(description));
+    assert.equal(html.match(/property="og:title"/g)?.length, 1, `${id} has the home page's link preview too`);
+    assert.ok(html.includes('href="/favicon.svg"'), `${id} favicon must not be relative to the place page`);
     assert.ok(sitemap.includes(`<loc>${canonical}</loc>`), `${id} missing from sitemap`);
   }
   const entries = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
@@ -49,7 +51,7 @@ test('built static pages cover every current place with escaped metadata, canoni
   assert.equal(readdirSync(root).length, places.features.length + Object.keys(retired).length);
 });
 
-test('preview images are valid PNGs with matching social metadata for a small place fixture', (t) => {
+test('preview images are valid PNGs with matching social metadata for a small place fixture', { skip: noChromium }, (t) => {
   const repo = process.cwd();
   const dist = buildFixture({ images: false });
   t.after(() => removeFixture(dist));

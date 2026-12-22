@@ -1,10 +1,27 @@
+import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
-import { findPlaces, normalizePlaceQuery } from './search.ts';
+import { findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
+import { buildingRows, parseBuildings, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
+import { canShowAll, showAllLabel } from './search-results.ts';
 
-/** One row in the results: a place, or a spot typed as a DIGIPIN. */
-type Choice = { id: string; label: string; detail: string; choose: () => void };
+export interface BuildingSearch {
+  load: () => Promise<unknown>;
+  choose: (building: MappedBuilding) => void;
+}
+
+/** One row in the results: a place, a building, a spot typed as a DIGIPIN, or "Show all". */
+type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; mapped?: boolean };
+
+/** For the map: show every match at once, and hear when that should stop. */
+export interface ShowAllOnMap {
+  /** False while the map can't show them, e.g. when only the list of places is on screen. */
+  available(): boolean;
+  show(places: Place[], query: string): void;
+  /** A new search, a chosen place or Clear: the map goes back to normal. */
+  reset(): void;
+}
 
 export function setUpPlaceSearch(
   input: HTMLInputElement,
@@ -14,8 +31,19 @@ export function setUpPlaceSearch(
   places: readonly Place[],
   onChoose: (place: Place) => void,
   onChooseDigipin?: (code: string) => void,
-): void {
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  showAllOnMap?: ShowAllOnMap,
+  isPlaceVisible?: (place: Place) => boolean,
+  buildings?: BuildingSearch,
+  rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
+): { refresh: () => void } {
   let matches: Choice[] = [];
+  let index: MappedBuilding[] = [];
+  let loading = false;
+  let roomIndex: RoomMatch[] | undefined;
+  let loadingRooms = false;
+  let roomLoadFailed = false;
+  let options: HTMLElement[] = [];
   let activeIndex = -1;
 
   function syncClearButton(): void {
@@ -24,6 +52,7 @@ export function setUpPlaceSearch(
 
   function closeResults(): void {
     matches = [];
+    options = [];
     activeIndex = -1;
     list.hidden = true;
     list.replaceChildren();
@@ -36,60 +65,127 @@ export function setUpPlaceSearch(
     input.value = '';
     syncClearButton();
     closeResults();
+    showAllOnMap?.reset();
     input.focus();
   }
 
-  function choose(place: Place): void {
-    input.value = place.properties.name;
+  function choose(match: Choice): void {
+    if (match.showAll) return match.choose();
+    input.value = match.label;
     syncClearButton();
     closeResults();
-    onChoose(place);
+    showAllOnMap?.reset();
+    match.choose();
   }
 
-  function chooseDigipin(code: string): void {
-    input.value = formatDigipin(code);
-    syncClearButton();
+  function chooseAll(found: Place[]): void {
+    const query = input.value;
     closeResults();
-    onChooseDigipin!(code);
+    showAllOnMap!.show(found, query);
   }
 
   function choices(): Choice[] {
     const code = onChooseDigipin ? parseDigipin(input.value) : undefined;
     const digipin: Choice[] = code
-      ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => chooseDigipin(code) }]
+      ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => onChooseDigipin!(code) }]
+      : [];
+    const pool = isPlaceVisible ? places.filter(isPlaceVisible) : places;
+    const found = findPlaces(pool, input.value);
+    const mapped = findBuildings(index, places, input.value);
+    const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
+      ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
       : [];
     return [
+      ...showAll,
       ...digipin,
-      ...findPlaces(places, input.value).map((place) => ({
+      ...found.map((place) => ({
         id: `place-result-${place.properties.id}`,
-        label: place.properties.name,
+        label: getPlaceName(place),
         detail: CATEGORIES[place.properties.category].label,
-        choose: () => choose(place),
+        choose: () => onChoose(place),
+      })),
+      ...findRooms(roomIndex ?? [], input.value).map(room => ({
+        id: `room-result-${room.building}-${room.id}`,
+        label: room.label,
+        detail: `${room.name} · ${room.floorLabel}`,
+        choose: () => rooms!.choose(room),
+      })),
+      ...buildingRows(mapped).map(({ building, detail }) => ({
+        id: `building-result-${building.osm.replace('/', '-')}`,
+        label: building.name,
+        detail,
+        mapped: true,
+        choose: () => buildings!.choose(building),
       })),
     ];
   }
 
-  function showResults(): void {
+  // Both optional indexes can arrive after a user has highlighted a result.
+  function refreshMatches(): void {
+    if (list.hidden && !status.textContent) return;
+    const active = matches[activeIndex]?.id;
+    const scroll = list.scrollTop;
+    showResults();
+    const next = matches.findIndex(match => match.id === active);
+    if (next >= 0) activate(next);
+    list.scrollTop = scroll;
+  }
+
+  function showResults(searchRooms = false): void {
+    if (searchRooms && rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
+      loadingRooms = true;
+      roomLoadFailed = false;
+      void rooms.load().then(index => {
+        roomIndex = index;
+      }).catch(() => {
+        // A failed request says nothing about which rooms exist. Retry on the next search.
+        roomLoadFailed = true;
+      }).finally(() => {
+        loadingRooms = false;
+        if (roomQuery(input.value)) refreshMatches();
+      });
+    }
     syncClearButton();
     closeResults();
     matches = choices();
     if (matches.length === 0) {
-      if (normalizePlaceQuery(input.value)) status.textContent = 'No matching places.';
+      if (normalizePlaceQuery(input.value)) {
+        if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';
+        else if (roomLoadFailed && roomQuery(input.value)) status.textContent = 'Room search unavailable. Please try again.';
+        else status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
+      }
       return;
     }
 
-    status.textContent = matches.length === 1 ? '1 match' : `${matches.length} matches`;
+    const count = matches.filter((match) => !match.showAll).length;
+    status.textContent = count === 1 ? '1 match' : `${count} matches`;
+    let group: HTMLElement | undefined;
     for (const match of matches) {
-      const option = document.createElement('li');
+      if (match.mapped && !group) {
+        group = document.createElement('li');
+        group.setAttribute('role', 'group');
+        const heading = document.createElement('div');
+        heading.textContent = 'Other mapped buildings';
+        heading.setAttribute('aria-hidden', 'true');
+        group.setAttribute('aria-label', heading.textContent);
+        group.append(heading);
+        list.append(group);
+      }
+      const option = document.createElement(match.mapped ? 'div' : 'li');
       option.id = match.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
       option.textContent = match.label;
-      const detail = document.createElement('span');
-      detail.textContent = match.detail;
-      option.append(detail);
-      option.addEventListener('click', match.choose);
-      list.append(option);
+      if (match.showAll) {
+        option.className = 'place-result-show-all';
+      } else {
+        const detail = document.createElement('span');
+        detail.textContent = match.detail;
+        option.append(detail);
+      }
+      option.addEventListener('click', () => choose(match));
+      options.push(option);
+      (group ?? list).append(option);
     }
     list.hidden = false;
     list.scrollTop = 0;
@@ -98,11 +194,36 @@ export function setUpPlaceSearch(
 
   syncClearButton();
 
+  if (buildings) {
+    input.addEventListener('focus', async () => {
+      loading = true;
+      try {
+        index = parseBuildings(await buildings.load());
+      } catch {
+        index = [];
+      }
+      loading = false;
+      refreshMatches();
+    }, { once: true });
+  }
+
+  function activate(index: number): void {
+    options[activeIndex]?.setAttribute('aria-selected', 'false');
+    activeIndex = index;
+    const option = options[index]!;
+    option.setAttribute('aria-selected', 'true');
+    input.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({ block: 'nearest' });
+  }
+
   // Keep focus on the combobox while a pointer interacts with results or the clear button.
   list.addEventListener('mousedown', (event) => event.preventDefault());
   clearButton.addEventListener('mousedown', (event) => event.preventDefault());
   clearButton.addEventListener('click', clear);
-  input.addEventListener('input', showResults);
+  input.addEventListener('input', () => {
+    showAllOnMap?.reset();
+    showResults(true);
+  });
   input.addEventListener('blur', closeResults);
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
@@ -113,27 +234,33 @@ export function setUpPlaceSearch(
       return;
     }
     if (event.key === 'Enter' && !list.hidden) {
-      const match = matches[Math.max(0, activeIndex)];
+      // Enter without picking a row still opens the first place, as it did
+      // before "Show all" was added above it.
+      const match = activeIndex >= 0 ? matches[activeIndex] : matches.find((choice) => !choice.showAll);
       if (match) {
         event.preventDefault();
-        match.choose();
+        choose(match);
       }
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    if (list.hidden) showResults();
+    if (list.hidden) showResults(true);
     if (matches.length === 0) return;
 
     event.preventDefault();
-    list.children[activeIndex]?.setAttribute('aria-selected', 'false');
     if (event.key === 'ArrowDown') {
-      activeIndex = (activeIndex + 1) % matches.length;
+      activate((activeIndex + 1) % matches.length);
     } else {
-      activeIndex = (Math.max(activeIndex, 0) + matches.length - 1) % matches.length;
+      activate((Math.max(activeIndex, 0) + matches.length - 1) % matches.length);
     }
-    const option = list.children[activeIndex]!;
-    option.setAttribute('aria-selected', 'true');
-    input.setAttribute('aria-activedescendant', option.id);
-    option.scrollIntoView({ block: 'nearest' });
   });
+
+  return {
+    refresh(): void {
+      if (!normalizePlaceQuery(input.value)) return;
+      const scroll = list.scrollTop;
+      showResults();
+      list.scrollTop = scroll;
+    },
+  };
 }

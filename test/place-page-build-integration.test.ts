@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, readdirSync, writeFileSync } from 'no
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { buildFixture, removeFixture } from './build-fixture.ts';
+import { buildFixture, noChromium, removeFixture } from './build-fixture.ts';
 
 const repo=process.cwd();
 const base='/';
@@ -15,7 +15,7 @@ function build(dir:string,env:Record<string,string>={}) {
   return spawnSync(process.execPath,['scripts/build-place-pages.ts'],{cwd:dir,env:{...process.env,PLACE_BASE:base,SITE_ORIGIN:'https://example.test',VITE_MAP_BASE:mapBase,PLACE_IMAGE_CACHE:join(repo,'.place-image-cache'),...env},encoding:'utf8',timeout:90000});
 }
 
-test('one failed image is logged and isolated while all other pages and images are emitted',()=>{
+test('one failed image is logged and isolated while all other pages and images are emitted',{skip:noChromium},()=>{
   {
     const fullPlaces=JSON.parse(readFileSync(join(dir,'data/places.geojson'),'utf8')) as {type:string,features:{properties:{id:string,name:string}}[]};
     const subset={...fullPlaces,features:fullPlaces.features.slice(0,3)};
@@ -69,7 +69,7 @@ test('invalid retirement targets fail the page build before publishing a broken 
   }
 });
 
-test('preview cache keeps images after unrelated src edits and prunes unused entries', () => {
+test('preview cache keeps images after unrelated src edits and prunes unused entries', { skip: noChromium }, () => {
   const fullPlaces = JSON.parse(readFileSync(join(dir, 'data/places.geojson'), 'utf8')) as {
     type: string;
     features: { properties: { id: string } }[];

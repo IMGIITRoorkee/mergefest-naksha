@@ -13,8 +13,15 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { chromium } from 'playwright';
 
-const inputs = ['scripts', 'src', 'data', 'index.html', 'vite.config.ts', 'public'];
+/** Reason to skip a test that opens Chromium on a computer without it. CI always runs them. */
+export const noChromium: string | false = process.env.CI ? false : await chromium.launch().then(
+  async (browser) => { await browser.close(); return false as const; },
+  () => 'needs Chromium: npx playwright install chromium --only-shell',
+);
+
+const inputs = ['scripts', 'src', 'data', 'index.html', 'cards.html', 'package.json', 'vite.config.ts', 'public'];
 const FIXTURE_PREFIX = 'naksha-page-fixture-';
 const STALE_FIXTURE_MS = 60 * 60 * 1000;
 

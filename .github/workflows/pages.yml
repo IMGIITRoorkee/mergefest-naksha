@@ -15,6 +15,12 @@ concurrency:
   group: gh-pages
   cancel-in-progress: false
 
+# Bump when the tiles' layers change (v2: building uses, v3: sports markings, v4: building index,
+# v5: building heights, v6: path details),
+# so a merge rebuilds them instead of restoring tiles the new check:map would reject.
+env:
+  BASEMAP: basemap-v6
+
 jobs:
   publish:
     permissions:
@@ -38,12 +44,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
+      # Raise the number in BASEMAP (top of this file) when check:map needs something older tiles don't have.
+      # The next publish then builds new ones instead of failing on the old.
       - name: Find the last checked basemap
         id: map
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-v1-"))][0].tagName // ""')
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith(env.BASEMAP + "-"))][0].tagName // ""')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [[ -z "$tag" || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "rebuild=true" >> "$GITHUB_OUTPUT"
@@ -59,7 +67,8 @@ jobs:
           gh release download "$TAG" -p map.tar.gz
           mkdir -p public
           tar -xzf map.tar.gz -C public
-          npm run check:map
+          # The last published archive may predate campus.svg. Fresh builds require it.
+          npm run check:map -- --allow-legacy
       - run: npm test
       - uses: actions/cache@v4
         with:
@@ -70,6 +79,9 @@ jobs:
         env:
           PLACE_BASE: /${{ github.event.repository.name }}/
           SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
+          # Optional: an ArcGIS Location Platform key, restricted to this site's
+          # address, for sharp Esri satellite photos. Without it, Sentinel-2.
+          VITE_ESRI_KEY: ${{ secrets.ESRI_KEY }}
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
       - if: steps.map.outputs.rebuild == 'true'
         name: Save the checked basemap
@@ -77,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar -czf map.tar.gz -C public map
-          gh release create "basemap-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
+          gh release create "$BASEMAP-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4

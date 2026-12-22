@@ -1,3 +1,5 @@
+import { EVENT_HASH_PREFIX } from './event-link.ts';
+
 /**
  * Parses a place id from a URL hash (for example "#central-library" -> "central-library").
  * Returns undefined when the hash is empty or cannot be decoded.
@@ -6,8 +8,8 @@ export function parsePlaceId(hash: string): string | undefined {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
-  // "#pin=..." is a dropped pin's link, not a place.
-  if (trimmed.startsWith('pin=')) return undefined;
+  // Pin and event links have their own hash prefixes.
+  if (trimmed.startsWith('pin=') || trimmed.startsWith(EVENT_HASH_PREFIX)) return undefined;
 
   try {
     const decoded = decodeURIComponent(trimmed).trim();
@@ -26,6 +28,8 @@ export function parsePlacePath(pathname: string): string | undefined {
 
 /** Hash selection wins when present; clearing it on a place page returns to that page's place. */
 export function selectedPlaceId(pathname: string, hash: string): string | undefined {
+  // A dropped pin on a place page isn't the page's place.
+  if (hash.startsWith('#pin=')) return undefined;
   return parsePlaceId(hash) ?? parsePlacePath(pathname);
 }
 

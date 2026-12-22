@@ -14,6 +14,7 @@ import { join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { escapeHtml, retiredPageHtml } from './place-page-html.ts';
 import { placePreviewReadinessError } from './place-preview-readiness.ts';
+import { CATEGORIES, type Category } from '../src/categories.ts';
 import { validateRetiredPlaceIds } from '../src/place-ids.ts';
 
 const base = (process.env.PLACE_BASE ?? '/').replace(/\/?$/, '/');
@@ -37,16 +38,6 @@ if (retirementErrors.length) {
   throw new Error(`data/retired-place-ids.json has problems:\n${retirementErrors.join('\n')}`);
 }
 
-const categories: Record<string, string> = {
-  academic: 'Academic',
-  bhawan: 'Bhawan',
-  food: 'Food',
-  'student-life': 'Student life',
-  sports: 'Sports',
-  health: 'Health',
-  services: 'Services',
-  landmark: 'Landmark',
-};
 const urls: string[] = [];
 const output = 'dist/place';
 const imageCache = process.env.PLACE_IMAGE_CACHE ?? '.place-image-cache';
@@ -85,6 +76,8 @@ const rendererFiles = [
   'src/main.ts',
   'src/spread-dots.ts',
   'src/building-highlight.ts',
+  'src/building-use.ts',
+  'src/i18n.ts',
   'src/campus.ts',
   'src/style.css',
   'scripts/build-place-pages.ts',
@@ -102,7 +95,7 @@ if (existsSync(output)) rmSync(output, { recursive: true, force: true });
 
 for (const place of places.features) {
   const { id, name, category } = place.properties;
-  const label = categories[category] ?? category;
+  const label = CATEGORIES[category as Category]?.label ?? category;
   const path = `${base}place/${id}/`;
   const url = new URL(path, origin).href;
   const title = `${name} · ${label} | Naksha`;
@@ -128,6 +121,9 @@ for (const place of places.features) {
     'style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;' +
     'padding:8px 12px;border-radius:6px">Back to the map</a></body>';
   const template = readFileSync('dist/index.html', 'utf8')
+    // This page has its own link preview tags, and is two folders below the home page.
+    .replace(/\s*<meta (?:property="og:|name="twitter:)[^>]*>/g, '')
+    .replaceAll('href="./favicon.svg"', `href="${escapeHtml(base)}favicon.svg"`)
     .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`)
     .replace(
       /<meta name="description" content="[^"]*"\s*\/>/,

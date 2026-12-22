@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import test from 'node:test';
-import { buildFixture, removeFixture } from './build-fixture.ts';
+import { buildFixture, noChromium, removeFixture } from './build-fixture.ts';
 
 const base='/';
 const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.geojson':'application/geo+json','.png':'image/png','.mjs':'text/javascript','.pbf':'application/x-protobuf'};
-test('static place navigation, map return, browser back/forward, refresh and hash links',async(t)=>{
+test('static place navigation, map return, browser back/forward, refresh and hash links',{skip:noChromium},async(t)=>{
   const fixture=buildFixture({ images: false });
   t.after(()=>removeFixture(fixture));
   const root=resolve(fixture,'dist');

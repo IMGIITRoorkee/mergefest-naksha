@@ -27,10 +27,10 @@ function entranceLabel({ entrance, access, wheelchair }: Record<string, unknown>
 }
 
 /** The tile buffer can repeat a node. Keep one marker per OSM node in a stable order. */
-export function entrancesFor(building: string, features: Pick<Feature, 'geometry' | 'properties'>[]): Entrance[] {
+export function entrancesFor(buildings: readonly string[], features: Pick<Feature, 'geometry' | 'properties'>[]): Entrance[] {
   const doors = new Map<string, Entrance>();
   for (const { geometry, properties } of features) {
-    if (geometry.type !== 'Point' || properties?.building !== building || !properties.entrance) continue;
+    if (geometry.type !== 'Point' || !properties?.entrance || !buildings.includes(properties.building)) continue;
     const { osm, entrance } = properties;
     if (entrance === 'no' || typeof osm !== 'string' || !/^node\/\d+$/.test(osm)) continue;
     doors.set(osm, { osm, point: geometry.coordinates as LngLat, label: entranceLabel(properties) });

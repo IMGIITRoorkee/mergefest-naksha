@@ -65,6 +65,11 @@
   break-inside: avoid;
 }
 
+.print-no-background {
+  margin: 0 0 2mm;
+  font-size: 8.5pt;
+}
+
 .print-footer {
   margin: 3mm 0 0;
   font-size: 8pt;
