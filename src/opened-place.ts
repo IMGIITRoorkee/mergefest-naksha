@@ -1,11 +1,11 @@
 import type { Place } from './places.ts';
 
 /**
- * The open popup and its place. They're set and cleared together, so a place
+ * The open popup and its directory place, if any. Mapped buildings have no directory entry. They're set and cleared together, so a place
  * is never left behind after its popup has closed.
  */
 export class OpenedPlace<Popup> {
-  #open: { popup: Popup; place: Place } | undefined;
+  #open: { popup: Popup; place: Place | undefined } | undefined;
 
   get popup(): Popup | undefined {
     return this.#open?.popup;
@@ -15,7 +15,7 @@ export class OpenedPlace<Popup> {
     return this.#open?.place;
   }
 
-  opened(popup: Popup, place: Place): void {
+  opened(popup: Popup, place: Place | undefined): void {
     this.#open = { popup, place };
   }
 

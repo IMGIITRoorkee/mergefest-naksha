@@ -8,8 +8,9 @@ const expected = places.features.map(({ properties: { name, category } }) => ({
   name, color: parseInt(CATEGORIES[category].color.slice(1), 16),
 }));
 
-const test = base.extend({
-  page: async ({ page, context, baseURL }, use) => {
+const test = base.extend<{ startOnMap: boolean }>({
+  startOnMap: [true, { option: true }],
+  page: async ({ page, context, baseURL, startOnMap }, use) => {
     const errors: string[] = [];
     context.on('console', message => {
       if (message.type() === 'error') errors.push(message.text());
@@ -29,11 +30,114 @@ const test = base.extend({
       errors.push(socket.url());
       return socket.close();
     });
-    await page.goto('/');
-    await expect(page.locator('.fallback-label')).toHaveCount(expected.length);
+    if (startOnMap) {
+      await page.goto('/');
+      await expect(page.locator('.fallback-label')).toHaveCount(expected.length);
+    }
     await use(page);
     expect(errors, 'Console errors, uncaught exceptions or off-site requests').toEqual([]);
   },
+});
+
+// SBI is closed on the pinned Sunday and opens at 10:00 IST on Monday.
+const liveTime = new Date('2026-12-20T05:30:00Z');
+const chosenLink = '/?time=2026-12-21T11:00#sbi';
+
+test.describe('opening hours without WebGL2', () => {
+  test.use({ startOnMap: false });
+
+  test('a chosen-time link filters the directory and reset restores live hours', async ({ page }) => {
+    await page.addInitScript(() => {
+      const canvas = HTMLCanvasElement.prototype;
+      canvas.getContext = new Proxy(canvas.getContext, {
+        apply: (getContext, element, args) =>
+          args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+      });
+    });
+    await page.clock.setFixedTime(liveTime);
+    await page.goto(chosenLink);
+    const directory = page.locator('#no-webgl');
+    const bankRow = directory.locator('#places-list').getByRole('button', {
+      name: 'State Bank of India', exact: true, includeHidden: true,
+    });
+    const details = directory.locator('#no-webgl-place-details');
+    const hours = details.locator('.place-hours');
+    const firstDay = details.locator('tr[aria-current="date"] th');
+    const categories = directory.locator('#text-category-filters');
+    await expect(page.locator('#open-at-banner')).toContainText('Previewing');
+    await expect(bankRow).toBeVisible();
+    await expect(directory.getByRole('button', { name: 'Rajendra Bhawan', exact: true })).toHaveCount(0);
+    await expect(hours).toHaveAttribute('data-state', 'open');
+    await details.getByText('Weekly hours', { exact: true }).click();
+    await expect(firstDay).toHaveText(/Mon/);
+
+    await categories.getByRole('checkbox', { name: 'Services' }).uncheck();
+    await expect(bankRow).toBeHidden();
+    await expect(details).toContainText('The Services category is hidden by your filters.');
+    await expect(hours).toHaveAttribute('data-state', 'open');
+    await categories.getByRole('checkbox', { name: 'Services' }).check();
+
+    // Keep the same place in both entries to exercise time-only navigation.
+    await page.evaluate(() => history.pushState(history.state, '', location.href));
+    const openAt = page.getByRole('button', { name: 'Open at…' });
+    await openAt.focus();
+    await page.keyboard.press('Enter');
+    const input = page.getByLabel('Date & time (IST)');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('2026-12-21T11:00');
+    await input.fill('2026-12-21T17:30');
+    await page.getByRole('button', { name: 'Apply', exact: true }).press('Enter');
+    await expect(bankRow).toBeHidden();
+    await expect(details).toContainText('This place has no matching opening hours for the selected time.');
+    await expect(hours).toHaveAttribute('data-state', 'closed');
+
+    await page.getByRole('button', { name: 'Reset to now' }).click();
+    await expect(page).toHaveURL(/\/#sbi$/);
+    await expect(page.locator('#open-at-banner')).toBeHidden();
+    await expect(bankRow).toBeVisible();
+    await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Sun/);
+    await expect(details.getByText('This place has no matching opening hours for the selected time.')).toBeHidden();
+
+    await page.goBack();
+    await expect(page.locator('#open-at-banner')).toContainText('11:00');
+    await expect(hours).toHaveAttribute('data-state', 'open');
+    await expect(firstDay).toHaveText(/Mon/);
+    await page.goForward();
+    await expect(page.locator('#open-at-banner')).toBeHidden();
+    await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Sun/);
+
+    await page.goto('/?time=2026-12-21T17:30#sbi');
+    await expect(bankRow).toBeHidden();
+    await expect(details.getByRole('heading', { name: 'State Bank of India' })).toBeVisible();
+    await expect(details).toContainText('This place has no matching opening hours for the selected time.');
+  });
+});
+
+test('the map recovers the time last applied in the text directory', async ({ page }) => {
+  await page.clock.setFixedTime(liveTime);
+  await page.goto(chosenLink);
+  const bankLabel = page.locator('.fallback-label').filter({ hasText: 'State Bank of India' });
+  await expect(bankLabel).toBeVisible();
+  const canvas = page.locator('.maplibregl-canvas');
+  const context = await canvas.evaluateHandle((element: HTMLCanvasElement) =>
+    element.getContext('webgl2')?.getExtension('WEBGL_lose_context'));
+  await context.evaluate(extension => extension!.loseContext());
+
+  const directory = page.locator('#no-webgl');
+  await expect(directory).toBeVisible();
+  await expect(directory.locator('.place-hours')).toHaveAttribute('data-state', 'open');
+  await page.getByRole('button', { name: 'Open at…' }).click();
+  await page.getByLabel('Date & time (IST)').fill('2026-12-21T17:30');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(directory.locator('.place-hours')).toHaveAttribute('data-state', 'closed');
+
+  await context.evaluate(extension => extension!.restoreContext());
+  await expect(directory).toBeHidden();
+  await expect(bankLabel).toBeHidden();
+  await expect(page.locator('.maplibregl-popup .place-hours')).toHaveAttribute('data-state', 'closed');
+  await expect(page).toHaveURL(/time=2026-12-21T17%3A30#sbi$/);
 });
 
 // The fallback labels sit 10 CSS pixels below the dots. Hide overlays only for

@@ -1,4 +1,4 @@
-import { distanceMeters, distanceToCampusBoundary, isOnCampus, type LngLat } from './campus.ts';
+import { distanceMeters, distanceToCampusBoundary, isOnCampus, MAP_BOUNDS, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
 import { normalizePlaceQuery } from './search.ts';
@@ -159,6 +159,16 @@ export function isPlaceId(value: unknown): value is string {
 
 export const SAME_NAME_RADIUS_METERS = 100;
 export const SAME_SPOT_METERS = 5;
+
+/** Neighbouring places just outside the IITR campus outline that still belong on the map. */
+export const NEIGHBOURING_PLACE_IDS = new Set([
+  'central-building-research-institute',
+]);
+
+function isWithinMapBounds([lng, lat]: LngLat): boolean {
+  const [[minLng, minLat], [maxLng, maxLat]] = MAP_BOUNDS;
+  return lng >= minLng && lng <= maxLng && lat >= minLat && lat <= maxLat;
+}
 
 export interface PlaceToCompare {
   label: string;
@@ -335,6 +345,15 @@ export function validatePlaces(data: unknown): string[] {
       !coords.every((n) => typeof n === 'number' && Number.isFinite(n))
     ) {
       errors.push(`${label}: "coordinates" must be [longitude, latitude].`);
+    } else if (typeof props.id === 'string' && NEIGHBOURING_PLACE_IDS.has(props.id)) {
+      if (!isWithinMapBounds(coords as LngLat)) {
+        const flipped = isWithinMapBounds([coords[1], coords[0]] as LngLat);
+        errors.push(
+          flipped
+            ? `${label}: longitude and latitude are swapped. GeoJSON puts longitude (about 77.89) first.`
+            : `${label}: is outside the map bounds.`,
+        );
+      }
     } else if (!isOnCampus(coords as LngLat)) {
       const flipped = isOnCampus([coords[1], coords[0]] as LngLat);
       errors.push(
