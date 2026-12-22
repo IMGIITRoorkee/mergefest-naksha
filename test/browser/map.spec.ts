@@ -77,6 +77,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(hours).toHaveAttribute('data-state', 'open');
     await categories.getByRole('checkbox', { name: 'Services' }).check();
 
+    // Keep the same place in both entries to exercise time-only navigation.
+    await page.evaluate(() => history.pushState(history.state, '', location.href));
     const openAt = page.getByRole('button', { name: 'Open at…' });
     await openAt.focus();
     await page.keyboard.press('Enter');
@@ -88,6 +90,12 @@ test.describe('opening hours without WebGL2', () => {
     await expect(bankRow).toBeHidden();
     await expect(details).toContainText('This place has no matching opening hours for the selected time.');
     await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Mon/);
+
+    await openAt.click();
+    await input.fill('2026-12-22T10:30');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(firstDay).toHaveText(/Tue/);
 
     await page.getByRole('button', { name: 'Reset to now' }).click();
     await expect(page).toHaveURL(/\/#sbi$/);
@@ -97,11 +105,37 @@ test.describe('opening hours without WebGL2', () => {
     await expect(firstDay).toHaveText(/Sun/);
     await expect(details.getByText('This place has no matching opening hours for the selected time.')).toBeHidden();
 
+    await page.goBack();
+    await expect(page.locator('#open-at-banner')).toContainText('11:00');
+    await expect(hours).toHaveAttribute('data-state', 'open');
+    await expect(firstDay).toHaveText(/Mon/);
+    await page.goForward();
+    await expect(page.locator('#open-at-banner')).toBeHidden();
+    await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Sun/);
+
     await page.goto('/?time=2026-12-21T17:30#sbi');
     await expect(bankRow).toBeHidden();
     await expect(details.getByRole('heading', { name: 'State Bank of India' })).toBeVisible();
     await expect(details).toContainText('This place has no matching opening hours for the selected time.');
   });
+});
+
+test('the popup weekly hours follow the selected date and reset to today', async ({ page }) => {
+  await page.clock.setFixedTime(liveTime);
+  await page.goto(chosenLink);
+  const popup = page.locator('.maplibregl-popup');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  const firstDay = popup.locator('tr[aria-current="date"] th');
+  await expect(firstDay).toHaveText(/Mon/);
+
+  await page.getByRole('button', { name: 'Open at…' }).click();
+  await page.getByLabel('Date & time (IST)').fill('2026-12-22T10:30');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(firstDay).toHaveText(/Tue/);
+
+  await page.getByRole('button', { name: 'Reset to now' }).click();
+  await expect(firstDay).toHaveText(/Sun/);
 });
 
 test('the map recovers the time last applied in the text directory', async ({ page }) => {
@@ -217,3 +251,67 @@ for (const width of [1280, 360]) {
     });
   });
 }
+
+for (const view of ['search', 'list']) {
+  test(`Open now updates the visible ${view} at closing time`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-21T15:59:50+05:30') });
+    await page.reload();
+    await page.locator('#open-now-toggle').click();
+    const input = page.locator('#place-search');
+    const list = page.locator('#place-list .place-list-body');
+    if (view === 'search') await input.fill('State Bank');
+    else {
+      await page.locator('#place-list-button').click();
+      await list.locator('[data-place-id="central-library"]').focus();
+    }
+    const results = view === 'search' ? page.locator('#place-search-results') : list;
+    await expect(results).toContainText('State Bank');
+    const scroll = await results.evaluate(el => (el.scrollTop = 30, el.scrollTop));
+    await page.clock.fastForward(25_000);
+    await expect(results).not.toContainText('State Bank');
+    expect(await results.evaluate(el => el.scrollTop)).toBe(scroll);
+    if (view === 'search') {
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('State Bank');
+    } else {
+      await expect(list.locator('[data-place-id="central-library"]')).toBeFocused();
+    }
+  });
+}
+
+test('Open now adds newly open matches without retyping', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
+  await page.reload();
+  await page.locator('#open-now-toggle').click();
+  await page.locator('#place-search').fill('State Bank');
+  const results = page.locator('#place-search-results');
+  await expect(results).not.toContainText('State Bank');
+  await page.clock.fastForward(25_000);
+  await expect(results).toContainText('State Bank');
+});
+
+test('Back and Forward restore the preview clock, including live entries', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T09:00:00+05:30'));
+  await page.goto('/?time=2026-12-21T10:00#sbi');
+  const banner = page.locator('#open-at-banner');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Open · closes');
+  await page.locator('#place-list-button').click();
+  await page.locator('#place-list [data-place-id="central-library"]').click();
+  await expect(page).toHaveURL(/#central-library$/);
+  await page.locator('#open-at-button').click();
+  await page.locator('#open-at-input').fill('2026-12-21T23:00');
+  await page.locator('#open-at-apply').click();
+  await expect(banner).toContainText('23:00');
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await expect(popup).toContainText('Open · closes');
+  await page.goForward();
+  await expect(banner).toContainText('23:00');
+  await expect(popup).toContainText('Central Library');
+  await page.locator('#open-at-reset').click();
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await page.goForward();
+  await expect(banner).toBeHidden();
+});

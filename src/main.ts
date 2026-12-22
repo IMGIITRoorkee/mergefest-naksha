@@ -539,17 +539,22 @@ function syncChosenTimeUi(): void {
   openNowButton.setAttribute('aria-pressed', String(openNowOnly && !chosenTime && openAtPicker.hidden));
 }
 
-function setChosenTime(next: Date | undefined, openOnly = next !== undefined): void {
-  const url = new URL(window.location.href);
-  if (next) url.searchParams.set('time', formatIstInputValue(next));
-  else url.searchParams.delete('time');
-  window.history.replaceState(window.history.state, '', url);
-  applyChosenTime(next, openOnly);
+// A history entry can change the time without changing the selected place.
+function restoreTimeFromLocation(): void {
+  const preview = previewTimeFrom(location.search);
+  if (preview === (chosenTime?.getTime() ?? null)) return;
+  setChosenTime(preview === null ? undefined : new Date(preview), { updateUrl: false });
 }
 
-function applyChosenTime(next: Date | undefined, openOnly = next !== undefined): void {
+function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, updateUrl = true } = {}): void {
   chosenTime = next;
   openNowOnly = openOnly;
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set('time', formatIstInputValue(next));
+    else url.searchParams.delete('time');
+    window.history.replaceState(window.history.state, '', url);
+  }
   syncChosenTimeUi();
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
@@ -580,7 +585,7 @@ function focusOpenAt(): void {
 
 openNowButton.addEventListener('click', () => {
   if (!openAtPicker.hidden) setPickerOpen(false);
-  if (chosenTime) setChosenTime(undefined, true);
+  if (chosenTime) setChosenTime(undefined, { openOnly: true });
   else {
     openNowOnly = !openNowOnly;
     syncChosenTimeUi();
@@ -728,13 +733,7 @@ function chooseEventDay(day: string | null): void {
 
 syncEventPreviewNote();
 // Date-only history entries can have the same place hash.
-window.addEventListener('popstate', () => {
-  syncEventDayFromLocation();
-  const time = previewTimeFrom(location.search);
-  if (time !== (chosenTime?.getTime() ?? null)) {
-    applyChosenTime(time === null ? undefined : new Date(time));
-  }
-});
+window.addEventListener('popstate', syncEventDayFromLocation);
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
@@ -784,6 +783,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
+    restoreTimeFromLocation();
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     syncFallbackFromLocation();
@@ -1067,6 +1067,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let placeListController: { refresh: () => void } | undefined;
   let placeSearchController: { refresh: () => void } | undefined;
 
+  function startOpenNowTimer(): number {
+    let previous = openPlaceIds(effectiveTime());
+    return window.setInterval(() => {
+      applyMapFilters();
+      const current = openPlaceIds(effectiveTime());
+      if (current.length === previous.length && current.every((id, i) => id === previous[i])) return;
+      previous = current;
+      // The popup has its own status timer. Reopening it would interrupt keyboard users.
+      placeListController?.refresh();
+      if (document.activeElement === searchInput) placeSearchController?.refresh();
+    }, 15_000);
+  }
+
   function refreshOpenViews(): void {
     applyMapFilters();
     placeListController?.refresh();
@@ -1081,7 +1094,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     lighting.setPreviewTime(chosenTime?.getTime() ?? null);
     syncMapToolbar(mapToolbar, true, openNowOnly);
     window.clearInterval(openNowTimer);
-    openNowTimer = openNowOnly && !chosenTime ? window.setInterval(applyMapFilters, 15_000) : undefined;
+    openNowTimer = openNowOnly && !chosenTime ? startOpenNowTimer() : undefined;
     refreshOpenViews();
   }
 
@@ -1877,6 +1890,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function syncFromLocation(): void {
+    restoreTimeFromLocation();
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     if (!noWebgl.hidden) return syncFallbackFromLocation();
@@ -2239,6 +2253,7 @@ function appendHours(
   const schedule = raw && parseOpeningHours(raw);
   if (!schedule) return;
 
+  const placeClosures = closures.filter((closure) => closure.place === placeId);
   const hours = document.createElement('p');
   hours.className = 'place-hours';
   root.append(hours);
@@ -2264,7 +2279,7 @@ function appendHours(
     const isCustom = chosenTime !== undefined;
     const now = effectiveTime();
     const status = getOpeningStatus(schedule, now, holidays, isCustom);
-    const closed = isClosedNow(placeId, now.getTime());
+    const closed = isClosedAt(placeClosures, now.getTime());
     const text = closed ? 'Closed now' : status.text;
 
     if (hours.textContent !== text) hours.textContent = text;
@@ -2280,7 +2295,7 @@ function appendHours(
     const today = dateInIst(now);
     if (today === displayedDate) return;
     displayedDate = today;
-    const week = formatWeeklyHours(schedule, now, holidays);
+    const week = formatWeeklyHours(schedule, now, holidays, placeClosures);
     if (!week.length) {
       details.remove();
       return;
@@ -2289,7 +2304,7 @@ function appendHours(
     // Keep the disclosure open and focused when the dates roll over at midnight.
     if (!details.parentElement) hours.after(details);
     table.replaceChildren();
-    for (const { day, hours, note } of week) {
+    for (const { day, hours, closureHours, note } of week) {
       const row = table.insertRow();
       if (row.rowIndex === 0) row.setAttribute('aria-current', 'date');
       const label = document.createElement('th');
@@ -2298,6 +2313,11 @@ function appendHours(
       row.append(label);
       const cell = row.insertCell();
       cell.textContent = hours;
+      if (closureHours !== undefined) {
+        const small = document.createElement('small');
+        small.textContent = `Closed ${closureHours}`;
+        cell.append(small);
+      }
       if (note !== undefined) {
         const small = document.createElement('small');
         small.textContent = note;

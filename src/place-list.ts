@@ -41,8 +41,11 @@ export function setUpPlaceList(
   const myLists = document.createElement('section');
   const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName);
 
+  body.append(myLists);
+
   function renderBody(): void {
-    body.replaceChildren(myLists);
+    // Leave the saved-list controls mounted so a clock tick cannot blur them.
+    while (myLists.nextSibling) myLists.nextSibling.remove();
     const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     for (const group of groupPlaces(visiblePlaces)) {
       const { label, color, darkColor } = CATEGORIES[group.category];
@@ -87,7 +90,20 @@ export function setUpPlaceList(
     title.focus();
   });
 
-  return { refresh: renderBody };
+  return {
+    refresh() {
+      if (!dialog.open) return;
+      const scroll = body.scrollTop;
+      const focused = document.activeElement;
+      const id = focused instanceof HTMLButtonElement && body.contains(focused) ? focused.dataset.placeId : undefined;
+      renderBody();
+      if (id) {
+        const button = body.querySelector<HTMLButtonElement>(`button[data-place-id="${CSS.escape(id)}"]`);
+        (button ?? title).focus({ preventScroll: true });
+      }
+      body.scrollTop = scroll;
+    },
+  };
 }
 
 /** Shows an accessible chooser when multiple place dots overlap. */
