@@ -8,6 +8,7 @@ import { TILE_BOUNDS } from '../src/campus.ts';
 import { classifyBuildings, summarize } from './classify-buildings.ts';
 import { buildingIndex, tilePaths, toTileFeatures } from './map-data.ts';
 import { fontRanges, mapInputs } from './map-inputs.ts';
+import { mapSearchIndex } from './map-search.ts';
 import { checkMap } from './check-map.ts';
 import { sportsMarkings } from './sports-fields.ts';
 import { campusSvg } from './campus-svg.ts';
@@ -37,6 +38,7 @@ try {
   console.table(summarize(uses));
   const features = toTileFeatures(data.features, uses);
   const buildings = buildingIndex(features);
+  const search = mapSearchIndex(features, buildings);
   const overview = campusSvg(features);
   const { markings, skipped } = sportsMarkings(data.features);
   for (const { osm, what, reason } of skipped) console.warn(`Left plain: ${osm} (${what}): ${reason}`);
@@ -47,6 +49,7 @@ try {
     '--clip-bounding-box=' + bounds, '-e', output, geojson,
   ], { stdio: 'inherit' });
   rmSync(join(output, 'metadata.json'));
+  writeFileSync(join(output, 'map-search.json'), JSON.stringify(search));
   writeFileSync(join(output, 'buildings.json'), JSON.stringify(buildings));
   writeFileSync(join(output, 'campus.svg'), overview);
   writeFileSync(join(output, 'inputs.sha256'), mapInputs(places.features) + '\n');

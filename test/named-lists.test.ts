@@ -97,3 +97,28 @@ test('keeps persisted lists and uses session edits when writes fail', () => {
   assert.deepEqual(lists.all(), [{ id: list.id, name: 'Study', placeIds: ['library'] }]);
   assert.deepEqual(openNamedPlaceLists(identity, () => storage).all(), [list]);
 });
+
+test('saving a shared list never changes a list with the same name', () => {
+  const storage = memoryStorage();
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const mine = create(lists, 'First week');
+  lists.setMembership(mine.id, 'pool', true);
+  const before = lists.all()[0];
+
+  assert.equal(lists.findCopy('first week', ['library', 'sbi']), undefined);
+  const second = lists.saveCopy('first week', ['library', 'sbi']);
+  const third = lists.saveCopy('First week', ['sbi']);
+  assert.deepEqual([second.name, third.name], ['first week (2)', 'First week (3)']);
+  assert.deepEqual(openNamedPlaceLists(identity, () => storage).all(), [before, second, third]);
+});
+
+test('a shared list is saved once, whatever the order of its places', () => {
+  const lists = openNamedPlaceLists(identity, blocked);
+  assert.equal(lists.findCopy('Trip', ['library', 'sbi']), undefined);
+  assert.deepEqual(lists.all(), []);
+  const saved = lists.saveCopy('Trip', ['library', 'sbi']);
+  assert.deepEqual(lists.findCopy('trip', ['sbi', 'library']), saved);
+  assert.deepEqual(lists.saveCopy('Trip', ['sbi', 'library']), saved);
+  assert.equal(lists.findCopy('Trip', ['library']), undefined);
+  assert.deepEqual(lists.all(), [saved]);
+});

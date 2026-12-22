@@ -92,7 +92,7 @@ export function openSavedPlaces(
   };
 }
 
-interface NamedPlaceList {
+export interface NamedPlaceList {
   readonly id: string;
   readonly name: string;
   readonly placeIds: readonly string[];
@@ -106,6 +106,10 @@ export interface NamedPlaceLists {
   rename(id: string, name: string): NameResult;
   remove(id: string): void;
   setMembership(id: string, placeId: string, included: boolean): void;
+  /** The list already saved with this name, or this name and a number, and the same places. */
+  findCopy(name: string, placeIds: readonly string[]): NamedPlaceList | undefined;
+  /** Saves a shared list. A taken name gets a number, so no other list is changed. */
+  saveCopy(name: string, placeIds: readonly string[]): NamedPlaceList;
 }
 
 export function openNamedPlaceLists(
@@ -155,14 +159,37 @@ export function openNamedPlaceLists(
       write(lists.map((other) => (other.id === id ? list : other)));
       return { list };
     }
-    const list = { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), name: trimmed, placeIds: [] };
-    write([...lists, list]);
-    return { list };
+    return { list: addList(trimmed, []) };
+  }
+
+  /** Goes through "Name", "Name (2)", "Name (3)"… to a list with these places or a free name. */
+  function findSlot(name: string, placeIds: readonly string[]): { name: string; saved?: NamedPlaceList } {
+    const wanted = new Set(placeIds);
+    const byName = new Map(read().map((list) => [list.name.toLowerCase(), list]));
+    for (let number = 1; ; number += 1) {
+      const candidate = number === 1 ? name.trim() : `${name.trim()} (${number})`;
+      const saved = byName.get(candidate.toLowerCase());
+      if (!saved) return { name: candidate };
+      if (saved.placeIds.length === wanted.size && saved.placeIds.every((id) => wanted.has(id))) {
+        return { name: saved.name, saved };
+      }
+    }
+  }
+
+  function addList(name: string, placeIds: readonly string[]): NamedPlaceList {
+    const list = { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), name, placeIds };
+    write([...read(), list]);
+    return list;
   }
 
   return {
     all: read,
     create: saveName,
+    findCopy: (name, placeIds) => findSlot(name, placeIds).saved,
+    saveCopy(name, placeIds) {
+      const slot = findSlot(name, placeIds);
+      return slot.saved ?? addList(slot.name, placeIds);
+    },
     rename: (id, name) => saveName(name, id),
     remove(id) {
       write(read().filter((list) => list.id !== id));
