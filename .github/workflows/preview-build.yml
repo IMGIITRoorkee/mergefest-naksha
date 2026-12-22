@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -24,7 +27,10 @@ jobs:
       - name: Use the site's tiles when available
         id: map
         run: |
-          if curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE'; then
+          map="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map"
+          if git diff --quiet HEAD^1 HEAD -- scripts/map-data.ts scripts/build-map.ts scripts/check-map.ts src/campus.ts &&
+             curl -fsSL "$map/fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE' &&
+             curl -fsSL "$map/buildings.json" | jq -se '.[0] | type == "array" and length > 0' >/dev/null; then
             echo "VITE_MAP_BASE=/${{ github.event.repository.name }}/map/" >> "$GITHUB_ENV"
           else
             echo "bootstrap=true" >> "$GITHUB_OUTPUT"

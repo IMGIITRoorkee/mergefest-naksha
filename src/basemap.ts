@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import { buildingColor } from './building-use.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
@@ -33,6 +34,34 @@ function outsideCampusMask(): GeoJSONSourceSpecification {
     },
   };
 }
+
+function campusOutline(): GeoJSONSourceSpecification {
+  return {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: CAMPUS_BOUNDARY },
+    },
+  };
+}
+
+/** White paper with the campus outline, for printing when the background map can't load. Downloads nothing. */
+export function plainBackground(): StyleSpecification {
+  return {
+    version: 8,
+    sources: { 'campus-outline': campusOutline() },
+    layers: [
+      { id: 'paper', type: 'background', paint: { 'background-color': '#ffffff' } },
+      {
+        id: 'campus-outline', type: 'line', source: 'campus-outline',
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#555555', 'line-width': 1.5 },
+      },
+    ],
+  };
+}
+
 /** Sample real campus tiles regardless of the user's current viewport. */
 export function campusTileUrls(root: URL): URL[] {
   const [lng, lat] = CAMPUS_CENTER;
@@ -62,17 +91,11 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
   };
   return {
     version: 8,
+    state: { selectedBuildings: { default: [] } },
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       'campus-mask': outsideCampusMask(),
-      'campus-outline': {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'LineString', coordinates: CAMPUS_BOUNDARY },
-        },
-      },
+      'campus-outline': campusOutline(),
       [source]: {
         type: 'vector',
         tiles: [root.href + '{z}/{x}/{y}.pbf'],
@@ -94,8 +117,23 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
             'water', color('#a2d4eb', '#214b69'),
             'hospital', color('#f6e0df', '#492f39'),
             'pitch', color('#b5dec2', '#245445'),
+            'pitch-grass', color('#9fd3a5', '#25573c'),
+            'pitch-clay', color('#e8bf9c', '#6a4635'),
+            'pitch-hard', color('#b7c8d6', '#36506a'),
             'parking', color('#e9e5df', '#293743'),
             color('#d7e9cb', '#203f35')],
+        },
+      },
+      {
+        // Court markings and track lanes, worked out from the outlines when
+        // the tiles are built (scripts/sports-fields.ts). Drawn under roads,
+        // buildings and labels so they never hide a place.
+        id: 'sports-markings', type: 'line', source, 'source-layer': 'marking', minzoom: 16,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': color('#4f7262', '#d5e3ea'),
+          'line-opacity': dark ? 0.75 : 1,
+          'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.5, 18, 1.2, 20, 3],
         },
       },
       {
@@ -121,7 +159,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       {
         id: 'buildings', type: 'fill', source, 'source-layer': 'building',
         paint: {
-          'fill-color': color('#ded9d1', '#354555'),
+          'fill-color': buildingColor(dark),
           'fill-outline-color': color('#c0b9ad', '#526475'),
         },
       },
@@ -138,6 +176,17 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
           'line-color': color('#60736b', '#d8c69f'),
           'line-opacity': 0.8,
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 2.5],
+        },
+      },
+      {
+        id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
+          'fill-extrusion-color': ['case',
+            ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
+            color('#569dcc', '#6acaef'), buildingColor(dark)],
         },
       },
       {

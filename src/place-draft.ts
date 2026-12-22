@@ -45,61 +45,137 @@ function validDraft(d: any, places: Place[]): PlaceDraft | null {
   return d;
 }
 
-const storageKey = 'naksha.place-draft.v2';
+export const draftStorageKey = 'naksha.place-draft.v2';
 const legacyKey = 'naksha.place-draft.v1';
 
 type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+type DraftChange =
+  | { status: 'saved' | 'unavailable' }
+  | { status: 'conflict'; saved: PlaceDraft | undefined };
+
+export function sameDraft(left: PlaceDraft | undefined, right: PlaceDraft | undefined): boolean {
+  if (!left || !right) return left === right;
+  return left.original === right.original && left.name === right.name && left.id === right.id
+    && left.category === right.category && left.source === right.source && left.osm === right.osm
+    && left.confirmed === right.confirmed && left.pin?.[0] === right.pin?.[0] && left.pin?.[1] === right.pin?.[1];
+}
+
 export function openDrafts(places: Place[], storage: () => DraftStorage = () => localStorage) {
-  // The empty original belongs to the new place, even as its editable ID changes.
-  // Map insertion order keeps the most recently edited draft last.
-  const drafts = new Map<string, PlaceDraft>();
+  let drafts = new Map<string, PlaceDraft>();
+  // Keep unsaved changes usable in this editor if storage is blocked or full.
+  const unsaved = new Map<string, { draft: PlaceDraft | undefined; expected: PlaceDraft | undefined }>();
   let available = true;
-  let store: DraftStorage | undefined;
 
-  function persist(): void {
-    if (!store) return;
-    try {
-      store.setItem(storageKey, JSON.stringify([...drafts.values()]));
-      available = true;
-    } catch {
-      available = false;
-    }
-  }
-
-  try {
-    const db = storage();
-    const raw = db.getItem(storageKey);
+  function read(db: DraftStorage) {
+    const entries = new Map<string, PlaceDraft>();
+    const raw = db.getItem(draftStorageKey);
     const legacy = raw === null ? restoreDraft(db.getItem(legacyKey) ?? 'null', places) : null;
-    store = db;
-    if (legacy) {
-      drafts.set(legacy.original, legacy);
-      persist();
-      if (available) db.removeItem(legacyKey);
-    } else if (raw) {
-      const entries = JSON.parse(raw);
-      if (Array.isArray(entries)) {
-        for (const entry of entries) {
+    if (legacy) entries.set(legacy.original, legacy);
+    if (raw) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); } catch { /* A new save can replace invalid JSON. */ }
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
           const draft = validDraft(entry, places);
-          if (draft) drafts.set(draft.original, draft);
+          if (draft) entries.set(draft.original, draft);
         }
       }
     }
+    drafts = entries;
+    return legacy;
+  }
+
+  function persist(db: DraftStorage, entries: Map<string, PlaceDraft>): void {
+    db.setItem(draftStorageKey, JSON.stringify([...entries.values()]));
+    drafts = entries;
+    available = true;
+  }
+
+  async function withLock<T>(operation: () => T): Promise<T> {
+    const locks = globalThis.window?.navigator.locks;
+    return locks ? locks.request(draftStorageKey, () => operation()) : operation();
+  }
+
+  function refresh(): boolean {
+    try {
+      read(storage());
+      return true;
+    } catch {
+      available = false;
+      return false;
+    }
+  }
+
+  let migrate = false;
+  try {
+    migrate = !!read(storage());
   } catch {
     available = false;
   }
 
+  const ready = migrate ? withLock(() => {
+    const db = storage();
+    if (read(db)) {
+      persist(db, drafts);
+      db.removeItem(legacyKey);
+    }
+  }).catch(() => { available = false; }) : Promise.resolve();
+
+  async function change(
+    original: string, draft: PlaceDraft | undefined, expected: PlaceDraft | undefined,
+  ): Promise<DraftChange> {
+    try {
+      return await withLock((): DraftChange => {
+        const db = storage();
+        const legacy = read(db);
+        const saved = drafts.get(original);
+        if (!sameDraft(saved, expected)) return { status: 'conflict', saved };
+
+        const entries = new Map(drafts);
+        // Reinsertion puts the most recently edited draft last.
+        entries.delete(original);
+        if (draft) entries.set(original, draft);
+        if (draft || saved || legacy) persist(db, entries);
+        else available = true;
+        unsaved.delete(original);
+        return { status: 'saved' };
+      });
+    } catch {
+      available = false;
+      unsaved.delete(original);
+      unsaved.set(original, { draft, expected });
+      return { status: 'unavailable' };
+    }
+  }
+
   return {
+    ready,
+    refresh,
     get available() { return available; },
-    get latest() { return [...drafts.values()].at(-1); },
-    get(original: string) { return drafts.get(original); },
-    save(draft: PlaceDraft) {
-      drafts.delete(draft.original);
-      drafts.set(draft.original, draft);
-      persist();
+    get latest() {
+      const entries = new Map(drafts);
+      for (const [original, { draft }] of unsaved) {
+        entries.delete(original);
+        if (draft) entries.set(original, draft);
+      }
+      return [...entries.values()].at(-1);
     },
-    discard(original: string) {
-      if (drafts.delete(original)) persist();
+    get(original: string) {
+      const pending = unsaved.get(original);
+      return pending ? pending.draft : drafts.get(original);
+    },
+    baseline(original: string) {
+      const pending = unsaved.get(original);
+      return pending ? pending.expected : drafts.get(original);
+    },
+    saved(original: string) { return drafts.get(original); },
+    clearUnsaved(original: string) { unsaved.delete(original); },
+    save(draft: PlaceDraft, expected: PlaceDraft | undefined) {
+      return change(draft.original, draft, expected);
+    },
+    discard(original: string, expected: PlaceDraft | undefined) {
+      return change(original, undefined, expected);
     },
   };
 }

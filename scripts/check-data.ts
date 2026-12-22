@@ -1,8 +1,9 @@
-// Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
+// Checks data/places.geojson, retired place IDs, data/events.json, data/closures.json and data/holidays.json. Run with `npm run check-data`.
 // With --fix it also formats places and events (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { checkClosures } from '../src/closures.ts';
 import { checkEvents, type CampusEvent } from '../src/events.ts';
 import { formatEvents } from './event-data.ts';
 import { checkHolidays } from '../src/holidays.ts';
@@ -98,12 +99,15 @@ const photoFiles = new Map(
     .filter((name) => !name.startsWith('.'))
     .map((name) => [name, readFileSync(new URL(name, photoFolder))] as const),
 );
-
 const photosPath = 'data/photos.json';
 const photos = parseJson(readFileSync(new URL(photosPath, root), 'utf8'), photosPath);
 reportErrors(photosPath, checkPhotos(photos, active, photoFiles));
 console.log(`data/photos.json is fine: ${(photos as unknown[]).length} photos.`);
 
+const closuresPath = 'data/closures.json';
+const closures = parseJson(readFileSync(new URL(closuresPath, root), 'utf8'), closuresPath);
+reportErrors(closuresPath, checkClosures(closures, active));
+console.log(`data/closures.json is fine: ${(closures as unknown[]).length} closures.`);
 const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);
 reportErrors(holidaysPath, checkHolidays(holidays));

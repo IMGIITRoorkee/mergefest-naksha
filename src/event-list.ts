@@ -1,8 +1,18 @@
 // The list of events in a place's popup.
+import { eventCalendar } from './calendar.ts';
+import { eventShareUrl } from './event-link.ts';
 import { formatEventTime, isOnNow, type CampusEvent } from './events.ts';
+import { createLinkControl } from './share-place.ts';
 
 /** Lists events under a heading. `now` is null when previewing another day, so nothing is marked "On now". */
-export function eventList(events: CampusEvent[], heading: string, now: number | null): HTMLElement {
+export function eventList(
+  events: CampusEvent[],
+  heading: string,
+  now: number | null,
+  venue: string,
+  placeUrl: string,
+  includeDate = false,
+): HTMLElement {
   const section = document.createElement('section');
   section.className = 'place-events';
 
@@ -15,7 +25,7 @@ export function eventList(events: CampusEvent[], heading: string, now: number | 
 
     const time = document.createElement('span');
     time.className = 'place-event-time';
-    time.textContent = formatEventTime(event);
+    time.textContent = formatEventTime(event, includeDate);
     item.append(time, ' ');
 
     if (event.url) {
@@ -36,6 +46,29 @@ export function eventList(events: CampusEvent[], heading: string, now: number | 
       item.append(' ', badge);
     }
 
+    const calendar = document.createElement('button');
+    calendar.type = 'button';
+    calendar.className = 'place-event-calendar';
+    calendar.textContent = 'Add to calendar';
+    calendar.setAttribute('aria-label', 'Add to calendar: ' + event.title);
+    calendar.addEventListener('click', () => {
+      const file = eventCalendar(event, venue, placeUrl, new Date());
+      const download = document.createElement('a');
+      download.href = URL.createObjectURL(new Blob([file], { type: 'text/calendar;charset=utf-8' }));
+      download.download = event.place + '-' + event.start.slice(0, 10) + '.ics';
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(download.href), 1000);
+    });
+    const actions = document.createElement('div');
+    actions.className = 'place-event-actions';
+    actions.append(calendar, createLinkControl({
+      buttonText: 'Copy event link',
+      buttonLabel: 'Copy event link: ' + event.title,
+      title: event.title,
+      url: () => eventShareUrl(location, event.id),
+      copyOnly: true,
+    }));
+    item.append(actions);
     list.append(item);
   }
 

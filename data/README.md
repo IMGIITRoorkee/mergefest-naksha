@@ -14,11 +14,29 @@
 | `aliases` | no | Campus nicknames such as `["MGCL"]`. Different places cannot share an alias, even if the spelling uses different case, spaces or dots. |
 | `keywords` | no | Search terms for a particular place, such as `["study space"]` for a library. Places can share keywords. Each must have at least three characters after ignoring dots and spaces. Put terms that describe a whole category in `src/categories.ts` instead. |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
-| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. |
+| `buildings` | no | Every building of a place that has several, such as a hostel with separate blocks. See [Places with several buildings](#places-with-several-buildings). |
+| `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00`, `24/7` or `Mo-Sa 10:00-16:00; Sa[2,4] off; PH off`. `off` closes a day, `Sa[2,4]` is the 2nd and 4th Saturday (`[-1]` is the last), and `PH` means the dates in `data/holidays.json`. Without a `PH` rule, the app says the hours may differ on those dates. |
 | `importance` | no | Optional label priority from `1` (most prominent, shown from zoom 14) to `3` (shown from zoom 15). When omitted, the category default is used. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
 When adding a new line, the order doesn't matter — `npm run check-data` tells you if anything is wrong, and `npm run fix-data` sorts places by `id` and puts the file in its standard layout.
+
+## Places with several buildings
+
+Selecting a place outlines the building its point is on. If the place has more, list them all in `buildings`, and they're outlined together:
+
+```json
+"osm": "way/408124389",
+"buildings": ["way/408124389", "way/408124365", "way/408149333", "way/408149335", "way/408149336"]
+```
+
+- Use the `way/…` or `relation/…` of each building outline on OpenStreetMap, not of the grounds around them.
+- Include the building in `osm` too, if it is one. Only the listed buildings are outlined.
+- Confirm each one on OpenStreetMap, for example by its name or by the named hostel boundary it's inside, or by visiting. Being nearby isn't enough. Say in your pull request how you confirmed each.
+- A building can belong to only one place, so no other place can list it or use it as its `osm`.
+- The map finds buildings by id in its background tiles, which are rebuilt weekly. One that's new on OpenStreetMap shows up after the next rebuild, and until then the others are still outlined.
+
+Leave `buildings` out for a place with a single building.
 
 ## Events
 
@@ -41,6 +59,7 @@ This writes the Indian Standard Time offset even if your computer uses a differe
 ]
 ```
 
+- `id` is unique. `npm run add-event` generates it automatically. Keep it when correcting an event, and use a fresh ID for each new event.
 - `title` is the event name. `place` must be an active place id.
 - `start` and `end` are real dates and times with an explicit offset. For an event running past midnight,
   use the next day's date for the end. The end must be later than the start.
@@ -54,6 +73,26 @@ then title. Use `[]` when there are no events. Run `npm run check-data` to check
 ## Holidays
 
 `data/holidays.json` lists the institute's holidays as `{ "date": "YYYY-MM-DD", "name": "…" }`, from the Institute Holiday Calendar on iitr.ac.in. Add next year's when it is published. Dates include the year, so an old list can't make a place look closed: places just show their usual hours.
+
+## Closures
+
+Use `data/closures.json` for a place that is closed for a limited time, such as a gate shut for an
+event or a building closed for repairs. Check the dates with the security office or the notice.
+Closed roads and paths are not covered yet.
+
+Each closure needs a `place` (the `properties.id` from `places.geojson`), a `title`, a `reason`,
+and `start` and `end` in Roorkee time with the `+05:30` offset. A link to the notice is optional
+and must start with `https://`:
+
+```json
+[
+  {"title":"Main Gate closed","place":"main-gate","start":"2026-12-20T08:00+05:30","end":"2026-12-20T20:00+05:30","reason":"Event traffic","url":"https://example.com/notice"}
+]
+```
+
+A closed place gets a red ring on the map and a "Closed until ..." note in its popup, and the
+closure is listed under the "Closed" button until it ends. It works with `?date=` previews like
+events do. `npm run check-data` tells you if anything is wrong.
 
 ## Retiring a place id
 
@@ -71,7 +110,7 @@ Keep retired ids in the file permanently. A replacement can point to another ret
 `npm run check-data` validates both files offline. In pull requests, CI also compares the merged data with the base branch snapshot to catch ids and retirement entries that disappear. To run that comparison locally, use `npm run check-data -- --base <git-ref>` with the base snapshot available in your checkout.
 ## Campus outline
 
-[`campus-boundary.json`](campus-boundary.json) stores IIT Roorkee's campus outline as GeoJSON. It follows the ordered nodes of [OpenStreetMap way 52435788](https://www.openstreetmap.org/way/52435788), fetched with the OSM API's `way/{id}/full.json` endpoint. The map uses this polygon for place validation and to fade the area outside the campus. Places up to 15 m outside the line are accepted for gates; farther outside points are reported with their approximate distance in metres.
+[`campus-boundary.json`](campus-boundary.json) stores IIT Roorkee's campus outline as GeoJSON. It follows the ordered nodes of [OpenStreetMap way 52435788](https://www.openstreetmap.org/way/52435788), fetched with the OSM API's `way/{id}/full.json` endpoint. The map uses this polygon for place validation and to fade the area outside the campus. Places up to 15 m outside the line are accepted for gates; a small allow-list in `src/places.ts` (`NEIGHBOURING_PLACE_IDS`, currently `central-building-research-institute`) skips the campus-boundary check for neighbouring places while still requiring them to sit inside `MAP_BOUNDS`; farther outside points are reported with their approximate distance in metres.
 
 To refresh the outline from OpenStreetMap, run `npm run update-campus-boundary` from the repository root. Review the GeoJSON diff and check the map before committing. The updater needs an internet connection. The source data is © OpenStreetMap contributors and available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
