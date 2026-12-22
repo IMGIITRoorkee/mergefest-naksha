@@ -82,8 +82,6 @@ export default defineConfig({
         ],
       },
       workbox: {
-        skipWaiting: true,
-        clientsClaim: true,
         // App shell + bundled places/events data; map/ tiles and fonts use runtime caching below.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
         globIgnores: ['map/**'],

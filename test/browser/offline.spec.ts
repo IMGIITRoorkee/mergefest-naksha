@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test.describe('offline PWA support', () => {
   test.use({ serviceWorkers: 'allow' });
 
-  test('registers service worker, serves app shell offline, and shows update prompt when sw updates', async ({
+  test('registers service worker, serves map and QR cards offline, excludes pr-* paths, and prompts on update', async ({
     page,
     context,
   }) => {
@@ -33,16 +33,28 @@ test.describe('offline PWA support', () => {
     await page.getByRole('option', { name: /New Lecture Hall Complex/i }).click();
     await expect(page.getByRole('heading', { name: 'New Lecture Hall Complex' })).toBeVisible();
 
+    // QR cards page also works offline.
+    await page.goto('/cards.html');
+    await expect(page.getByRole('heading', { name: 'QR cards' })).toBeVisible();
+
     await context.setOffline(false);
 
-    // Registering a newer service worker URL at the same scope triggers onNeedRefresh and shows the reload banner.
+    // Navigating to a PR preview subpath (/pr-12/) is NOT hijacked by the root SW navigateFallback.
+    const previewResponse = await page.goto('/pr-12/');
+    expect(previewResponse?.fromServiceWorker()).toBe(false);
+
+    // Return to root and verify update banner appears when a newer SW registers.
+    await page.goto('/');
     await page.evaluate(async () => {
       await navigator.serviceWorker.register('./sw.js?v=2', { scope: './' });
     });
 
     const banner = page.locator('.offline-update-banner');
     await expect(banner).toBeVisible();
-    await banner.getByRole('button', { name: 'Reload' }).click();
+    await Promise.all([
+      page.waitForNavigation(),
+      banner.getByRole('button', { name: 'Reload' }).click({ noWaitAfter: true }),
+    ]);
     await expect(banner).toBeHidden();
   });
 });
