@@ -110,6 +110,7 @@ const closuresPath = 'data/closures.json';
 const closures = parseJson(readFileSync(new URL(closuresPath, root), 'utf8'), closuresPath);
 reportErrors(closuresPath, checkClosures(closures, active));
 console.log(`data/closures.json is fine: ${(closures as unknown[]).length} closures.`);
+
 const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);
 reportErrors(holidaysPath, checkHolidays(holidays));

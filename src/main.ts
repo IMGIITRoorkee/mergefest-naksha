@@ -1778,6 +1778,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
+    // The Categories card follows the title card a frame late. Place it now, or the popup is measured against its old spot.
+    positionBelowTitleCard();
     // An already clear full-width popup needs no camera or anchor adjustment.
     // A narrower popup must recheck the normal width when the overlays change.
     if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
