@@ -1,8 +1,7 @@
-import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FillExtrusionLayerSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import { buildingColor } from './building-use.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
-import {
-  LANDMARK_SOURCE, NOT_MODELLED, SELECTED_BUILDING, landmarkFootprints, landmarkModels, landmarkSource,
-} from './landmark-layers.ts';
+import { LANDMARK_SOURCE, NOT_MODELLED, landmarkFootprints, landmarkModels, landmarkSource } from './landmark-layers.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
 
@@ -86,22 +85,26 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     18, ['match', ['get', 'kind'], 'major', 24, 'street', 15, 7],
     20, ['match', ['get', 'kind'], 'major', 96, 'street', 60, 28],
   ];
-  const buildingPaint = {
-    'fill-color': color('#ded9d1', '#354555'),
-    'fill-outline-color': color('#c0b9ad', '#526475'),
-  };
   const label = {
     'text-color': color('#455865', '#d1e0ed'),
     'text-halo-color': halo,
     'text-halo-width': 1.4,
   };
+  const building3dPaint: FillExtrusionLayerSpecification['paint'] = {
+    'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
+    'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
+    'fill-extrusion-color': ['case',
+      ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
+      color('#569dcc', '#6acaef'), buildingColor(dark)],
+  };
   return {
     version: 8,
+    state: { selectedBuildings: { default: [] }, selectedPath: { default: '' } },
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
-    state: { [SELECTED_BUILDING]: { default: '' } },
     sources: {
       'campus-mask': outsideCampusMask(),
       'campus-outline': campusOutline(),
+      [LANDMARK_SOURCE]: landmarkSource(),
       [source]: {
         type: 'vector',
         tiles: [root.href + '{z}/{x}/{y}.pbf'],
@@ -110,7 +113,6 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
         maxzoom: 17,
         attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
       },
-      [LANDMARK_SOURCE]: landmarkSource(),
     },
     layers: [
       {
@@ -124,8 +126,23 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
             'water', color('#a2d4eb', '#214b69'),
             'hospital', color('#f6e0df', '#492f39'),
             'pitch', color('#b5dec2', '#245445'),
+            'pitch-grass', color('#9fd3a5', '#25573c'),
+            'pitch-clay', color('#e8bf9c', '#6a4635'),
+            'pitch-hard', color('#b7c8d6', '#36506a'),
             'parking', color('#e9e5df', '#293743'),
             color('#d7e9cb', '#203f35')],
+        },
+      },
+      {
+        // Court markings and track lanes, worked out from the outlines when
+        // the tiles are built (scripts/sports-fields.ts). Drawn under roads,
+        // buildings and labels so they never hide a place.
+        id: 'sports-markings', type: 'line', source, 'source-layer': 'marking', minzoom: 16,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': color('#4f7262', '#d5e3ea'),
+          'line-opacity': dark ? 0.75 : 1,
+          'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.5, 18, 1.2, 20, 3],
         },
       },
       {
@@ -143,17 +160,17 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       {
         id: 'walkways', type: 'line', source, 'source-layer': 'path',
         paint: {
-          'line-color': ['match', ['get', 'kind'], 'steps', color('#984729', '#ffaa7f'), color('#a66542', '#e7bc91')],
+          'line-color': color('#a66542', '#e7bc91'),
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 2, 20, 5],
           'line-dasharray': [2, 1.5],
         },
       },
-      // Before the plain buildings, so the building highlight still goes on top below zoom 16.
-      landmarkFootprints(buildingPaint),
       {
         id: 'buildings', type: 'fill', source, 'source-layer': 'building',
-        filter: NOT_MODELLED,
-        paint: buildingPaint,
+        paint: {
+          'fill-color': buildingColor(dark),
+          'fill-outline-color': color('#c0b9ad', '#526475'),
+        },
       },
       {
         id: 'outside-campus', type: 'fill', source: 'campus-mask',
@@ -170,10 +187,35 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
           'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 2.5],
         },
       },
-      // The first 3D layer. MapLibre draws every later layer over it without depth testing, which
-      // keeps names and dots on top; the outside-campus shade must come before it, or it would
-      // cover the Convocation Hall, 5 m from the campus edge.
+      {
+        id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building',
+        filter: NOT_MODELLED,
+        layout: { visibility: 'none' },
+        paint: building3dPaint,
+      },
+      // Next to the other 3D layer: MapLibre draws every later flat layer over them without depth
+      // testing, which keeps names and dots on top.
+      landmarkFootprints(source, building3dPaint),
       landmarkModels(color),
+      {
+        id: 'selected-path', type: 'line', source, 'source-layer': 'path',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-opacity': ['case', ['==', ['get', 'osm'], ['global-state', 'selectedPath']], 1, 0],
+          'line-color': color('#0066b7', '#5ddaff'),
+          'line-width': 13,
+        },
+      },
+      {
+        id: 'stairs', type: 'line', source, 'source-layer': 'path',
+        filter: ['==', ['get', 'kind'], 'steps'],
+        paint: {
+          'line-color': ['case', ['==', ['get', 'osm'], ['global-state', 'selectedPath']],
+            color('#ffffff', '#08263d'), color('#702c15', '#ffd0a3')],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4, 17, 7, 20, 10],
+          'line-dasharray': [0.28, 0.32],
+        },
+      },
       {
         id: 'road-names', type: 'symbol', source, 'source-layer': 'road', minzoom: 15,
         filter: ['has', 'name'],

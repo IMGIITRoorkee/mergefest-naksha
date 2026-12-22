@@ -60,6 +60,22 @@ test('distinguishes deleted features from outages and incomplete responses', asy
   await assert.rejects(checkOsm([gate], {}, async () => new Response('unavailable')), SyntaxError);
 });
 
+test('reports a listed building that was deleted, and nothing about the ones still there', async () => {
+  const node = { type: 'node', id: 1, lon: 77.89, lat: 29.86 };
+  const requested: string[] = [];
+  const hostel = { ...gate, properties: { ...gate.properties, buildings: ['way/10', 'way/11'] } };
+  const result = await checkOsm([hostel], {}, async input => {
+    const [type, ids] = [...new URL(String(input)).searchParams][0]!;
+    requested.push(...ids.split(',').map(id => `${type}/${id}`));
+    return Response.json({ elements: type === 'ways'
+      ? [{ type: 'way', id: 10, nodes: [1] }, { type: 'way', id: 11, visible: false }]
+      : [node, saved.find(e => e.type === 'node' && e.id === 2932791822)] });
+  });
+  assert.ok(requested.includes('ways/10') && requested.includes('ways/11'));
+  assert.equal(result.findings.length, 1);
+  assert.match(result.findings[0]!, /A building of `Century Gate` .*way\/11.* was deleted/);
+});
+
 test('uses the nearest edge, stadium interior, split outer ring and courtyard', () => {
   const elements = new Map<string, OsmElement>();
   const points = [[-2,-2], [2,-2], [2,2], [-2,2], [-1,-1], [1,-1], [1,1], [-1,1]];

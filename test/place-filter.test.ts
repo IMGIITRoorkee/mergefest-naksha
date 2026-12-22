@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { featureFilter, type ICanonicalTileID } from '@maplibre/maplibre-gl-style-spec';
 import { basemap } from '../src/basemap.ts';
 import { backgroundPlaceFilters } from '../src/place-filter.ts';
-import { NOT_MODELLED } from '../src/landmark-layers.ts';
 import type { Place } from '../src/places.ts';
 
 function place(name: string, osm: string, coordinates: [number, number]): Place {
@@ -67,10 +66,8 @@ test('both gate symbols are filtered without removing other gates or building ou
     assert.equal(visible(id === 'building-names' ? 'relation/8255183' : 'node/2932791822'), false);
     assert.equal(visible('node/11333377409'), true);
   }
-  // Plain buildings drop only the ones drawn as 3D landmarks, never a gate's building.
   const buildings = style.layers.find(l => l.id === 'buildings');
-  assert.ok(buildings && 'filter' in buildings);
-  assert.deepEqual(buildings.filter, NOT_MODELLED);
+  assert.ok(buildings && !('filter' in buildings));
 });
 
 test('picks up a new place without a reference and handles an empty collection', () => {

@@ -1,57 +1,53 @@
 // The 3D landmark models as map layers. The pieces are worked out ahead of time from the list in
 // scripts/landmarks.ts by `npm run update-landmarks`, so the map only draws them.
 //
-// The listed buildings are always drawn: flat from their saved outlines, which are bundled, until
-// the pieces arrive. The pieces are a separate file (about 50 kB) fetched at startup. Once the map
-// has drawn them, the flat outlines stop at zoom 16 and the models take over from there. If the
-// file never arrives, the flat outlines stay at every zoom, so a landmark never goes missing.
-// Outlines and pieces share one source, so at zoom 16 both layers come from the same loaded tiles
-// and no frame shows both or neither.
+// They belong to the 3D view. The flat map draws the listed buildings like any other building.
+// In 3D the listed buildings are always drawn: as plain blocks from the background tiles until the
+// pieces arrive. The pieces are a separate file (about 50 kB) fetched at startup. Once the map has
+// them, the plain blocks stop at zoom 16 and the models take over from there. If the file never
+// arrives, the plain blocks stay at every zoom, so a landmark never goes missing.
 import type { Feature, FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson';
 import type {
-  ExpressionSpecification, FillExtrusionLayerSpecification, FillLayerSpecification, GeoJSONSource,
+  ExpressionSpecification, FillExtrusionLayerSpecification, GeoJSONSource,
   GeoJSONSourceSpecification, Map as MapLibreMap, MapEventType,
 } from 'maplibre-gl';
 import outlinesData from '../data/landmark-outlines.json' with { type: 'json' };
 
 export type Piece = Feature<Polygon, { osm: string; base: number; height: number; tone: string }>;
-type Footprint = Feature<Polygon | MultiPolygon, { osm: string; kind: 'footprint' }>;
 
 export const LANDMARK_SOURCE = 'landmarks';
 export const FOOTPRINT_LAYER = 'landmark-footprints';
 export const MODEL_LAYER = 'landmarks';
 
 /**
- * The ids of the layers that draw the landmarks, in style order: the flat outlines, then the 3D
+ * The ids of the layers that draw the landmarks in 3D, in style order: the plain blocks, then the
  * models. For code that shows, hides or orders layers by id, such as a 2D/3D switch.
  */
 export const LANDMARK_LAYER_IDS: readonly string[] = Object.freeze([FOOTPRINT_LAYER, MODEL_LAYER]);
 export const MODEL_ZOOM = 16;
 const MAX_HEIGHT = 60;
 
-/** Global state holding the OSM id of the building whose popup is open, so its model can show it. */
-export const SELECTED_BUILDING = 'selectedBuilding';
-
 // `npm run update-landmarks` gives a `landmark` property to the outline of each listed building
 // it worked out a model for.
-const footprints: Footprint[] = (outlinesData as unknown as FeatureCollection<Polygon | MultiPolygon, { osm: string; landmark?: string }>)
+const listed = (outlinesData as unknown as FeatureCollection<Polygon | MultiPolygon, { osm: string; landmark?: string }>)
   .features.filter((outline) => outline.properties.landmark)
-  .map((outline) => ({ ...outline, properties: { osm: outline.properties.osm, kind: 'footprint' } }));
+  .map((outline) => outline.properties.osm);
 
 /**
  * The OSM ids of the buildings with a usable model: listed in scripts/landmarks.ts, with a saved
- * outline and with pieces. The landmark layers draw these at every zoom (flat until the models
- * load, or for good if they can't), so any other layer that draws buildings must leave them out
+ * outline and with pieces. In 3D the landmark layers draw these at every zoom (as plain blocks until
+ * the models load, or for good if they can't), so any other 3D buildings layer must leave them out
  * with `NOT_MODELLED`. A listed building without a model isn't here and stays a plain building.
  */
-export const LANDMARK_OSM_IDS: readonly string[] = Object.freeze(footprints.map((footprint) => footprint.properties.osm));
+export const LANDMARK_OSM_IDS: readonly string[] = Object.freeze(listed);
 
 /**
  * Keeps a modelled building out of a layer that draws plain buildings, at every zoom. It has no
  * zoom in it on purpose: MapLibre works out a filter's zoom per tile in whole zooms, so it could
  * disagree with the model layer's minzoom for a moment and draw both.
  */
-export const NOT_MODELLED: ExpressionSpecification = ['!', ['in', ['get', 'osm'], ['literal', LANDMARK_OSM_IDS]]];
+const MODELLED: ExpressionSpecification = ['in', ['get', 'osm'], ['literal', LANDMARK_OSM_IDS]];
+export const NOT_MODELLED: ExpressionSpecification = ['!', MODELLED];
 
 // Each tone's colour in light and dark mode. Dark tones are a little lighter than dark buildings.
 // Seen from straight above, MapLibre draws a roof a little lighter than its colour, so light-mode
@@ -68,23 +64,24 @@ const TONES: Record<string, [string, string]> = {
 };
 const SELECTED: [string, string] = ['#6f93ad', '#5ba4cf']; // tints of the building highlight's colours
 
-/** The source starts with the flat outlines only; `showLandmarkModels` adds the pieces. */
+/** The source starts empty; `showLandmarkModels` adds the pieces. */
 export function landmarkSource(): GeoJSONSourceSpecification {
   return { type: 'geojson', data: landmarkData([]) };
 }
 
 function landmarkData(pieces: Piece[]): FeatureCollection {
-  return { type: 'FeatureCollection', features: [...footprints, ...pieces] };
+  return { type: 'FeatureCollection', features: pieces };
 }
 
 /**
- * The listed buildings drawn flat, with the same paint as the plain buildings. At every zoom until
- * the models are drawn; then only below zoom 16.
+ * The listed buildings as plain blocks, with the same paint as the other 3D buildings. At every zoom
+ * until the models are ready; then only below zoom 16.
  */
-export function landmarkFootprints(paint: FillLayerSpecification['paint']): FillLayerSpecification {
+export function landmarkFootprints(source: string, paint: FillExtrusionLayerSpecification['paint']): FillExtrusionLayerSpecification {
   return {
-    id: FOOTPRINT_LAYER, type: 'fill', source: LANDMARK_SOURCE,
-    filter: ['==', ['get', 'kind'], 'footprint'],
+    id: FOOTPRINT_LAYER, type: 'fill-extrusion', source, 'source-layer': 'building',
+    filter: MODELLED,
+    layout: { visibility: 'none' },
     paint,
   };
 }
@@ -94,14 +91,16 @@ export function landmarkModels(color: (day: string, night: string) => string): F
   const tones = Object.entries(TONES).flatMap(([tone, [day, night]]) => [tone, color(day, night)]);
   return {
     id: MODEL_LAYER, type: 'fill-extrusion', source: LANDMARK_SOURCE, minzoom: MODEL_ZOOM,
-    filter: ['has', 'tone'],
+    layout: { visibility: 'none' },
     paint: {
       'fill-extrusion-color': ['case',
-        ['==', ['get', 'osm'], ['global-state', SELECTED_BUILDING]], color(...SELECTED),
+        ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']], color(...SELECTED),
         ['match', ['get', 'tone'], ...tones, color(...TONES.white!)] as unknown as ExpressionSpecification],
       'fill-extrusion-base': ['get', 'base'],
       'fill-extrusion-height': ['get', 'height'],
-      'fill-extrusion-opacity': 1, // see-through pieces would show the ones behind them
+      // Not drawn until the plain blocks step aside, or both would fight for the same walls.
+      'fill-extrusion-opacity': 0,
+      'fill-extrusion-opacity-transition': { duration: 0 },
     },
   };
 }
@@ -139,7 +138,7 @@ function isPolygon(rings: unknown): boolean {
 
 /**
  * Fetches the models file. Resolves to undefined, after a warning, if it can't be fetched or isn't
- * right: the flat outlines then stay at every zoom.
+ * right: the plain blocks then stay at every zoom.
  */
 export async function fetchLandmarkModels(url: string, request: typeof fetch = fetch): Promise<Piece[] | undefined> {
   try {
@@ -147,14 +146,14 @@ export async function fetchLandmarkModels(url: string, request: typeof fetch = f
     if (!response.ok) throw new Error(`the server answered ${response.status}`);
     return parseLandmarkModels(await response.json());
   } catch (error) {
-    console.warn(`The 3D landmarks are drawn flat: ${url} could not be loaded, as ${(error as Error).message}.`);
+    console.warn(`The 3D landmarks are drawn as plain blocks: ${url} could not be loaded, as ${(error as Error).message}.`);
     return undefined;
   }
 }
 
 /**
- * Adds the pieces to the map's style, then, once the map has drawn them, limits the flat outlines
- * to below zoom 16. Call it again after the style is replaced. Resolves to whether the models show.
+ * Adds the pieces to the map's style, then, once their tiles are ready, shows them and limits the
+ * plain blocks to below zoom 16. Call it again after the style is replaced. Resolves to whether the models show.
  */
 export async function showLandmarkModels(map: MapLibreMap, pieces: Piece[]): Promise<boolean> {
   const source = map.getSource<GeoJSONSource>(LANDMARK_SOURCE);
@@ -165,15 +164,17 @@ export async function showLandmarkModels(map: MapLibreMap, pieces: Piece[]): Pro
   };
   map.on('error', onError);
   try {
-    // setData resolves once the tiles are reloading. They keep drawing the outlines meanwhile, and
+    // setData resolves once the tiles are reloading. The plain blocks stay meanwhile, and
     // the next idle comes after the reloaded tiles, models included, have been drawn.
     await source.setData(landmarkData(pieces));
     await new Promise<void>((resolve) => map.once('idle', () => resolve()));
   } finally {
     map.off('error', onError);
   }
-  // A style replaced in the meantime starts again from the outlines; its style.load handler calls this again.
+  // A style replaced in the meantime starts again from the plain blocks; its style.load handler calls this again.
   if (failed || map.getSource(LANDMARK_SOURCE) !== source || !map.getLayer(FOOTPRINT_LAYER)) return false;
+  // Both changes land in the same frame. 1, as see-through pieces would show the ones behind them.
   map.setLayerZoomRange(FOOTPRINT_LAYER, 0, MODEL_ZOOM);
+  map.setPaintProperty(MODEL_LAYER, 'fill-extrusion-opacity', 1);
   return true;
 }

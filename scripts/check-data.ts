@@ -1,8 +1,10 @@
-// Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
+import { indoorFiles } from './indoor.ts';
+// Checks data/places.geojson, retired place IDs, data/events.json, data/closures.json and data/holidays.json. Run with `npm run check-data`.
 // With --fix it also formats places and events (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { checkClosures } from '../src/closures.ts';
 import { checkEvents, type CampusEvent } from '../src/events.ts';
 import { formatEvents } from './event-data.ts';
 import { checkHolidays } from '../src/holidays.ts';
@@ -43,6 +45,7 @@ function git(...args: string[]) {
 const data = parseJson(text, placesPath);
 reportErrors(placesPath, validatePlaces(data));
 const collection = data as PlaceCollection;
+indoorFiles(collection);
 const active = placeIds(collection);
 const retired = parseJson(readFileSync(new URL(retiredPath, root), 'utf8'), retiredPath);
 reportErrors(retiredPath, validateRetiredPlaceIds(retired, active));
@@ -90,6 +93,11 @@ if (formattedEvents !== eventsText) {
   console.log('Rewrote data/events.json in the standard layout.');
 }
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
+
+const closuresPath = 'data/closures.json';
+const closures = parseJson(readFileSync(new URL(closuresPath, root), 'utf8'), closuresPath);
+reportErrors(closuresPath, checkClosures(closures, active));
+console.log(`data/closures.json is fine: ${(closures as unknown[]).length} closures.`);
 
 const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);

@@ -11,7 +11,7 @@ import { basemap } from '../src/basemap.ts';
 import { LANDMARKS } from '../scripts/landmarks.ts';
 import { MODELS_FILE, OUTLINES_FILE, geojsonText, markLandmarks, readOutlines } from '../scripts/update-landmarks.ts';
 import {
-  FOOTPRINT_LAYER, LANDMARK_LAYER_IDS, LANDMARK_OSM_IDS, LANDMARK_SOURCE, MODEL_LAYER, MODEL_ZOOM, NOT_MODELLED, SELECTED_BUILDING,
+  FOOTPRINT_LAYER, LANDMARK_LAYER_IDS, LANDMARK_OSM_IDS, LANDMARK_SOURCE, MODEL_LAYER, MODEL_ZOOM, NOT_MODELLED,
   fetchLandmarkModels, parseLandmarkModels, showLandmarkModels, type Piece,
 } from '../src/landmark-layers.ts';
 
@@ -35,6 +35,8 @@ function fakeMap() {
     listeners: (type: string) => handlers.get(type)?.size ?? 0,
     getSource: (id: string) => (id === LANDMARK_SOURCE ? map.source : undefined),
     getLayer: (id: string) => (id === FOOTPRINT_LAYER ? {} : undefined),
+    opacities: [] as [string, string, number][],
+    setPaintProperty: (id: string, name: string, value: number) => map.opacities.push([id, name, value]),
     setLayerZoomRange: (id: string, min: number, max: number) => map.zoomRanges.push([id, min, max]),
   };
   return { map, source, maplibre: map as unknown as MapLibreMap };
@@ -61,7 +63,7 @@ test('the models file is fetched and checked, and gives a piece for every listed
   assert.deepEqual([...new Set(savedPieces.map((piece) => piece.properties.osm))].sort(), [...LANDMARK_OSM_IDS].sort());
 });
 
-test('a models file that fails to load or is wrong leaves the landmarks flat, with a warning', async (t) => {
+test('a models file that fails to load or is wrong leaves the landmarks as plain blocks, with a warning', async (t) => {
   const warn = quietWarnings(t);
   const [first] = savedPieces as [Piece];
   const withPiece = (change: (piece: Piece) => object) => ({ ...saved, features: [...saved.features, change(structuredClone(first))] });
@@ -84,22 +86,23 @@ test('a models file that fails to load or is wrong leaves the landmarks flat, wi
   }
 });
 
-test('the flat landmarks give way at zoom 16 only after the map has drawn the models', async () => {
+test('the plain blocks give way at zoom 16 only after the map has drawn the models', async () => {
   const { map, source, maplibre } = fakeMap();
   const shown = showLandmarkModels(maplibre, savedPieces);
   await tick();
   const features = source.data!.features;
-  assert.equal(features.length, LANDMARK_OSM_IDS.length + savedPieces.length, 'the flat outlines stay in the source with the pieces');
-  assert.deepEqual(features.filter((f) => f.properties!.kind === 'footprint').map((f) => f.properties!.osm), LANDMARK_OSM_IDS);
+  assert.deepEqual(features, savedPieces);
+  assert.deepEqual(map.opacities, []);
   assert.deepEqual(map.zoomRanges, [], 'until the map is idle, the reloading tiles may still lack the models');
   map.fire('idle');
   assert.equal(await shown, true);
   assert.deepEqual(map.zoomRanges, [[FOOTPRINT_LAYER, 0, MODEL_ZOOM]]);
+  assert.deepEqual(map.opacities, [[MODEL_LAYER, 'fill-extrusion-opacity', 1]]);
   assert.equal(map.listeners('error'), 0);
   assert.equal(map.listeners('idle'), 0);
 });
 
-test('the flat landmarks stay at every zoom if the models fail to draw or the style changes meanwhile', async () => {
+test('the plain blocks stay at every zoom if the models fail to draw or the style changes meanwhile', async () => {
   {
     const { map, maplibre } = fakeMap();
     const shown = showLandmarkModels(maplibre, savedPieces);
@@ -109,16 +112,18 @@ test('the flat landmarks stay at every zoom if the models fail to draw or the st
     map.fire('idle');
     assert.equal(await shown, false);
     assert.deepEqual(map.zoomRanges, []);
+    assert.deepEqual(map.opacities, []);
     assert.equal(map.listeners('error'), 0);
   }
   {
     const { map, maplibre } = fakeMap();
     const shown = showLandmarkModels(maplibre, savedPieces);
     await tick();
-    map.source = { setData: async () => {} }; // a new style, which starts from the outlines again
+    map.source = { setData: async () => {} }; // a new style, which starts from the plain blocks again
     map.fire('idle');
     assert.equal(await shown, false);
     assert.deepEqual(map.zoomRanges, []);
+    assert.deepEqual(map.opacities, []);
   }
   {
     const { map, maplibre } = fakeMap();
@@ -142,7 +147,7 @@ test('the saved outlines mark exactly the listed buildings with a model, and the
 test('other building layers can find the landmark layers and leave out the buildings they draw (#144)', () => {
   for (const dark of [false, true]) {
     const style = basemap(new URL('https://example.org/map/'), dark, []);
-    const drawing = style.layers.filter((layer) => 'source' in layer && layer.source === LANDMARK_SOURCE).map((layer) => layer.id);
+    const drawing = style.layers.filter((layer) => layer.type === 'fill-extrusion' && layer.id !== 'buildings-3d').map((layer) => layer.id);
     assert.deepEqual(drawing, [...LANDMARK_LAYER_IDS], 'every layer that draws the landmarks, in style order');
   }
   assert.deepEqual(LANDMARK_LAYER_IDS, [FOOTPRINT_LAYER, MODEL_LAYER]);
@@ -195,17 +200,19 @@ test('seen from straight above, every landmark roof stands out from the ground l
     assert.equal(style.light, undefined, 'the flat map keeps the default light');
     const layer = (id: string) => style.layers.find((l) => l.id === id)!;
     const ground = rgb(Color.parse((layer('land') as BackgroundLayerSpecification).paint!['background-color'] as string)!);
-    const plain = rgb(Color.parse((layer('buildings') as FillLayerSpecification).paint!['fill-color'] as string)!);
+    const fill = createExpression((layer('buildings') as FillLayerSpecification).paint!['fill-color'], 'fill-color', v8.paint_fill['fill-color'] as Parameters<typeof createExpression>[2]);
+    if (fill.result !== 'success') throw new Error(JSON.stringify(fill.value));
+    const plain = rgb(fill.value.evaluate({ zoom: 17 }, { type: 'Polygon', properties: {} } as unknown as Feature));
     const paint = (layer(MODEL_LAYER) as FillExtrusionLayerSpecification).paint!['fill-extrusion-color'];
     const spec = v8['paint_fill-extrusion']['fill-extrusion-color'] as Parameters<typeof createExpression>[2];
-    const colour = createExpression(paint, 'fill-extrusion-color', spec, { [SELECTED_BUILDING]: '' });
+    const colour = createExpression(paint, 'fill-extrusion-color', spec, { selectedBuildings: [] });
     if (colour.result !== 'success') throw new Error(JSON.stringify(colour.value));
     // Plain buildings are about 1.27 in light mode, and the old white roof was 1.03, nearly invisible.
     const enough = 1.2;
     assert.ok(contrast(plain, ground) >= enough, 'plain buildings themselves pass');
     for (const tone of tones) {
       const piece = { type: 'Polygon', properties: { tone, osm: 'way/1' } } as Feature;
-      const roof = roofColour(colour.value.evaluate({ zoom: 17 }, piece), defaultLight);
+      const roof = roofColour(colour.value.evaluate({ zoom: 17, globalState: { selectedBuildings: [] } }, piece), defaultLight);
       const ratio = contrast(roof, ground);
       assert.ok(ratio >= enough, `${dark ? 'dark' : 'light'} ${tone} roof rgb(${roof.join(',')}) on rgb(${ground.join(',')}) is only ${ratio.toFixed(2)}:1`);
     }

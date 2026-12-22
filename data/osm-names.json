@@ -12,5 +12,8 @@
   "way/1080933915": { "local": "Student Activity Centre", "osm": "Student Activity Center" },
   "way/289746872": { "local": "Department of Mechanical and Industrial Engineering", "osm": "Mechanical Department" },
   "node/3150787598": { "local": "Swimming Pool", "osm": "IIT Roorkee Swimming Pool" },
-  "relation/6110955": {"local": "Department of Architecture and Planning", "osm": "Architecture and Planning Department"}
+  "relation/6110955": {"local": "Department of Architecture and Planning", "osm": "Architecture and Planning Department"},
+  "way/358869181": { "local": "Department of Water Resources Development and Management", "osm": "Water Resources Development and Management Department" },
+  "way/408149343": { "local": "Department of Earth Sciences", "osm": "Earth Sciences Department" },
+  "way/408272803": { "local": "Department of Earthquake Engineering", "osm": "Earthquake Engineering Department" }
 }

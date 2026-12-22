@@ -36,8 +36,8 @@ export function formatEvents(events: CampusEvent[]): string {
   const sorted = [...events].sort((a, b) =>
     Date.parse(a.start) - Date.parse(b.start) || compare(a.place, b.place) || compare(a.title, b.title)
   );
-  const lines = sorted.map(({ title, place, start, end, url }) =>
-    JSON.stringify({ title, place, start, end, url })
+  const lines = sorted.map(({ id, title, place, start, end, url }) =>
+    JSON.stringify({ id, title, place, start, end, url })
   );
   return `[\n  ${lines.join(',\n  ')}\n]\n`;
 }
