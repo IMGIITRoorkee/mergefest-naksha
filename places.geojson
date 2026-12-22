@@ -13,6 +13,7 @@
   {"type":"Feature","properties":{"id":"civil-engineering","name":"Department of Civil Engineering","category":"academic","osm":"way/289745340"},"geometry":{"type":"Point","coordinates":[77.898138,29.862798]}},
   {"type":"Feature","properties":{"id":"computer-science","name":"Department of Computer Science and Engineering","category":"academic","osm":"way/289739851"},"geometry":{"type":"Point","coordinates":[77.895684,29.863731]}},
   {"type":"Feature","properties":{"id":"convocation-hall","name":"Convocation Hall","name_hi":"दीक्षान्त भवन","category":"landmark","osm":"way/289735662"},"geometry":{"type":"Point","coordinates":[77.890944,29.86819]}},
+  {"type":"Feature","properties":{"id":"earth-sciences","name":"Department of Earth Sciences","category":"academic","osm":"way/408149343","aliases":["Earth Sciences Department"]},"geometry":{"type":"Point","coordinates":[77.899249,29.863572]}},
   {"type":"Feature","properties":{"id":"electrical-engineering","name":"Department of Electrical Engineering","name_hi":"विद्युत अभियांत्रिकी विभाग","category":"academic","osm":"way/408149338"},"geometry":{"type":"Point","coordinates":[77.897215,29.863678]}},
   {"type":"Feature","properties":{"id":"govind-bhawan","name":"Govind Bhawan","category":"bhawan","osm":"relation/6110956"},"geometry":{"type":"Point","coordinates":[77.894477,29.862011]}},
   {"type":"Feature","properties":{"id":"govind-bhawan-canteen","name":"Govind Bhawan Canteen","category":"food","osm":"node/10155622200"},"geometry":{"type":"Point","coordinates":[77.893756,29.862]}},
