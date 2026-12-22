@@ -18,3 +18,7 @@ export function numberPlaces(places: Place[]): NumberedGroup[] {
     places: places.map((place) => ({ number: next++, place })),
   }));
 }
+
+export function numberSelectedPlaces(places: Place[], ids: ReadonlySet<string>): NumberedGroup[] {
+  return numberPlaces(places.filter(({ properties }) => ids.has(properties.id)));
+}

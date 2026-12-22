@@ -1,13 +1,13 @@
 {
-    "note":  "Gzipped size limits (bytes) checked in CI by scripts/check-bundle.ts. Raise intentionally if a PR needs more budget.",
-    "baselineGzipBytes":  {
-                              "initialJs":  311934,
-                              "totalJs":  311934,
-                              "totalCss":  11794
-                          },
-    "limitGzipBytes":  {
-                           "initialJs":  17500,
-                           "totalJs":  495000,
-                           "totalCss":  16000
-                       }
+  "note": "Gzipped size limits (bytes) checked in CI by scripts/check-bundle.ts. Raise intentionally if a PR needs more budget.",
+  "baselineGzipBytes": {
+    "initialJs": 48500,
+    "totalJs": 766200,
+    "totalCss": 19000
+  },
+  "limitGzipBytes": {
+    "initialJs": 56000,
+    "totalJs": 820000,
+    "totalCss": 22000
+  }
 }

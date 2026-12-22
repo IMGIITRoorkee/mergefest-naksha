@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { CATEGORIES, type Category } from '../src/categories.ts';
+import { openCategoryFilters } from '../src/category-filters.ts';
+import { parsePlaceId } from '../src/place-link.ts';
+import { syncTextDirectory, type DirectoryRow } from '../src/text-directory.ts';
 import {
   BASEMAP_TIMEOUT,
   BasemapLoader,
@@ -10,6 +14,7 @@ import {
   ensurePlaceLayers,
   fallbackPlaceNames,
   supportsWebGL2,
+  syncMapToolbar,
   watchMapContext,
 } from '../src/map-fallback.ts';
 
@@ -54,6 +59,99 @@ test('a brief context loss does not flash the text view', (t) => {
   assert.deepEqual(changes, []);
 });
 
+function directoryHarness(filters = openCategoryFilters(() => ({
+  getItem: () => null,
+  setItem: () => {},
+}))) {
+  const empty = { hidden: true } as HTMLElement;
+  const note = { hidden: true, textContent: '' } as HTMLElement;
+  const details = { parentElement: null as HTMLElement | null };
+  const outsideList = { append: () => { details.parentElement = outsideList; } } as unknown as HTMLElement;
+  const rows = new Map<string, DirectoryRow>();
+  for (const [id, category] of [['rajendra-bhawan', 'bhawan'], ['central-library', 'academic']] as const) {
+    const item = { hidden: false } as HTMLLIElement;
+    const button = { after: () => { details.parentElement = item; } } as unknown as HTMLButtonElement;
+    rows.set(id, { id, category, item, button });
+  }
+  return {
+    rows, empty, note, details, outsideList,
+    refresh(id?: string) {
+      const row = id === undefined ? undefined : rows.get(id);
+      syncTextDirectory(filters, rows.values(), empty, row && {
+        row, details: details as HTMLElement, outsideList, note,
+      });
+    },
+  };
+}
+
+test('no WebGL2 startup applies saved categories and Show all reveals the existing rows', () => {
+  const saved = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value); },
+  };
+  const original = openCategoryFilters(() => storage);
+  for (const category of Object.keys(CATEGORIES) as Category[]) original.setEnabled(category, category === 'bhawan');
+  const filters = openCategoryFilters(() => storage);
+  const directory = directoryHarness(filters);
+  assert.equal(supportsWebGL2(() => ({ getContext: () => null })), false);
+  directory.refresh();
+  const library = directory.rows.get('central-library')!.item;
+  assert.equal(library.hidden, true);
+  assert.equal(directory.rows.get('rajendra-bhawan')!.item.hidden, false);
+  filters.setEnabled('bhawan', false);
+  directory.refresh();
+  assert.equal(directory.empty.hidden, false);
+  filters.showAll();
+  directory.refresh();
+  assert.equal(directory.rows.get('central-library')!.item, library);
+  assert.equal(library.hidden, false);
+  assert.equal(directory.empty.hidden, true);
+});
+
+test('category changes during context loss are available to the restored map', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const map = new EventEmitter();
+  const filters = openCategoryFilters(() => ({ getItem: () => null, setItem: () => {} }));
+  const directory = directoryHarness(filters);
+  const recovered: Category[][] = [];
+  watchMapContext(map, (visible) => {
+    if (visible) directory.refresh();
+    else recovered.push(filters.enabled());
+  });
+  map.emit('webglcontextlost');
+  t.mock.timers.tick(1500);
+  filters.setEnabled('academic', false);
+  directory.refresh();
+  assert.equal(directory.rows.get('central-library')!.item.hidden, true);
+  map.emit('webglcontextrestored');
+  assert.equal(recovered.length, 0);
+  map.emit('render');
+  assert.deepEqual(recovered, [filters.enabled()]);
+  assert.ok(recovered[0]?.includes('bhawan'));
+  assert.ok(!recovered[0]?.includes('academic'));
+});
+
+test('a shared link shows a filtered-out place outside the list with an explanation', () => {
+  const filters = openCategoryFilters(() => ({
+    getItem: () => '["academic"]',
+    setItem: () => {},
+  }));
+  const directory = directoryHarness(filters);
+  const id = parsePlaceId('#central-library');
+  const row = directory.rows.get('central-library')!;
+  directory.refresh(id);
+  assert.equal(row.item.hidden, true);
+  assert.equal(directory.details.parentElement, directory.outsideList);
+  assert.equal(directory.note.hidden, false);
+  assert.match(directory.note.textContent!, /Academic.*hidden/);
+
+  filters.showAll();
+  directory.refresh(id);
+  assert.equal(directory.details.parentElement, row.item);
+  assert.equal(directory.note.hidden, true);
+});
+
 test('the text view stays up until a restored map renders, even across repeated losses', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const map = new EventEmitter();
@@ -76,6 +174,36 @@ test('the text view stays up until a restored map renders, even across repeated 
   map.emit('webglcontextrestored');
   map.emit('render');
   assert.deepEqual(changes, [true, false, true, false]);
+});
+
+for (const openNow of [true, false]) {
+  test(`the toolbar comes back as it was when the map recovers, with Open now ${openNow ? 'on' : 'off'}`, (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const map = new EventEmitter();
+    const list = { hidden: false };
+    const print = { hidden: false };
+    const openNowButton = { hidden: false };
+    const openNowNote = { hidden: !openNow };
+    const toolbar = { buttons: [list, print, openNowButton], openNowNote };
+    const hidden = () => [list, print, openNowButton, openNowNote].map((item) => item.hidden);
+    watchMapContext(map, (visible) => syncMapToolbar(toolbar, !visible, openNow));
+
+    map.emit('webglcontextlost');
+    t.mock.timers.tick(1500);
+    assert.deepEqual(hidden(), [true, true, true, true]);
+    map.emit('webglcontextrestored');
+    map.emit('render');
+    assert.deepEqual(hidden(), [false, false, false, !openNow]);
+  });
+}
+
+test('main.ts hides and shows the map toolbar only through syncMapToolbar', () => {
+  // Hiding a button in one place and showing it in another is how Open now got lost (#207).
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /\b(?:listButton|printButton|openNowButton|openNowNote)\.hidden\s*=/);
+  const recovery = main.slice(main.indexOf('watchMapContext(map'), main.indexOf('function restoreSelection'));
+  assert.match(recovery, /syncMapTime\(\)/);
+  assert.match(main, /function syncMapTime\(\): void \{[^}]*syncMapToolbar\(mapToolbar, true, openNowOnly\)/s);
 });
 
 test('reinstalling map content does not duplicate its source or layers', () => {
@@ -188,13 +316,13 @@ test('a failed tile request is retried automatically and recovers without a clic
   assert.deepEqual(state.applied, ['recovered']);
 });
 
-test('fallback labels use local system fonts and missing tile events are not global failures', () => {
-  const main = readFileSync(new URL('../src/map-app.ts', import.meta.url), 'utf8');
+test('fallback labels stay independent and tile errors are tracked only for preview rendering', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(main, /className = 'fallback-label'/);
   assert.match(main, /if \(usingRemoteStyle\)\s*\{\s*layers\.push/);
   assert.doesNotMatch(css, /\.fallback-label[^}]*font-family:\s*['"]Noto Sans/i);
-  assert.doesNotMatch(main, /map\.on\(['"]error['"]/);
+  assert.match(main, /if \(previewPlaceId\)\s*\{\s*map\.on\('error'/);
   const loader = main.slice(main.indexOf('const basemapLoader'), main.indexOf('retryButton.addEventListener'));
   assert.doesNotMatch(loader, /['"]idle['"]|querySourceFeatures/);
   const theme = main.slice(main.indexOf('onThemeChange = () =>'), main.indexOf('function eventPlaces'));
@@ -208,9 +336,9 @@ test('fallback labels use local system fonts and missing tile events are not glo
 test('pin state is declared before a place link opens on load', () => {
   // openPopup closes the pin card, and a place link in the URL calls it while
   // main.ts is still running, so the pin variables have to exist by then.
-  const app = readFileSync(new URL('../src/map-app.ts', import.meta.url), 'utf8');
-  const declared = app.indexOf('let openedPopup: Popup | undefined;');
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const declared = main.indexOf('let pinCard: Popup | undefined;');
   assert.ok(declared > 0);
-  assert.ok(declared < app.indexOf('function openPopup('));
-  assert.ok(declared < app.indexOf('openPopup(initialPlace'));
+  assert.ok(declared < main.indexOf('function openPopup('));
+  assert.ok(declared < main.indexOf('openPopup(initialPlace'));
 });

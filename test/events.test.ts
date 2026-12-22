@@ -21,12 +21,14 @@ const at = (iso: string) => Date.parse(iso);
 
 // Made-up events: the issue asks for no real ones.
 const quiz: CampusEvent = {
+  id: 'quiz',
   title: 'Made-up quiz',
   place: 'central-library',
   start: '2026-12-20T18:00+05:30',
   end: '2026-12-20T20:00+05:30',
 };
 const lateShow: CampusEvent = {
+  id: 'late-show',
   title: 'Made-up late show',
   place: 'convocation-hall',
   start: '2026-12-20T22:00+05:30',
@@ -74,11 +76,11 @@ test('rejects bad events', () => {
   assert.deepEqual(checkEvents([quiz], places), []);
   const errors = checkEvents(
     [
-      { ...quiz, place: 'nowhere' },
-      { ...quiz, start: '2026-02-30T10:00+05:30' },
-      { ...quiz, end: '2026-12-20T17:00+05:30' },
-      { ...quiz, url: 'http://example.com' },
-      { ...quiz, start: '2026-12-20T18:00' },
+      { ...quiz, id: 'unknown-place', place: 'nowhere' },
+      { ...quiz, id: 'bad-day', start: '2026-02-30T10:00+05:30' },
+      { ...quiz, id: 'bad-end', end: '2026-12-20T17:00+05:30' },
+      { ...quiz, id: 'bad-url', url: 'http://example.com' },
+      { ...quiz, id: 'missing-offset', start: '2026-12-20T18:00' },
     ],
     places,
   );
@@ -92,6 +94,14 @@ test('rejects bad events', () => {
   assert.match(checkEvents([{ ...quiz, venue: 'LHC' }], places)[0]!, /unknown property "venue"/);
 });
 
+test('requires a valid ID and detects duplicate IDs across different events', () => {
+  const places = new Set([quiz.place, lateShow.place]);
+  const { id, ...missingId } = quiz;
+  assert.match(checkEvents([missingId], places).join(), /"id" must/);
+  assert.match(checkEvents([{ ...quiz, id: 'with a space' }], places).join(), /"id" must/);
+  assert.match(checkEvents([quiz, { ...lateShow, id }], places).join(), /duplicate id "quiz"/);
+});
+
 test('previews a day from ?date= and formats it in Roorkee time', () => {
   assert.equal(previewDayFrom('?date=2026-12-20'), '2026-12-20');
   assert.equal(previewDayFrom('?date=2026-02-30'), null);
@@ -102,7 +112,9 @@ test('previews a day from ?date= and formats it in Roorkee time', () => {
 
 test('shows dates for an event over several days', () => {
   assert.equal(formatEventTime(quiz), '6:00 pm – 8:00 pm');
+  assert.equal(formatEventTime(quiz, true), 'Sun, 20 Dec, 6:00 pm – 8:00 pm');
   assert.equal(formatEventTime(lateShow), '10:00 pm – 1:00 am');
+  assert.equal(formatEventTime(lateShow, true), 'Sun, 20 Dec, 10:00 pm – Mon, 21 Dec, 1:00 am');
   const fest = { ...quiz, start: '2026-12-19T09:00+05:30', end: '2026-12-21T18:00+05:30' };
   assert.equal(formatEventTime(fest), 'Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm');
 });
