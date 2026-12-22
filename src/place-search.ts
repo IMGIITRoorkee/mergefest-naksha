@@ -1,3 +1,4 @@
+import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
@@ -34,10 +35,13 @@ export function setUpPlaceSearch(
   showAllOnMap?: ShowAllOnMap,
   isPlaceVisible?: (place: Place) => boolean,
   buildings?: BuildingSearch,
+  rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
 ): { refresh: () => void } {
   let matches: Choice[] = [];
   let index: MappedBuilding[] = [];
   let loading = false;
+  let roomIndex: RoomMatch[] | undefined;
+  let loadingRooms = false;
   let options: HTMLElement[] = [];
   let activeIndex = -1;
 
@@ -99,6 +103,12 @@ export function setUpPlaceSearch(
         detail: CATEGORIES[place.properties.category].label,
         choose: () => onChoose(place),
       })),
+      ...findRooms(roomIndex ?? [], input.value).map(room => ({
+        id: `room-result-${room.building}-${room.id}`,
+        label: room.label,
+        detail: `${room.name} · ${room.floorLabel}`,
+        choose: () => rooms!.choose(room),
+      })),
       ...buildingRows(mapped).map(({ building, detail }) => ({
         id: `building-result-${building.osm.replace('/', '-')}`,
         label: building.name,
@@ -109,13 +119,33 @@ export function setUpPlaceSearch(
     ];
   }
 
+  // Both optional indexes can arrive after a user has highlighted a result.
+  function refreshMatches(): void {
+    if (list.hidden && !status.textContent) return;
+    const active = matches[activeIndex]?.id;
+    const scroll = list.scrollTop;
+    showResults();
+    const next = matches.findIndex(match => match.id === active);
+    if (next >= 0) activate(next);
+    list.scrollTop = scroll;
+  }
+
   function showResults(): void {
+    if (rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
+      loadingRooms = true;
+      void rooms.load().catch(() => []).then(index => {
+        roomIndex = index;
+        loadingRooms = false;
+        if (roomQuery(input.value)) refreshMatches();
+      });
+    }
     syncClearButton();
     closeResults();
     matches = choices();
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) {
-        status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
+        if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';
+        else status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
       }
       return;
     }
@@ -166,10 +196,7 @@ export function setUpPlaceSearch(
         index = [];
       }
       loading = false;
-      if (list.hidden && !status.textContent) return;
-      const active = activeIndex;
-      showResults();
-      if (options[active]) activate(active);
+      refreshMatches();
     }, { once: true });
   }
 

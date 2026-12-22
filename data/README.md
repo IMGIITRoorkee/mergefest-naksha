@@ -130,3 +130,34 @@ Leave out security posts, restricted labs, server rooms, hostel room numbers and
 ## License
 
 This data is derived from OpenStreetMap and is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © OpenStreetMap contributors. Anyone who reuses it must credit OpenStreetMap and share changes to the data under the same licence.
+
+## Indoor room surveys
+
+Use one file in `data/indoor/<place-id>.json` per mapped building. For the New
+Lecture Hall Complex the filename is `lecture-hall-complex.json` and the
+`osm` reference is `way/309750616`. See the [fictional example](../test/fixtures/sample-hall.json)
+for the shape. Keep all test records under `test/`.
+
+1. Match the place to its building outline in OpenStreetMap. Project the
+   outline locally with north up, then translate and scale it uniformly to fit
+   a 100 by 100 square. Coordinates are [x, y] from the top left, increasing
+   right and down. Repeat the first point to close the outline. Use the same
+   reference frame on each floor. Include OpenStreetMap attribution.
+2. Walk the public corridors from a signed entrance, noting turns, door order
+   and sides. Check the order on the return walk and compare routes from the
+   other entrances. Exclude private rooms, individual offices and restricted
+   areas. Never trace institute floor plans. Show corridor-level estimates.
+3. In `floors`, give each floor a stable key, signed label and `checked` visit
+   date (YYYY-MM-DD). Draw corridors as arrays of points. Each facility has
+   a `kind` (stairs, lift, toilet or entrance), a public label and an `at`
+   point. Verify stairs, lift and toilets for every surveyed floor.
+4. Each room needs a unique stable lowercase ID, label, aliases array, floor
+   key, position, nearest public entrance and self-contained directions.
+   Include the building abbreviation and number as an alias for searches
+   such as “LHC 101”. Numbered searches and queries containing “room” load
+   the separate room index. A plain building search stays in place search.
+5. For a correction, revisit the affected floor, update its date and edit
+   the record in place. Keep a former number as an alias only while unused.
+   Remove rooms that become private. Run `npm run check-data` and
+   `npm run build`. The build regenerates `indoor/rooms.json` and individual
+   layouts. Check the result by keyboard and on a phone in both views.

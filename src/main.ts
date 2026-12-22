@@ -1,3 +1,4 @@
+import type { RoomMatch } from './rooms.ts';
 import {
   FullscreenControl,
   GeolocateControl,
@@ -242,6 +243,21 @@ const savedView = linksToSomething(window.location) ? undefined : readSavedView(
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
+
+const indoorRoot = new URL(import.meta.env.BASE_URL + 'indoor/', location.href);
+async function loadRooms(): Promise<RoomMatch[]> {
+  const response = await fetch(new URL('rooms.json', indoorRoot));
+  if (!response.ok) throw new Error('Room index unavailable');
+  return response.json();
+}
+
+function openRoom(room: RoomMatch): void {
+  showActions(false);
+  clearFallbackPlace();
+  clearFallbackPin();
+  void import('./room-panel.ts').then(({ showRoom }) => showRoom(room, indoorRoot, searchInput))
+    .catch(() => { searchStatus.textContent = 'Room directions unavailable. Please try again.'; });
+}
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 
@@ -689,6 +705,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
     undefined, undefined, { load: loadBuildings, choose: openFallbackBuilding },
+    { load: loadRooms, choose: openRoom },
   );
   setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => openFallbackPlace(place));
   setUpTodayList(closedButton, closedDialog, closures, places.features, previewDay, (place) => openFallbackPlace(place), closedText);
@@ -1569,6 +1586,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     isOpenUnderActiveFilter,
     { load: loadBuildings, choose: selectBuilding },
+    { load: loadRooms, choose(room) {
+      cancelMove?.();
+      closePopupWithoutHistory();
+      closePinCard();
+      openRoom(room);
+    } },
   );
   savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
 
