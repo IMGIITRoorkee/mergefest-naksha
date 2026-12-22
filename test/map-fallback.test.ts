@@ -316,13 +316,13 @@ test('a failed tile request is retried automatically and recovers without a clic
   assert.deepEqual(state.applied, ['recovered']);
 });
 
-test('fallback labels use local system fonts and missing tile events are not global failures', () => {
+test('fallback labels stay independent and tile errors are tracked only for preview rendering', () => {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(main, /className = 'fallback-label'/);
   assert.match(main, /if \(usingRemoteStyle\)\s*\{\s*layers\.push/);
   assert.doesNotMatch(css, /\.fallback-label[^}]*font-family:\s*['"]Noto Sans/i);
-  assert.doesNotMatch(main, /map\.on\(['"]error['"]/);
+  assert.match(main, /if \(previewPlaceId\)\s*\{\s*map\.on\('error'/);
   const loader = main.slice(main.indexOf('const basemapLoader'), main.indexOf('retryButton.addEventListener'));
   assert.doesNotMatch(loader, /['"]idle['"]|querySourceFeatures/);
   const theme = main.slice(main.indexOf('onThemeChange = () =>'), main.indexOf('function eventPlaces'));

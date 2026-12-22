@@ -16,7 +16,8 @@ export default defineConfig({
   webServer: {
     cwd: '../..',
     command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
-    env: { VITE_MAP_BASE: '/map/' },
+    // These tests don't look at the place pages' pictures, which are slow to make.
+    env: { VITE_MAP_BASE: '/map/', PLACE_SKIP_IMAGES: '1' },
     url: baseURL,
   },
 });

@@ -19,6 +19,20 @@ export function parsePlaceId(hash: string): string | undefined {
   }
 }
 
+/** Reads `/place/<id>/` independently of the existing hash based selection. */
+export function parsePlacePath(pathname: string): string | undefined {
+  const match = /(?:^|\/)place\/([^/]+)\/?$/.exec(pathname);
+  if (!match) return undefined;
+  try { return decodeURIComponent(match[1]!).trim() || undefined; } catch { return undefined; }
+}
+
+/** Hash selection wins when present; clearing it on a place page returns to that page's place. */
+export function selectedPlaceId(pathname: string, hash: string): string | undefined {
+  // A dropped pin on a place page isn't the page's place.
+  if (hash.startsWith('#pin=')) return undefined;
+  return parsePlaceId(hash) ?? parsePlacePath(pathname);
+}
+
 /** Builds the URL hash for a place id. */
 export function formatPlaceHash(id: string): string {
   return `#${encodeURIComponent(id)}`;

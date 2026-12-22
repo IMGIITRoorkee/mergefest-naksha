@@ -40,7 +40,8 @@ CI runs the same ones on your pull request.
 
 ### Browser tests
 
-`npm test` needs no browser. To run the map checks separately:
+`npm test` skips the place page tests that need a browser if Chromium isn't installed, and
+`npm run build` leaves out the place pages' preview pictures. To install it and run the map checks:
 
 ```sh
 npx playwright install chromium --only-shell

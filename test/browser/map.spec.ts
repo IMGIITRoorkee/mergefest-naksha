@@ -252,6 +252,75 @@ for (const width of [1280, 360]) {
   });
 }
 
+test.describe('room directions on a phone', () => {
+  test.use({ startOnMap: false, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  for (const textOnly of [false, true]) {
+    test(`loads only the requested room data in ${textOnly ? 'text' : 'map'} view`, async ({ page }) => {
+      if (textOnly) await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (get, el, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, el, args),
+        });
+      });
+      const requests: string[] = [];
+      await page.route('**/indoor/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        requests.push(path);
+        if (path === '/indoor/rooms.json') return route.fulfill({ json: [
+          { building: 'sample-hall', name: 'Sample Hall', buildingAliases: ['SH'], id: 'b', label: '101', aliases: ['Demo 101'], floorLabel: 'First floor' },
+        ] });
+        return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+      });
+      await page.goto('/');
+      const input = page.locator('#place-search');
+      await input.fill('LHC');
+      await expect(page.locator('#place-search-results')).toContainText('New Lecture Hall Complex');
+      expect(requests).toEqual([]);
+      await input.fill(textOnly ? 'Sample Hall 101' : 'SH 101');
+      const room = page.getByRole('option', { name: /Sample Hall/ });
+      await expect(room).toBeVisible();
+      expect(requests).toEqual(['/indoor/rooms.json']);
+      await room.tap();
+      const panel = page.getByRole('dialog', { name: 'Sample Hall' });
+      await expect(panel).toContainText('101 · First floor');
+      await expect(panel).toContainText('West gate');
+      await expect(panel).toContainText('No toilet on this floor');
+      await expect(panel.locator('svg .selected')).toHaveText('101');
+      await panel.getByRole('button', { name: 'Ground floor' }).tap();
+      await expect(panel.getByRole('button', { name: 'G01' })).toBeVisible();
+      await expect(panel.locator('svg')).toContainText('West gate');
+      await expect(panel).not.toContainText('No toilet on this floor');
+      await panel.getByRole('button', { name: 'First floor' }).press('Enter');
+      await expect(panel.locator('svg .selected')).toHaveText('101');
+      await page.keyboard.press('Escape');
+      await expect(input).toBeFocused();
+      expect(requests).toEqual(['/indoor/rooms.json', '/indoor/sample-hall.json']);
+    });
+  }
+});
+
+test('a failed room index retries only on a new search and caches success', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/indoor/rooms.json', route => {
+    attempts++;
+    if (attempts === 1) return route.fulfill({ body: 'incomplete response' });
+    return route.fulfill({ json: [
+      { building: 'sample-hall', name: 'Sample Hall', buildingAliases: ['SH'], id: 'b', label: '101',
+        aliases: ['Demo 101'], floorLabel: 'First floor' },
+    ] });
+  });
+  const input = page.locator('#place-search');
+  await input.fill('SH 101');
+  await expect(page.locator('#place-search-status')).toContainText('Room search unavailable');
+  expect(attempts).toBe(1);
+  await input.fill('Demo 101');
+  const option = page.getByRole('option', { name: /Sample Hall/ });
+  await expect(option).toBeVisible();
+  await input.fill('Sample Hall 101');
+  await expect(option).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
 for (const view of ['search', 'list']) {
   test(`Open now updates the visible ${view} at closing time`, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-21T15:59:50+05:30') });

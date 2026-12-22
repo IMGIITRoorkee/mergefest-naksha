@@ -1,0 +1,22 @@
+{
+  "osm": "way/1",
+  "outline": [[3,10],[97,10],[97,90],[3,90],[3,10]],
+  "floors": {
+    "g": {
+      "label": "Ground floor", "checked": "2026-12-21",
+      "corridors": [[[3,50],[90,50]]],
+      "facilities": [{"kind":"entrance","label":"West gate","at":[10,50]},{"kind":"stairs","label":"Stairs","at":[20,75]},{"kind":"lift","label":"Lift","at":[45,75]},{"kind":"toilet","label":"Toilets","at":[74,75]}]
+    },
+    "first": {
+      "label": "First floor", "checked": "2026-12-21",
+      "corridors": [[[20,75],[20,50],[90,50]]],
+      "absent": ["toilet"],
+      "facilities": [{"kind":"stairs","label":"Stairs","at":[20,75]},{"kind":"lift","label":"Lift","at":[45,75]}]
+    }
+  },
+  "rooms": [
+    {"id":"a","label":"G01","aliases":["Demo 01"],"floor":"g","at":[32,32],"entrance":"West gate","directions":"Take the first door on the left."},
+    {"id":"b","label":"101","aliases":["Demo 101"],"floor":"first","at":[32,32],"entrance":"West gate","directions":"Take the lift to the first floor. Turn left at the exit."},
+    {"id":"c","label":"102","aliases":["Demo 102"],"floor":"first","at":[70,32],"entrance":"West gate","directions":"Take the stairs up one floor. Pass room 101."}
+  ]
+}

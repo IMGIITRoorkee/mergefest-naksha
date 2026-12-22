@@ -1,3 +1,4 @@
+import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
@@ -34,10 +35,14 @@ export function setUpPlaceSearch(
   showAllOnMap?: ShowAllOnMap,
   isPlaceVisible?: (place: Place) => boolean,
   buildings?: BuildingSearch,
+  rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
 ): { refresh: () => void } {
   let matches: Choice[] = [];
   let index: MappedBuilding[] = [];
   let loading = false;
+  let roomIndex: RoomMatch[] | undefined;
+  let loadingRooms = false;
+  let roomLoadFailed = false;
   let options: HTMLElement[] = [];
   let activeIndex = -1;
 
@@ -104,6 +109,12 @@ export function setUpPlaceSearch(
         detail: CATEGORIES[place.properties.category].label,
         choose: () => onChoose(place),
       })),
+      ...findRooms(roomIndex ?? [], input.value).map(room => ({
+        id: `room-result-${room.building}-${room.id}`,
+        label: room.label,
+        detail: `${room.name} · ${room.floorLabel}`,
+        choose: () => rooms!.choose(room),
+      })),
       ...buildingRows(mapped).map(({ building, detail }) => ({
         id: `building-result-${building.osm.replace('/', '-')}`,
         label: building.name,
@@ -114,13 +125,39 @@ export function setUpPlaceSearch(
     ];
   }
 
-  function showResults(): void {
+  // Both optional indexes can arrive after a user has highlighted a result.
+  function refreshMatches(): void {
+    if (list.hidden && !status.textContent) return;
+    const active = matches[activeIndex]?.id;
+    const scroll = list.scrollTop;
+    showResults();
+    const next = matches.findIndex(match => match.id === active);
+    if (next >= 0) activate(next);
+    list.scrollTop = scroll;
+  }
+
+  function showResults(searchRooms = false): void {
+    if (searchRooms && rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
+      loadingRooms = true;
+      roomLoadFailed = false;
+      void rooms.load().then(index => {
+        roomIndex = index;
+      }).catch(() => {
+        // A failed request says nothing about which rooms exist. Retry on the next search.
+        roomLoadFailed = true;
+      }).finally(() => {
+        loadingRooms = false;
+        if (roomQuery(input.value)) refreshMatches();
+      });
+    }
     syncClearButton();
     closeResults();
     matches = choices();
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) {
-        status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
+        if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';
+        else if (roomLoadFailed && roomQuery(input.value)) status.textContent = 'Room search unavailable. Please try again.';
+        else status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
       }
       return;
     }
@@ -171,10 +208,7 @@ export function setUpPlaceSearch(
         index = [];
       }
       loading = false;
-      if (!searchIsActive()) return;
-      const active = activeIndex;
-      showResults();
-      if (options[active]) activate(active);
+      refreshMatches();
     }, { once: true });
   }
 
@@ -193,7 +227,7 @@ export function setUpPlaceSearch(
   clearButton.addEventListener('click', clear);
   input.addEventListener('input', () => {
     showAllOnMap?.reset();
-    showResults();
+    showResults(true);
   });
   input.addEventListener('blur', closeResults);
   input.addEventListener('keydown', (event) => {
@@ -215,7 +249,7 @@ export function setUpPlaceSearch(
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    if (list.hidden) showResults();
+    if (list.hidden) showResults(true);
     if (matches.length === 0) return;
 
     event.preventDefault();
