@@ -51,10 +51,7 @@ test.describe('offline PWA support', () => {
 
     const banner = page.locator('.offline-update-banner');
     await expect(banner).toBeVisible();
-    await Promise.all([
-      page.waitForNavigation(),
-      banner.getByRole('button', { name: 'Reload' }).click({ noWaitAfter: true }),
-    ]);
+    await banner.getByRole('button', { name: 'Reload' }).click();
     await expect(banner).toBeHidden();
   });
 });
