@@ -100,6 +100,69 @@ body {
   position: fixed;
   inset: 0;
 }
+/* Visible focus indicator for keyboard users. */
+#map .maplibregl-canvas:focus-visible {
+  outline: 3px solid #0878d1;
+  outline-offset: -5px;
+}
+
+:root[data-theme='dark'] #map .maplibregl-canvas:focus-visible {
+  outline-color: #ffd166;
+}
+
+/* Centre marker used during keyboard map navigation. */
+#map-crosshair:not([hidden]) {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+#map-crosshair::before,
+#map-crosshair::after {
+  content: '';
+  position: absolute;
+  background: #0878d1;
+  border: 1px solid white;
+  box-shadow: 0 0 2px rgb(0 0 0 / 0.8);
+}
+
+:root[data-theme='dark'] #map-crosshair::before,
+:root[data-theme='dark'] #map-crosshair::after {
+  background: #ffd166;
+  border-color: #1b222a;
+}
+
+#map-crosshair::before {
+  width: 2px;
+  height: 32px;
+  left: 15px;
+  top: 0;
+}
+
+#map-crosshair::after {
+  width: 32px;
+  height: 2px;
+  left: 0;
+  top: 15px;
+}
+
+/* Keep screen-reader announcements visually hidden. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* Keep the canvas sized for recovery, including when the phone rotates. */
 #map[inert],

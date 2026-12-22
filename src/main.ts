@@ -33,7 +33,12 @@ import { watchEvents } from './event-watch.ts';
 import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
-import { describeNearby, nearbyPlaces } from './nearby.ts';
+import {
+  describeMapPlace,
+  describeNearby,
+  nearestPlace,
+  nearbyPlaces,
+} from './nearby.ts';
 import { getOpenPlaceIds, openNowNoteText } from './open-now.ts';
 import { OpenedPlace } from './opened-place.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
@@ -243,6 +248,50 @@ const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+const mapCrosshair = document.querySelector<HTMLElement>('#map-crosshair')!;
+const mapAnnouncement = document.querySelector<HTMLElement>('#map-announcement')!;
+const keyboardHelp = document.querySelector<HTMLDialogElement>(
+  '#keyboard-help',
+)!;
+
+document.addEventListener('keydown', (event) => {
+const target = event.target;
+
+if (
+target instanceof HTMLElement &&
+(
+target.isContentEditable ||
+target.closest(
+'input, textarea, select, button, a, dialog, [contenteditable="true"], [role="textbox"]',
+)
+)
+) {
+return;
+}
+
+// Handle ? before / because ? is Shift + / on most keyboards.
+if (event.key === '?' || (event.shiftKey && event.code === 'Slash')) {
+event.preventDefault();
+
+if (!keyboardHelp.open) {
+  keyboardHelp.showModal();
+}
+
+return;
+
+}
+
+if (
+(event.key === '/' && !event.shiftKey) ||
+((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')
+) {
+event.preventDefault();
+document.querySelector<HTMLInputElement>('#place-search')?.focus();
+return;
+}
+});
+
+
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
 let fallbackHoursTimer: number | undefined;
@@ -530,6 +579,65 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
+    const mapCanvas = map.getCanvas();
+  let lastAnnouncement = '';
+  let lastAnnouncementTime = 0;
+  let announcementTimer: ReturnType<typeof setTimeout> | undefined;
+  function announceNearestPlace(): void {
+  if (announcementTimer) {
+    clearTimeout(announcementTimer);
+  }
+
+  const elapsed = Date.now() - lastAnnouncementTime;
+  const delay = Math.max(350, 1200 - elapsed);
+
+  announcementTimer = setTimeout(() => {
+    const center = map.getCenter();
+    const nearest = nearestPlace(
+      [center.lng, center.lat],
+      places.features,
+    );
+
+    const message = nearest
+      ? describeMapPlace(nearest)
+      : 'No place nearby.';
+
+    if (message !== lastAnnouncement) {
+      mapAnnouncement.textContent = message;
+      lastAnnouncement = message;
+    }
+
+    lastAnnouncementTime = Date.now();
+  }, delay);
+}
+
+  mapCanvas.addEventListener('focus', () => {
+    mapCrosshair.hidden = false;
+    announceNearestPlace();
+  });
+
+  mapCanvas.addEventListener('blur', () => {
+    mapCrosshair.hidden = true;
+  });
+  mapCanvas.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+
+  event.preventDefault();
+
+  const center = map.getCenter();
+  const nearest = nearestPlace(
+    [center.lng, center.lat],
+    places.features,
+  );
+
+  if (nearest) {
+    selectPlace(nearest.place, mapCanvas);
+  } else {
+    mapAnnouncement.textContent = 'No place nearby to select.';
+  }
+});
+
+  map.on('moveend', announceNearestPlace);
 
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
