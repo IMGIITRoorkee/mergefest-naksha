@@ -110,7 +110,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}', 'assets/*.json', 'indoor/*.json'],
         globIgnores: ['map/**'],
         clientsClaim: true,
         navigateFallback: 'index.html',

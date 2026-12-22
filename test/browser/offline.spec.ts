@@ -28,12 +28,16 @@ test.describe('offline PWA support', () => {
 
     // On the very first visit, clientsClaim takes control and prewarms all 447 campus tiles into naksha-map-v1.
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    await page.waitForFunction(async () => {
-      const cache = await caches.open('naksha-map-v1');
-      const keys = await cache.keys();
-      const tiles = keys.filter((req) => /\/\d+\/\d+\/\d+\.pbf$/.test(new URL(req.url).pathname));
-      return tiles.length === 447;
-    });
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const cache = await caches.open('naksha-map-v1');
+          const keys = await cache.keys();
+          const tiles = keys.filter((req) => /\/\d+\/\d+\/\d+\.pbf$/.test(new URL(req.url).pathname));
+          return tiles.length;
+        }),
+      )
+      .toBe(447);
 
     // Direct data files with extensions (places.geojson, events.json, events.ics) are served as files, not index.html.
     for (const [path, expectedType] of [
