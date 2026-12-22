@@ -49,19 +49,25 @@ test('keeps every part and courtyard of a relation before the tiles split it', (
   assert.deepEqual(polygons(building!.geometry), [[outer, court], [wing]]);
   assert.deepEqual(polygons(hall.geometry), [[outer]]);
 
+  const selected: string[][] = [];
   const updates: FeatureCollection[] = [];
   const source = { setData: (data: FeatureCollection) => updates.push(data) };
   const map = {
     getSource: () => source,
+    setGlobalStateProperty(key: string, ids: string[]) {
+      assert.equal(key, 'selectedBuildings');
+      selected.push(ids);
+    },
     on() {},
     off() {},
   } as unknown as MapLibreMap;
-  const clear = highlightOutline(map, building!.geometry);
+  const clear = highlightOutline(map, building!);
   assert.deepEqual(updates[0]?.features.map(f => f.geometry), [
     geometry, { type: 'MultiLineString', coordinates: [outer, court, wing] },
   ]);
   clear();
   assert.deepEqual(updates[1]?.features, []);
+  assert.deepEqual(selected, [['relation/42'], []]);
 });
 
 test('same-name buildings stay distinct when one later joins the directory under another name', () => {

@@ -90,11 +90,16 @@ test('selection follows the highlighted building across tile cuts, late loads, s
     tile: t, geometry: { type: 'Polygon', coordinates: [ring] }, properties: { osm: 'way/42' },
   }));
   const idle = new Set<() => void>();
+  const selected: string[][] = [];
   let doors: Feature[] = [];
   const map = {
     on: (_: string, fn: () => void) => idle.add(fn),
     off: (_: string, fn: () => void) => idle.delete(fn),
     getSource: () => ({ setData() {} }),
+    setGlobalStateProperty: (key: string, value: string[]) => {
+      assert.equal(key, 'selectedBuildings');
+      selected.push(value);
+    },
     getBounds: () => ({ contains: () => true }),
     isMoving: () => false, areTilesLoaded: () => true,
     querySourceFeatures: (_: string, { sourceLayer }: { sourceLayer: string }) =>
@@ -103,14 +108,17 @@ test('selection follows the highlighted building across tile cuts, late loads, s
   const shown: string[][] = [];
   const render = (items: Entrance[]) => shown.push(items.map(d => d.osm));
   const close = highlightBuilding(map, [west + .0001, y], render);
+  assert.deepEqual(selected.at(-1), ['way/42']);
   assert.equal(shown.length, 0);
   doors = [door(), door()];
   idle.forEach(fn => fn());
   idle.forEach(fn => fn());
   close();
+  assert.deepEqual(selected.at(-1), []);
   const next = highlightBuilding(map, [west + .0008, y], render);
   next();
   assert.deepEqual(shown, [['node/1'], []]);
+  assert.deepEqual(selected.at(-1), []);
   assert.equal(idle.size, 0);
 });
 
@@ -127,9 +135,11 @@ test('outlines and numbers the doors of every listed building, then clears them 
   });
   const buildings = [building('way/42', 0.1, 0.2), building('way/43', 0.3, 0.4), building('way/44', 0.5, 0.6)];
   const doors = [door(), door({ osm: 'node/2', building: 'way/43' }), door({ osm: 'node/3', building: 'way/44' })];
+  const selected: string[][] = [];
   const drawn: number[] = [];
   const map = {
     on() {}, off() {},
+    setGlobalStateProperty: (_: string, ids: string[]) => selected.push(ids),
     getSource: () => ({ setData: ({ features }: { features: Feature[] }) =>
       drawn.push(features.filter((f) => f.geometry.type === 'Polygon').length) }),
     getBounds: () => ({ contains: () => true }),
@@ -142,5 +152,6 @@ test('outlines and numbers the doors of every listed building, then clears them 
     (items) => shown.push(items.map((d) => d.osm)), ['way/42', 'way/43', 'way/99']);
   close();
   assert.deepEqual(drawn, [0, 2, 0]);
+  assert.deepEqual(selected, [[], ['way/42', 'way/43'], []]);
   assert.deepEqual(shown, [['node/1', 'node/2'], []]);
 });
