@@ -972,7 +972,11 @@ function startMap({
     tourTitle.textContent = stop.title;
     tourDescription.textContent = stop.description;
     tourPosition.textContent = `Stop ${tourIndex + 1} of ${tourStops.length}`;
-    const camera = { center: stop.place.geometry.coordinates, zoom: stop.camera.zoom, bearing: stop.camera.bearing, pitch: stop.camera.pitch };
+    const tourRect = tour.getBoundingClientRect();
+    const camera = {
+      center: stop.place.geometry.coordinates, zoom: stop.camera.zoom, bearing: stop.camera.bearing, pitch: stop.camera.pitch,
+      padding: { top: 0, right: 0, left: 0, bottom: tour.hidden ? 0 : Math.ceil(window.innerHeight - tourRect.top + 16) },
+    };
     cancelTourMove?.();
     cancelTourMove = moveMap(map, camera, !animate || prefersReducedMotion(), () => {
       if (tourPlaying) {
@@ -989,6 +993,7 @@ function startMap({
     window.clearInterval(tourRotation);
     cancelTourMove?.();
     map.stop();
+    tourPosition.textContent = `Stopped. Stop ${tourIndex + 1} of ${tourStops.length}`;
   }
   function pauseTour(): void {
     tourPlaying = false;
@@ -1028,8 +1033,10 @@ function startMap({
   document.querySelector('#tour-next')!.addEventListener('click', () => nextTourStop(1));
   document.querySelector('#tour-previous')!.addEventListener('click', () => nextTourStop(-1));
   const cancelTourOnMap = () => { if (!tour.hidden) stopTour(); };
-  for (const type of ['dragstart', 'touchstart', 'click'] as const) map.on(type, cancelTourOnMap);
+  map.on('dragstart', cancelTourOnMap);
+  map.getCanvas().addEventListener('wheel', cancelTourOnMap, { passive: true });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') cancelTourOnMap();
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='].includes(event.key)) cancelTourOnMap();
   });
   document.querySelector<HTMLInputElement>('#place-search')!.addEventListener('input', cancelTourOnMap);
@@ -1846,6 +1853,7 @@ function startMap({
   }
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    cancelTourOnMap();
     showActions(false);
     if (!noWebgl.hidden) return openFallbackPlace(place);
     cancelMove?.();
@@ -2065,7 +2073,7 @@ function startMap({
     } },
     { load: () => loadMapIndex('map-search.json'), choose: selectMapped },
   );
-  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
+  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang), cancelTourOnMap);
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
   function updateBasemapTheme(): void {
@@ -2235,6 +2243,7 @@ function startMap({
     returnFocusTo: HTMLElement,
     { updateHistory = true, focus = true }: { updateHistory?: boolean; focus?: boolean } = {},
   ): void {
+    cancelTourOnMap();
     hidePlaceNotFound();
     closePopupWithoutHistory();
     closePinCard();

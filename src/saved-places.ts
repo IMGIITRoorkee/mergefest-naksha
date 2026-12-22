@@ -229,6 +229,7 @@ export function setUpSavedPlaces(
   onChoose: (place: Place, chip: HTMLButtonElement) => void,
   focusWhenEmpty: () => HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  onInteract: () => void = () => {},
 ): SavedPlacesUi | undefined {
   if (!saved) return undefined;
 
@@ -279,7 +280,7 @@ export function setUpSavedPlaces(
     open.className = 'saved-place-open';
     open.textContent = shown;
     open.title = shown;
-    open.addEventListener('click', () => onChoose(place, open));
+    open.addEventListener('click', () => { onInteract(); onChoose(place, open); });
 
     const unstar = document.createElement('button');
     unstar.type = 'button';
@@ -287,6 +288,7 @@ export function setUpSavedPlaces(
     unstar.textContent = '★';
     unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
+      onInteract();
       const index = [...starredList.children].indexOf(item);
       saved!.toggleStar(id);
       render();
@@ -351,6 +353,7 @@ export function setUpSavedPlaces(
       };
       syncStarButton();
       button.addEventListener('click', () => {
+        onInteract();
         saved.toggleStar(id);
         render();
       });

@@ -3,6 +3,7 @@ import type { LngLat } from './campus.ts';
 interface Camera {
   center: LngLat;
   zoom: number;
+  padding?: { top: number; right: number; bottom: number; left: number };
 }
 
 /** The parts of a MapLibre map that moveMap needs, so that tests can use a fake one. */

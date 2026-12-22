@@ -197,6 +197,10 @@ body {
 }
 
 .campus-tour {
+  position: fixed;
+  z-index: 3;
+  left: 12px;
+  bottom: 12px;
   max-width: min(320px, calc(100vw - 24px));
   padding: 10px;
   border: 1px solid var(--line);
@@ -205,6 +209,8 @@ body {
   color: var(--ink);
   box-shadow: 0 2px 12px #0003;
 }
+
+body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 
 .campus-tour h2,
 .campus-tour p { margin: 0 0 6px; }
@@ -1362,6 +1368,14 @@ body {
 }
 
 @media (max-width: 500px) {
+  .campus-tour {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    box-sizing: border-box;
+    max-width: none;
+  }
+
   .map-tools.compact {
     max-height: 50dvh;
   }

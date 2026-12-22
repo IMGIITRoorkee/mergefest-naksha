@@ -74,6 +74,7 @@
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
+            <button type="button" id="tour-open" aria-controls="campus-tour" aria-expanded="false">Campus tour</button>
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -98,7 +99,6 @@
       </header>
       <div id="context-status" class="map-status" role="status"></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
-      <button type="button" id="tour-open" aria-controls="campus-tour" aria-expanded="false">Campus tour</button>
       <section id="campus-tour" class="campus-tour" aria-label="Campus tour" hidden>
         <div aria-live="polite" aria-atomic="true">
           <h2 id="tour-title"></h2>
