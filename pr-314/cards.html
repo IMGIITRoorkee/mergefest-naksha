@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QR cards · Naksha</title>
+    <meta name="description" content="Printable QR cards that open Naksha, the IIT Roorkee campus map, on each place." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="/mergefest-naksha/pr-314/assets/cards-2e_ESTQS.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-314/assets/preload-helper-B0EEAGI6.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-314/assets/cards-kEIxDtfP.css">
+  </head>
+  <body>
+    <header>
+      <a href="./">Back to the map</a>
+      <h1>QR cards</h1>
+      <p>Stick a card on a building, and anyone who scans it sees that building on the map.</p>
+      <p>Print the PDF at 100% (“Actual size”), so each QR code comes out 3 cm wide. Then cut along the grey lines.</p>
+      <div class="download-all">
+        <button type="button" id="all-pdf">All as PDF</button>
+        <button type="button" id="all-png">All as PNG</button>
+      </div>
+      <p id="download-status" role="status"></p>
+    </header>
+    <main>
+      <label for="card-search">Find a card</label>
+      <input id="card-search" type="search" autocomplete="off" spellcheck="false" placeholder="Name or nickname" />
+      <p id="card-count" role="status"></p>
+      <ul id="cards"></ul>
+    </main>
+  </body>
+</html>
