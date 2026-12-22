@@ -26,7 +26,7 @@ import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
-import { openCategoryFilters } from './category-filters.ts';
+import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
 import { closedText, isClosedAt, type Closure } from './closures.ts';
@@ -84,6 +84,7 @@ import {
   splitByFilters,
   type SearchHighlight,
 } from './search-results.ts';
+import { setUpOffline } from './offline.ts';
 import { setUpPrint } from './print.ts';
 import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
@@ -673,7 +674,10 @@ function buildDirectoryRows(): void {
   });
 }
 
+let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
+
 function refreshTextDirectory(): void {
+  updateOverviewFilters?.(categoryFilters);
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
@@ -810,12 +814,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   // Older basemap releases have no SVG. Search and the list work independently.
   void import('./campus-overview.ts')
-    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace))
-    .then(select => {
-      if (!select) return;
-      highlight = select;
+    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters))
+    .then(overview => {
+      if (!overview) return;
+      highlight = overview.select;
+      updateOverviewFilters = overview.filter;
+      // Re-apply current filters in case categories changed while campus.svg was loading.
+      overview.filter(categoryFilters);
       // The user may have navigated while the asset was loading.
-      highlight(findPlace(selectedPlaceId(location.pathname, location.hash)));
+      overview.select(findPlace(selectedPlaceId(location.pathname, location.hash)));
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {
@@ -837,6 +844,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
+  setUpOffline(mapRoot, places.features);
 } else {
   const loading = document.querySelector<HTMLElement>('#map-loading')!;
   const loadError = document.querySelector<HTMLElement>('#map-load-error')!;
@@ -878,6 +886,11 @@ function startMap({
     maxBounds: MAP_BOUNDS,
   });
   mapStarted = true;
+
+  setUpOffline(mapRoot, places.features, (run) => {
+    if (!map.isMoving() && map.areTilesLoaded()) run();
+    else map.once('idle', run);
+  });
 
   let buildingPitch = initialPitch(savedView?.pitch);
   map.on('moveend', () => {
