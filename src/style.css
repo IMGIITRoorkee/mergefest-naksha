@@ -1613,8 +1613,14 @@ body {
   color: #1f2a33;
 }
 
-.preview-note a {
+.preview-note button {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* The frame has a fixed shape, so the popup doesn't jump when the picture arrives. */
@@ -1666,6 +1672,16 @@ body {
 
 .today-list .place-list-body {
   padding-bottom: 6px;
+}
+
+.event-date-picker {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.event-list-empty {
+  margin: 8px 12px;
 }
 
 .today-list li + li {
@@ -1763,7 +1779,7 @@ body {
   gap: 6px;
 }
 
-.open-at-controls input[type='datetime-local'] {
+.open-at-controls input:is([type='datetime-local'], [type='date']) {
   flex: 1 1 150px;
   min-width: 0;
   min-height: 30px;
