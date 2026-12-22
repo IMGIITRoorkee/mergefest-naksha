@@ -66,7 +66,7 @@ const samplePlaces: Place[] = [
   },
 ];
 
-function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch) {
+function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch, rooms?: Parameters<typeof setUpPlaceSearch>[11]) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -92,6 +92,7 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     showAllOnMap,
     undefined,
     buildings,
+    rooms,
   );
 
   return {
@@ -475,5 +476,29 @@ test('filters search results when an open-time predicate is active and resets wh
   assert.equal((list as unknown as FakeElement).children.length, 2);
   } finally {
     (globalThis as Record<string, unknown>).document = prevDoc;
+  }
+});
+
+test('late room results leave a matching place first and keep its keyboard selection', async () => {
+  const place = structuredClone(samplePlaces[0]!);
+  place.properties.aliases = ['Demo 101'];
+  const fixture = createSearchFixture(undefined, [place], undefined, {
+    load: async () => [{ id: 'b', label: '101', aliases: ['Demo 101'], building: 'sample', name: 'Sample Hall', floorLabel: 'First' }],
+    choose: () => assert.fail('expected the selected place'),
+  });
+  const { input, list } = fixture;
+  try {
+    input.value = 'Demo 101';
+    input.dispatch('input');
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    const first = list.children[0]!.id;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(list.children.length, 2);
+    assert.equal(list.children[0]!.id, first);
+    assert.equal(input.attributes.get('aria-activedescendant'), first);
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(fixture.chosen, [place]);
+  } finally {
+    fixture.cleanup();
   }
 });

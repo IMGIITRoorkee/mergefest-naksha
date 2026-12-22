@@ -1,3 +1,4 @@
+import { indoorFiles } from './scripts/indoor.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { categoriesJson, checkedPlaces, eventFiles } from './src/public-data.ts';
@@ -18,6 +19,7 @@ const CONTENT_TYPES: Record<string, string> = {
 function publicFiles(): Record<string, string> {
   const places = readFileSync(PLACES_FILE, 'utf8');
   return {
+    ...indoorFiles(JSON.parse(places)),
     'places.geojson': checkedPlaces(places),
     'categories.json': JSON.stringify(categoriesJson(), null, 2) + '\n',
     ...eventFiles(readFileSync(EVENTS_FILE, 'utf8'), places, publishedSite, new Date()),
