@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Naksha · IIT Roorkee campus map</title>
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Naksha · IIT Roorkee campus map" />
+    <meta property="og:description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
+    <meta name="twitter:card" content="summary" />
     <script>
       try {
         var t = localStorage.getItem('theme');
@@ -16,8 +21,9 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-98/assets/index-C--0yoay.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-98/assets/index-CgkT0Lo7.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-98/assets/index-BwWB118Z.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-98/assets/preload-helper-SNPhRcyR.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-98/assets/index-C_28nS9g.css">
   </head>
   <body>
     <div id="map"></div>
@@ -57,17 +63,37 @@
           <p>IIT Roorkee campus map · tap a dot to see what it is</p>
           <div class="title-card-actions">
             <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
+            <button type="button" id="open-at-button" aria-expanded="false" aria-controls="open-at-picker">Open at…</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
+            <button type="button" id="closed-button" aria-haspopup="dialog" hidden>Closed today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
-            <button type="button" id="print-button">Print</button>
+            <button type="button" id="print-button" aria-haspopup="dialog">Print</button>
+            <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
+            <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
           </div>
         </div>
+        <div id="open-at-picker" class="open-at-picker" hidden>
+          <label class="open-at-label" for="open-at-input">Date &amp; time (IST)</label>
+          <div class="open-at-controls">
+            <input type="datetime-local" id="open-at-input" required />
+            <button type="button" id="open-at-apply">Apply</button>
+            <button type="button" id="open-at-cancel">Close</button>
+          </div>
+        </div>
+        <div id="open-at-banner" class="open-at-banner" role="status" hidden>
+          <span id="open-at-banner-text"></span>
+          <button type="button" id="open-at-reset">Reset to now</button>
+        </div>
         <p id="open-now-note" class="open-now-note" role="status" hidden>Showing only places with known opening hours that are open right now.</p>
+        <div id="search-note" class="place-notice search-note" role="status" hidden></div>
+        <div id="holiday-notice" class="place-notice holiday-notice" role="status" hidden></div>
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
+      <div id="locate-status" class="map-status" role="status" hidden></div>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
@@ -76,9 +102,37 @@
     <section id="no-webgl" class="no-webgl" hidden>
       <h1>Naksha · IIT Roorkee campus map</h1>
       <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
+      <p id="no-webgl-holiday-notice" class="place-notice holiday-notice" role="status" hidden></p>
+      <div id="no-webgl-pin" hidden></div>
+      <div id="text-category-filters"></div>
+      <div id="text-filter-selection">
+        <p id="text-filter-empty" role="status" hidden>No places match your category filters.</p>
+        <div id="no-webgl-place-details" aria-live="polite" hidden></div>
+      </div>
       <ul id="places-list"></ul>
-      <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
+    <dialog id="print-picker" aria-labelledby="print-heading">
+      <h2 id="print-heading">Print campus map</h2>
+      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-options"></div>
+      <div class="print-actions">
+        <output></output>
+        <button type="button">Cancel</button>
+        <button type="button" class="print-confirm">Print</button>
+      </div>
+    </dialog>
     <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="list-picker" class="place-list" aria-labelledby="list-picker-title">
+      <div class="place-list-header">
+        <h2 id="list-picker-title" tabindex="-1">Add to list</h2>
+        <button class="place-list-close" type="button">Done</button>
+      </div>
+      <div class="place-list-body">
+        <div class="list-choices"></div>
+        <button type="button" class="new-list">New list</button>
+      </div>
+    </dialog>
+    <dialog id="today-list" class="place-list today-list"></dialog>
+    <dialog id="closed-list" class="place-list today-list"></dialog>
   </body>
 </html>
