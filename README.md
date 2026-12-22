@@ -57,7 +57,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 
 | | Feature | |
 | :---: | --- | --- |
-| 🔎 | **Search** | Finds places by name or nickname, so "MB" and "LHC" work |
+| 🔎 | **Search** | Finds places by name or nickname, so "MB" and "LHC" work, and so do "libary" and "dept of civil" |
 | 🏷️ | **Category filters** | Academic, Bhawan, Food, Sports and more, with a count for each |
 | 🕒 | **Open now** | Shows what's open right now, with weekly hours that know about holidays |
 | 📋 | **List of places** | Every place in one list, for when you'd rather read than pan |
@@ -104,11 +104,13 @@ Then open the link it prints, usually http://localhost:5173.
 | `npm run typecheck` | Checks the TypeScript |
 | `npm run check-data` | Checks `data/places.geojson` |
 | `npm run check-osm` | Compares mapped places with live OpenStreetMap data, without writing to the map |
+| `npm run find-missing` | Lists places that OpenStreetMap has and Naksha may not, without writing to the map |
 | `npm run fix-data` | Rewrites `data/places.geojson` in its standard layout |
 | `npm run add-place` | Adds a place from an OpenStreetMap reference |
 | `npm run add-event` | Adds an event at an existing place |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run build:map` | Rebuilds the campus tiles and fonts in `public/map/` |
+| `npm run update-landmarks` | Fetches the landmark outlines from OpenStreetMap and works out the 3D models |
 | `npm run check:map` | Checks a local copy of the basemap |
 
 ## 🧱 How it fits together
@@ -127,7 +129,11 @@ flowchart LR
 - `data/places.geojson` holds every place: an id, a name, a category, a point and, where there is one, the matching OpenStreetMap feature.
 - `src/categories.ts` lists the categories and their colours.
 - `src/places.ts` checks the data. CI runs it on every pull request.
-- `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
+- `src/building-use.ts` lists what buildings are used for and their colours. `scripts/classify-buildings.ts` works out each building's use when the tiles are built: first from a place in `data/places.geojson`, then OpenStreetMap's `building` tag, then the mapped grounds it stands in, then a word like "Hostel" or "Department" in its name. A place you add recolours its building on the next tile build.
+- `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). MapLibre itself is downloaded separately through `src/maplibre.ts`, so the page works while it loads. `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
+- `scripts/landmarks.ts` lists the buildings drawn as 3D models from zoom 16. `src/landmark-layers.ts` leaves those buildings out of the plain 3D ones, draws them as plain blocks, and swaps in the saved models once the map has fetched them. The flat 2D map draws them like any other building.
+- `bundle-budget.json` has the size limits for the JavaScript and CSS. CI fails above them.
+- `cards.html` makes a printable QR card for every place, at https://imgiitroorkee.github.io/mergefest-naksha/cards.html. `src/qr-card.ts` has the card's layout and its link, and `src/draw-card.ts` draws it. New places get a card automatically.
 
 > [!NOTE]
 > There's no backend and no database. The site is static files on GitHub Pages.
@@ -187,6 +193,40 @@ https://imgiitroorkee.github.io/mergefest-naksha/events.ics
 
 Subscribe to the address instead of downloading the file and importing it, because an imported copy never updates. Your calendar app decides how often to check for changes, and Google Calendar can take a day or so. Times show in your calendar's own timezone.
 
+## Add a 3D landmark
+
+In 3D view from zoom 16, a few landmarks are drawn as 3D models instead of plain buildings. Each model is a stack of blocks (MapLibre fill-extrusions) worked out from the building's OpenStreetMap outline. Adding one is a single entry in [`scripts/landmarks.ts`](scripts/landmarks.ts); the map code doesn't change.
+
+1. **Find the building in OpenStreetMap.** Click it on [openstreetmap.org](https://www.openstreetmap.org): the URL gives its id, such as `way/289730185`. If the outline is wrong, fix it in OpenStreetMap first.
+2. **Add an entry** to the list, with the height of the walls in metres and their tone:
+
+   ```ts
+   {
+     osm: 'way/289730185', name: 'Mahatma Gandhi Central Library', height: 12, tone: 'sandstone',
+     parts: [
+       { area: rim(0.6), base: 12, height: 12.8 },               // a parapet round the roof
+       { area: circle(16), base: 12, height: 15 },               // a raised drum in the middle
+       ...columns('west', { count: 10, span: 34, size: 0.8, height: 11.2 }),
+     ],
+   },
+   ```
+
+   Every building gets walls over its whole outline. Parts add to them or replace them:
+
+   - **Where:** `all()`, `band(side, depth)`, `box(side, { width, depth, from, at })`, `round(side, { diameter, from, at })`, `circle(diameter)`, `corner(corner, size)`, `rim(width)`, `within(area, inside)` and `osmPart('way/…')` for a `building:part` drawn in OpenStreetMap.
+   - **Sides** are those of the rectangle fitted round the outline: `'north'`, `'east'`, `'south'` or `'west'`. `from` is how far in from that side; `at` moves along it from its middle, or names the end the box sits flush with.
+   - **Height:** `base` (default 0) and `height`, in metres above the ground, up to 60. A part with a `base` above 0 overhangs.
+   - **Shapes:** `dome(area, …)` and `vault(area, …)` stack rings or strips; `columns(side, …)` puts a row of columns in front of a wall. Give a part `empty: true` to cut a space out, such as under a portico.
+   - **Colour:** `tone` is one of `white`, `pink`, `grey`, `sandstone`, `red-sandstone`, `terracotta`, `green` or `glass`. Each has a light and a dark colour in `src/landmark-layers.ts`.
+   - **Later parts win** where they overlap, so list the big shapes first and the details after.
+   - Keep the edges of boxes clear of the outline's walls, well inside or well outside. An edge that almost lines up with a wall leaves a thin sliver standing, and `npm test` reports it.
+
+3. **Work out the model:** run `npm run update-landmarks`. It fetches the outlines and saves them and the pieces in `data/` (see [data/README.md](data/README.md#landmark-models)). After changing only the parts of a building already saved, `npm run update-landmarks -- --offline` is enough. It warns about a part that misses the building.
+4. **Run `npm test`.** It checks that the pieces stay inside the outline, courtyards included, that heights are positive, and that no two pieces overlap or leave a sliver.
+5. **Look at it** with `npm run dev`, at zoom 16 and above, tilted (hold right-click and drag, or use two fingers), from several sides, in light and dark mode. In the pull request, attach a photo of the building and screenshots of the model in both modes.
+
+Take the shapes and heights from OpenStreetMap and your own eyes or photos, never from another map. If a building leaves OpenStreetMap, `npm run update-landmarks` says so; until then, the saved outline keeps the model on the map, and a landmark with no saved outline simply stays a plain building.
+
 ## 🛠️ For maintainers
 
 <details>
@@ -203,6 +243,37 @@ To accept a name difference, check the linked feature and add its exact pair to 
 Use `null` for a missing OSM name. If either name changes and the two still differ, it appears again. Delete obsolete entries when the names agree or a reference changes. This list never suppresses distance or deletion warnings.
 
 On Mondays at 03:23 UTC, **Check OpenStreetMap** creates, updates or reopens a single tracking issue when there are findings. A clean check closes it. Failed or incomplete lookups exit nonzero and leave the issue untouched. Manual runs and pushes changing the checker on a fork only produce a run summary. Tests use saved responses and run offline.
+
+</details>
+
+<details>
+<summary><b>Finding missing places</b></summary>
+
+Run `npm run find-missing` with an internet connection. It asks OpenStreetMap for everything around campus in one request, and lists the named places inside the [campus outline](data/campus-boundary.json) that Naksha may not have. It never changes `data/places.geojson`.
+
+Results are grouped by likely category. Each has its OpenStreetMap links and the `npm run add-place` command to run:
+
+```
+Vigyan Bhawan
+  https://www.openstreetmap.org/way/1221672740
+  https://www.openstreetmap.org/way/1221672742
+  https://www.openstreetmap.org/way/1221672743
+  npm run add-place -- way/1221672740 --category bhawan
+```
+
+The list is a starting point. Check every place, its name and its category before adding it, and open an issue for each one. When the category isn't clear, the command ends in `CATEGORY` for you to replace.
+
+These are left out:
+
+- Places Naksha already has, including other features of the same place: ones with the same name within 100 metres, or part of its name within 30.
+- Roads, lawns, single hostel blocks, rooms, private homes, security posts and whole areas. OpenStreetMap doesn't always tag these, so a few can still show up.
+- Features in [data/osm-ignored.json](data/osm-ignored.json). To ignore one for good, add its reference and the reason:
+
+```json
+"node/3762352536": "Director's Lodge is a private home."
+```
+
+If OpenStreetMap is down or its answer is incomplete, the command says so and exits nonzero. Tests use a saved response and run offline.
 
 </details>
 
@@ -240,9 +311,20 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 <details>
 <summary><b>Publishing</b></summary>
 
-The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
+The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, that every building has a use, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
+Before tiling, the build collects named campus building outlines in `map/buildings.json`. It uses the same names as the tiles, excluding houses and private buildings. Search fetches this file on first focus and skips OSM IDs already in the directory.
+
+The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
+
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. Rebuild archives that lack the building index. The legacy flag allows a missing `campus.svg` in archives made before the overview was introduced.
+
+</details>
+
+<details>
+<summary><b>Satellite photos</b></summary>
+
+The Satellite switch uses [Sentinel-2 cloudless](https://cloudless.eox.at) by EOX (free for non-commercial use, CC BY-NC-SA 4.0), which is soft at campus zooms. For sharp photos, create an API key on a free [ArcGIS Location Platform](https://location.arcgis.com/) account with access to basemaps, restrict it to the site's address, and save it as the `ESRI_KEY` repository secret. The Publish site workflow passes it to the build as `VITE_ESRI_KEY`, and the switch then uses Esri World Imagery. The key ends up in the site's JavaScript, which is why it must be restricted to the site's address. Locally, `VITE_ESRI_KEY=... npm run dev` does the same.
 
 </details>
 
@@ -250,7 +332,7 @@ The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deploym
 
 The code is under the [MIT License](LICENSE).
 
-The light and dark styles are original to Naksha and use the same MIT license. The vector tiles are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
+The light and dark styles are original to Naksha and use the same MIT license. The vector tiles and building index are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the ODbL. The Noto Sans Medium glyphs come from [Protomaps basemaps-assets](https://github.com/protomaps/basemaps-assets/tree/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts). The build includes their SIL Open Font License in `map/fonts/OFL.txt`.
 
 The place data in `data/` comes from OpenStreetMap and is under the [Open Database License](https://opendatacommons.org/licenses/odbl/) (ODbL), © OpenStreetMap contributors. See [data/README.md](data/README.md).
 

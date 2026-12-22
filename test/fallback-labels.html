@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Fallback label layout test</title>
+  <h1>Fallback labels</h1>
+  <p>Run <code>npm run dev</code> and open <code>/test/fallback-labels.html</code> with WebGL and working tiles.</p>
+  <pre role="status"></pre>
+  <script type="module">
+    if (location.search === '?map') {
+      Object.defineProperty(window, 'localStorage', { value: { getItem: () => null, setItem() {} } });
+      const html = await (await fetch('/')).text();
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      document.body.replaceChildren(...page.body.children);
+      const request = window.fetch;
+      window.fetch = (url, options) => String(url).includes('/map/')
+        ? Promise.resolve(new Response(''))
+        : request(url, options);
+      document.querySelector('#try-again').addEventListener('click', () => {
+        window.fetch = request;
+      }, { once: true });
+      await import('/src/main.ts');
+    } else {
+      const status = document.querySelector('pre');
+      const tick = () => new Promise(resolve => requestAnimationFrame(resolve));
+      for (const [width, height] of [[360, 740], [1280, 800]]) {
+        const frame = document.createElement('iframe');
+        frame.width = width;
+        frame.height = height;
+        frame.src = '?map';
+        document.body.append(frame);
+        const size = width + ' × ' + height;
+        function check(ok, message) {
+          if (ok) return;
+          status.textContent += 'FAIL ' + size + ' ' + message;
+          throw new Error(message);
+        }
+        async function until(ready, message) {
+          const start = performance.now();
+          while (!ready()) {
+            check(performance.now() - start < 12000, message);
+            await tick();
+          }
+          await tick();
+          await tick();
+        }
+        await until(() => frame.contentDocument.querySelector('#map-status:not([hidden])'), 'No warning');
+        const doc = frame.contentDocument;
+        function checkLabels() {
+          const labels = [...doc.querySelectorAll('.fallback-label')].filter(el => el.checkVisibility({ visibilityProperty: true }));
+          check(labels.some(el => el.dataset.category === 'academic'), 'No academic labels');
+          const boxes = [...doc.querySelectorAll('.map-tools, .legend-card, .maplibregl-ctrl')]
+            .map(el => el.getBoundingClientRect()).filter(b => b.width && b.height);
+          for (const label of labels) {
+            const a = label.getBoundingClientRect();
+            check(!boxes.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top),
+              'Overlap at ' + label.textContent);
+            boxes.push(a);
+          }
+        }
+        checkLabels();
+        doc.querySelector('.maplibregl-ctrl-zoom-out').click();
+        await new Promise(resolve => setTimeout(resolve, 600));
+        checkLabels();
+        doc.querySelector('#try-again').click();
+        await until(() => doc.querySelector('#map-status').hidden, 'Tiles did not recover');
+        check(!doc.querySelector('.fallback-label'), 'Fallback labels remained after retry');
+        status.textContent += 'PASS ' + size + '\n';
+        frame.remove();
+      }
+    }
+  </script>
+</html>

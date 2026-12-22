@@ -1,5 +1,5 @@
 import type { Feature } from 'geojson';
-import { Marker, type Map as MapLibreMap, type Popup } from 'maplibre-gl';
+import type { Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import { osmUrl } from './osm.ts';
 
@@ -27,10 +27,10 @@ function entranceLabel({ entrance, access, wheelchair }: Record<string, unknown>
 }
 
 /** The tile buffer can repeat a node. Keep one marker per OSM node in a stable order. */
-export function entrancesFor(building: string, features: Pick<Feature, 'geometry' | 'properties'>[]): Entrance[] {
+export function entrancesFor(buildings: readonly string[], features: Pick<Feature, 'geometry' | 'properties'>[]): Entrance[] {
   const doors = new Map<string, Entrance>();
   for (const { geometry, properties } of features) {
-    if (geometry.type !== 'Point' || properties?.building !== building || !properties.entrance) continue;
+    if (geometry.type !== 'Point' || !properties?.entrance || !buildings.includes(properties.building)) continue;
     const { osm, entrance } = properties;
     if (entrance === 'no' || typeof osm !== 'string' || !/^node\/\d+$/.test(osm)) continue;
     doors.set(osm, { osm, point: geometry.coordinates as LngLat, label: entranceLabel(properties) });
@@ -68,7 +68,9 @@ export function entranceOffsets(points: { x: number; y: number }[], width: numbe
 }
 
 /** The map and popup use the same badge. Number the doors when there is more than one. */
-export function entranceMarkers(map: MapLibreMap, popup: Popup, content: HTMLElement, onResize: () => void) {
+export function entranceMarkers(
+  map: MapLibreMap, popup: Popup, content: HTMLElement, onResize: () => void, MapMarker: typeof Marker,
+) {
   const list = document.createElement('div');
   list.className = 'place-entrances';
   list.setAttribute('aria-live', 'polite');
@@ -96,7 +98,7 @@ export function entranceMarkers(map: MapLibreMap, popup: Popup, content: HTMLEle
       link.setAttribute('aria-label', `${number ? number + '. ' : ''}${label} on OpenStreetMap`);
       link.append(badge(number), label);
       list.append(link);
-      return new Marker({ element: badge(number) }).setLngLat(point).addTo(map);
+      return new MapMarker({ element: badge(number) }).setLngLat(point).addTo(map);
     });
     if (markers.length) {
       reposition();

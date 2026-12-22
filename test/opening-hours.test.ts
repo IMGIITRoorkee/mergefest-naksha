@@ -10,6 +10,66 @@ function atIst(year: number, month: number, day: number, hour: number, minute: n
 
 const monday = atIst(2026, 12, 14, 10, 0);
 
+function closure(start: string, end: string) {
+  return { start: `${start}+05:30`, end: `${end}+05:30` };
+}
+
+test('shows the interruption alongside regular hours for the whole IST date', () => {
+  const schedule = parseOpeningHours('Mo-Fr 10:00-16:00')!;
+  const closures = [closure('2026-12-14T12:00', '2026-12-14T14:00')];
+  const week = formatWeeklyHours(schedule, monday, [], closures);
+  assert.deepEqual(week[0], { day: 'Monday', hours: '10 am–4 pm', closureHours: '12 pm–2 pm' });
+  assert.deepEqual(formatWeeklyHours(schedule, atIst(2026, 12, 14, 15, 0), [], closures), week);
+  assert.deepEqual(week[1], { day: 'Tuesday', hours: '10 am–4 pm' });
+});
+
+test('shows Closed when separate closures cover every opening, including split shifts', () => {
+  const schedule = parseOpeningHours('Mo 10:00-12:00,13:00-16:00')!;
+  const closures = [
+    closure('2026-12-14T09:00', '2026-12-14T12:00'),
+    closure('2026-12-14T13:00', '2026-12-14T17:00'),
+  ];
+  assert.deepEqual(formatWeeklyHours(schedule, monday, [], closures)[0], { day: 'Monday', hours: 'Closed' });
+});
+
+test('clips an overnight closure to both IST dates and merges unsorted overlaps', () => {
+  const schedule = parseOpeningHours('Mo 21:00-04:00')!;
+  const closures = [
+    closure('2026-12-15T00:15', '2026-12-15T03:00'),
+    closure('2026-12-14T23:00', '2026-12-15T01:30'),
+    closure('2026-12-15T04:00', '2026-12-15T05:00'),
+  ];
+  const week = formatWeeklyHours(schedule, monday, [], closures);
+  assert.deepEqual(week.slice(0, 2), [
+    { day: 'Monday', hours: '9 pm–midnight', closureHours: '11 pm–midnight' },
+    { day: 'Tuesday', hours: 'Midnight–4 am', closureHours: 'Midnight–3 am' },
+  ]);
+  assert.deepEqual(formatWeeklyHours(schedule, atIst(2026, 12, 15, 0, 0), [], closures)[0], week[1]);
+});
+
+test('applies closures after holiday rules and preserves holiday uncertainty on partial days', () => {
+  const holidays = [{ date: '2026-12-14', name: 'Campus holiday' }];
+  const closures = [closure('2026-12-14T10:00', '2026-12-14T12:00')];
+  const schedule = parseOpeningHours('Mo 10:00-16:00')!;
+  assert.deepEqual(formatWeeklyHours(schedule, monday, holidays, closures)[0], {
+    day: 'Monday', hours: '10 am–4 pm', closureHours: '10 am–12 pm', note: 'May differ · Campus holiday',
+  });
+  const holidayOff = parseOpeningHours('Mo 10:00-16:00; PH off')!;
+  assert.deepEqual(formatWeeklyHours(holidayOff, monday, holidays, closures)[0], { day: 'Monday', hours: 'Closed' });
+});
+
+test('keeps closure-free weeks unchanged, including uninterrupted 24-hour schedules', () => {
+  const schedule = parseOpeningHours('Mo-Fr 10:00-16:00')!;
+  const earlier = [closure('2026-12-01T10:00', '2026-12-01T12:00')];
+  assert.deepEqual(formatWeeklyHours(schedule, monday, [], earlier), formatWeeklyHours(schedule, monday));
+  const continuous = parseOpeningHours('24/7')!;
+  assert.deepEqual(formatWeeklyHours(continuous, monday, [], earlier), []);
+  const closures = [closure('2026-12-14T12:00', '2026-12-14T14:00')];
+  assert.deepEqual(formatWeeklyHours(continuous, monday, [], closures)[0], {
+    day: 'Monday', hours: 'Open 24 hours', closureHours: '12 pm–2 pm',
+  });
+});
+
 test('shows the Post Office week from Monday to Sunday, including the shorter Saturday', () => {
   const schedule = parseOpeningHours('Mo-Fr 09:00-17:00; Sa 09:00-14:00');
   assert.ok(schedule);
@@ -390,4 +450,20 @@ test('handles IST day rollover when browser timezone is still on the previous da
     text: 'Open · closes at 2 pm',
   });
 });
+});
+
+test('a fifth Thursday shift stays open even when the next one is 119 days away', () => {
+  const schedule = parseOpeningHours('Th[5] 09:00-12:00')!;
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 31, 10, 0)), {
+    isOpen: true,
+    text: 'Open · closes at 12 pm',
+  });
+});
+
+test('at closing time the next fifth Thursday is shown across the year boundary', () => {
+  const schedule = parseOpeningHours('Th[5] 09:00-12:00')!;
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 31, 12, 0)), {
+    isOpen: false,
+    text: 'Closed · opens 29 Apr at 9 am',
+  });
 });

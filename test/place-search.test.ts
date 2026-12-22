@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setUpPlaceSearch, type ShowAllOnMap } from '../src/place-search.ts';
+import { setUpPlaceSearch, type BuildingSearch, type ShowAllOnMap } from '../src/place-search.ts';
 import type { Place } from '../src/places.ts';
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -66,7 +66,7 @@ const samplePlaces: Place[] = [
   },
 ];
 
-function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces) {
+function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch, rooms?: Parameters<typeof setUpPlaceSearch>[11]) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -90,6 +90,9 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     (code) => digipins.push(code),
     undefined,
     showAllOnMap,
+    undefined,
+    buildings,
+    rooms,
   );
 
   return {
@@ -104,6 +107,68 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     },
   };
 }
+
+const mapped = {
+  name: 'Lecture Hall', osm: 'way/42',
+  geometry: { type: 'Polygon', coordinates: [[[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]]] },
+};
+
+test('first focus loads buildings after directory results without losing keyboard selection', async t => {
+  let loads = 0;
+  let selected = '';
+  const { input, list, status, cleanup } = createSearchFixture(undefined, samplePlaces, {
+    load: async () => { loads++; return [mapped]; },
+    choose: building => { selected = building.osm; },
+  });
+  t.after(cleanup);
+  assert.equal(loads, 0);
+  input.dispatch('focus');
+  input.value = 'lecture';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  assert.equal(status.textContent, '1 match');
+  await Promise.resolve();
+  assert.equal(loads, 1);
+  assert.equal(status.textContent, '2 matches');
+  assert.equal(input.attributes.get('aria-activedescendant'), list.children[0]!.id);
+  assert.equal(list.children[1]!.attributes.get('aria-label'), 'Other mapped buildings');
+  assert.equal(list.children[1]!.children[1]!.children[0]!.textContent, 'Building');
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  assert.equal(input.attributes.get('aria-activedescendant'), 'building-result-way-42');
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.equal(selected, 'way/42');
+  assert.equal(input.value, 'Lecture Hall');
+  assert.equal(list.hidden, true);
+});
+
+test('an index that arrives after Escape does not reopen the list', async t => {
+  const { input, list, status, cleanup } = createSearchFixture(undefined, samplePlaces, { load: async () => [mapped], choose() {} });
+  t.after(cleanup);
+  input.dispatch('focus');
+  input.value = 'lecture';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'Escape' });
+  await Promise.resolve();
+  assert.equal(list.hidden, true);
+  assert.equal(status.textContent, '');
+});
+
+test('directory search still works when the index request fails', async t => {
+  const { input, status, chosen, cleanup } = createSearchFixture(undefined, samplePlaces, {
+    load: async () => { throw new Error('offline'); }, choose() {},
+  });
+  t.after(cleanup);
+  input.dispatch('focus');
+  input.value = 'Bose Block';
+  input.dispatch('input');
+  assert.equal(status.textContent, 'Searching mapped buildings…');
+  await Promise.resolve();
+  assert.equal(status.textContent, 'No matching places.');
+  input.value = 'LHC';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.deepEqual(chosen, samplePlaces);
+});
 
 test('category results expose their label and count and support keyboard selection', () => {
   const { input, list, status, chosen, cleanup } = createSearchFixture();
@@ -333,5 +398,107 @@ test('a new search, choosing a place or Clear puts the map back', () => {
     assert.equal(calls.resets, 4);
   } finally {
     cleanup();
+  }
+});
+
+test('mapped names use relative positions and stay out of the directory Show all action', async t => {
+  const { calls, showAllOnMap } = fakeMap();
+  const blocks = [0.002, 0, 0.001].map((offset, i) => ({
+    name: 'Govind Bhawan', osm: `way/${i + 10}`,
+    geometry: { type: 'Polygon', coordinates: [
+      mapped.geometry.coordinates[0]!.map(([x, y]) => [x, y! + offset]),
+    ] },
+  }));
+  const { input, list, status, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces, {
+    load: async () => blocks, choose() {},
+  });
+  t.after(cleanup);
+  input.dispatch('focus');
+  input.value = 'govind';
+  input.dispatch('input');
+  await Promise.resolve();
+  assert.equal(status.textContent, '5 matches');
+  const group = list.children.at(-1)!;
+  assert.deepEqual(group.children.slice(1).map(option => option.children[0]!.textContent),
+    ['North building', 'Middle building', 'South building']);
+  assert.deepEqual(group.children.slice(1).map(option => option.id),
+    ['building-result-way-10', 'building-result-way-12', 'building-result-way-11']);
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.equal(input.value, 'govind');
+  assert.deepEqual(calls.shown[0]?.ids, ['govind-bhawan', 'govind-bhawan-canteen']);
+});
+
+test('filters search results when an open-time predicate is active and resets when cleared', () => {
+  const prevDoc = (globalThis as Record<string, unknown>).document;
+  (globalThis as Record<string, unknown>).document = { createElement: () => new FakeElement() };
+  try {
+  const openPlace: Place = {
+    type: 'Feature',
+    properties: { id: 'lib', name: 'Central Library', category: 'academic' },
+    geometry: { type: 'Point', coordinates: [77.895, 29.865] },
+  };
+  const closedPlace: Place = {
+    type: 'Feature',
+    properties: { id: 'admin', name: 'Central Admin Office', category: 'services' },
+    geometry: { type: 'Point', coordinates: [77.896, 29.866] },
+  };
+
+  let onlyOpen = true;
+  const input = Object.assign(new FakeElement(), {
+    value: 'Central',
+    focus() {},
+  }) as unknown as HTMLInputElement;
+  const clearButton = new FakeElement() as unknown as HTMLButtonElement;
+  const list = new FakeElement() as unknown as HTMLUListElement;
+  const status = new FakeElement() as unknown as HTMLParagraphElement;
+
+  const controller = setUpPlaceSearch(
+    input,
+    clearButton,
+    list,
+    status,
+    [openPlace, closedPlace],
+    () => {},
+    undefined,
+    (p) => p.properties.name,
+    undefined,
+    (place) => !onlyOpen || place.properties.id === 'lib',
+  );
+
+  controller.refresh();
+  assert.equal(status.textContent, '1 match');
+  assert.equal((list as unknown as FakeElement).children.length, 1);
+
+  onlyOpen = false;
+  controller.refresh();
+  assert.equal(status.textContent, '2 matches');
+  assert.equal((list as unknown as FakeElement).children.length, 2);
+  } finally {
+    (globalThis as Record<string, unknown>).document = prevDoc;
+  }
+});
+
+test('late room results leave a matching place first and keep its keyboard selection', async () => {
+  const place = structuredClone(samplePlaces[0]!);
+  place.properties.aliases = ['Demo 101'];
+  const fixture = createSearchFixture(undefined, [place], undefined, {
+    load: async () => [{ id: 'b', label: '101', aliases: ['Demo 101'], building: 'sample', name: 'Sample Hall', floorLabel: 'First' }],
+    choose: () => assert.fail('expected the selected place'),
+  });
+  const { input, list } = fixture;
+  try {
+    input.value = 'Demo 101';
+    input.dispatch('input');
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    const first = list.children[0]!.id;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(list.children.length, 2);
+    assert.equal(list.children[0]!.id, first);
+    assert.equal(input.attributes.get('aria-activedescendant'), first);
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.deepEqual(fixture.chosen, [place]);
+  } finally {
+    fixture.cleanup();
   }
 });
