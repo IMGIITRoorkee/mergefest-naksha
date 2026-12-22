@@ -539,13 +539,22 @@ function syncChosenTimeUi(): void {
   openNowButton.setAttribute('aria-pressed', String(openNowOnly && !chosenTime && openAtPicker.hidden));
 }
 
-function setChosenTime(next: Date | undefined, openOnly = next !== undefined): void {
+// A history entry can change the time without changing the selected place.
+function restoreTimeFromLocation(): void {
+  const preview = previewTimeFrom(location.search);
+  if (preview === (chosenTime?.getTime() ?? null)) return;
+  setChosenTime(preview === null ? undefined : new Date(preview), { updateUrl: false });
+}
+
+function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, updateUrl = true } = {}): void {
   chosenTime = next;
   openNowOnly = openOnly;
-  const url = new URL(window.location.href);
-  if (next) url.searchParams.set('time', formatIstInputValue(next));
-  else url.searchParams.delete('time');
-  window.history.replaceState(window.history.state, '', url);
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set('time', formatIstInputValue(next));
+    else url.searchParams.delete('time');
+    window.history.replaceState(window.history.state, '', url);
+  }
   syncChosenTimeUi();
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
@@ -576,7 +585,7 @@ function focusOpenAt(): void {
 
 openNowButton.addEventListener('click', () => {
   if (!openAtPicker.hidden) setPickerOpen(false);
-  if (chosenTime) setChosenTime(undefined, true);
+  if (chosenTime) setChosenTime(undefined, { openOnly: true });
   else {
     openNowOnly = !openNowOnly;
     syncChosenTimeUi();
@@ -726,6 +735,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
+    restoreTimeFromLocation();
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     syncFallbackFromLocation();
@@ -1820,6 +1830,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   function syncFromLocation(): void {
+    restoreTimeFromLocation();
     if (window.location.hash === lastHandledHash) return;
     lastHandledHash = window.location.hash;
     if (!noWebgl.hidden) return syncFallbackFromLocation();
