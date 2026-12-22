@@ -2921,6 +2921,9 @@ function renderLegend(places: readonly Place[], onChange: () => void, { building
     list.append(item);
   }
 
+  const actions = document.createElement('div');
+  actions.className = 'legend-actions';
+
   const showAllButton = document.createElement('button');
   showAllButton.type = 'button';
   showAllButton.className = 'legend-show-all';
@@ -2932,11 +2935,28 @@ function renderLegend(places: readonly Place[], onChange: () => void, { building
     changed();
   });
 
+  const clearButton = document.createElement('button');
+  clearButton.type = 'button';
+  clearButton.className = 'legend-show-all legend-clear';
+  clearButton.textContent = 'Clear';
+
+  clearButton.addEventListener('click', () => {
+    const moveFocus = document.activeElement === clearButton;
+    categoryFilters.clearAll();
+
+    changed();
+    if (moveFocus) showAllButton.focus();
+  });
+
+  actions.append(showAllButton, clearButton);
+
   function refresh(): void {
     for (const [category, checkbox] of checkboxes) {
       checkbox.checked = categoryFilters.isEnabled(category);
     }
-    emptyMessage.hidden = categoryFilters.enabled().length !== 0;
+    const enabledCount = categoryFilters.enabled().length;
+    clearButton.disabled = enabledCount === 0;
+    emptyMessage.hidden = enabledCount !== 0;
   }
 
   function changed(): void {
@@ -2947,7 +2967,7 @@ function renderLegend(places: readonly Place[], onChange: () => void, { building
   refresh();
   const body = document.createElement('div');
   body.className = 'legend-body';
-  body.append(list, showAllButton, emptyMessage);
+  body.append(list, actions, emptyMessage);
   if (buildings) {
     const heading = legendHeading('Places');
     list.setAttribute('aria-labelledby', heading.id);
