@@ -214,7 +214,7 @@ const events = JSON.parse(eventsText) as CampusEvent[];
 const closures = JSON.parse(closuresText) as Closure[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
 // ?date=2026-12-20 previews that day's events instead of today's.
-const previewDay = previewDayFrom(location.search);
+let previewDay = previewDayFrom(location.search);
 // Draws what's on again on the map, if there is one.
 let redrawMapEvents: (() => void) | undefined;
 const redrawEvents = () => {
@@ -705,17 +705,69 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Says which day is being previewed, with a way back to today.
-if (previewDay) {
-  const note = document.createElement('p');
-  note.className = 'preview-note';
-  note.append(`Previewing events for ${formatDay(previewDay)}. `);
-  const back = document.createElement('a');
-  back.href = location.pathname;
-  back.textContent = 'Back to today';
-  note.append(back);
-  titleCard.after(note);
+const previewNote = document.createElement('p');
+previewNote.className = 'preview-note';
+const previewLabel = document.createElement('span');
+previewLabel.setAttribute('role', 'status');
+const backToToday = document.createElement('button');
+backToToday.type = 'button';
+backToToday.textContent = 'Back to today';
+backToToday.addEventListener('click', () => chooseEventDay(null));
+previewNote.append(previewLabel, backToToday);
+titleCard.after(previewNote);
+
+function syncEventPreviewNote(): void {
+  previewLabel.textContent = previewDay ? `Previewing events for ${formatDay(previewDay)}. ` : '';
+  if (!previewDay && document.activeElement === backToToday) {
+    const target = titlePanel.hidden || todayButton.disabled ? focusWhenNoChips() : todayButton;
+    target.focus();
+  }
+  previewNote.hidden = previewDay === null;
 }
+
+function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
+  const setEventDay = setUpTodayList(
+    todayButton, todayDialog, events, places.features, previewDay,
+    (place) => select(place, todayButton), undefined, chooseEventDay,
+  );
+  const setClosureDay = setUpTodayList(
+    closedButton, closedDialog, closures, places.features, previewDay,
+    (place) => select(place, closedButton), closedText,
+  );
+  refreshEventLists = (day) => {
+    setEventDay(day);
+    setClosureDay(day);
+  };
+  todayButton.disabled = false;
+}
+
+let refreshEventLists: ((day: string | null) => void) | undefined;
+
+function syncEventDayFromLocation(): void {
+  const day = previewDayFrom(location.search);
+  if (day === previewDay) return;
+  previewDay = day;
+  eventWatch.setPreviewDay(day);
+  closureWatch.setPreviewDay(day);
+  // The list is initialized with the current date once the map has loaded.
+  refreshEventLists?.(day);
+  syncEventPreviewNote();
+  syncHolidayNotice();
+  redrawEvents();
+}
+
+function chooseEventDay(day: string | null): void {
+  const url = new URL(window.location.href);
+  if (day) url.searchParams.set('date', day);
+  else url.searchParams.delete('date');
+  if (url.href === window.location.href) return;
+  history.pushState(null, '', url);
+  syncEventDayFromLocation();
+}
+
+syncEventPreviewNote();
+// Date-only history entries can have the same place hash.
+window.addEventListener('popstate', syncEventDayFromLocation);
 
 let mapStarted = false;
 setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
@@ -745,8 +797,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     { load: loadRooms, choose: openRoom },
     { load: () => loadMapIndex('map-search.json'), choose: openFallbackFeature },
   );
-  setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => openFallbackPlace(place));
-  setUpTodayList(closedButton, closedDialog, closures, places.features, previewDay, (place) => openFallbackPlace(place), closedText);
+  setUpEventLists((place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
     savedContainer,
@@ -1611,8 +1662,7 @@ function startMap({
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
   );
-  setUpTodayList(todayButton, todayDialog, events, places.features, previewDay, (place) => selectPlace(place, todayButton));
-  setUpTodayList(closedButton, closedDialog, closures, places.features, previewDay, (place) => selectPlace(place, closedButton), closedText);
+  setUpEventLists(selectPlace);
 
   const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
   const contextStatus = document.querySelector<HTMLElement>('#context-status')!;

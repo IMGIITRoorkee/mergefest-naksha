@@ -3,6 +3,8 @@ import { eventsOnDay, eventsToShow, groupByPlace, nextChange, type CampusEvent }
 export interface EventWatch<T extends CampusEvent = CampusEvent> {
   /** What's on at a place, in order. Undefined when nothing is. */
   at(placeId: string): T[] | undefined;
+  /** Updates the day and timer without redrawing, so callers can update related watches together. */
+  setPreviewDay(day: string | null): void;
   /** Works out what's on again, e.g. after a laptop wakes up, as timers pause while it sleeps. */
   refresh(): void;
 }
@@ -34,5 +36,12 @@ export function watchEvents<T extends CampusEvent>(
   }
 
   update();
-  return { at: (placeId) => byPlace.get(placeId), refresh };
+  return {
+    at: (placeId) => byPlace.get(placeId),
+    setPreviewDay(day) {
+      previewDay = day;
+      update();
+    },
+    refresh,
+  };
 }
