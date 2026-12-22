@@ -1,22 +1,14 @@
 import type { RoomMatch } from './rooms.ts';
-import {
-  FullscreenControl,
-  GeolocateControl,
-  LngLat,
-  LngLatBounds,
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  GeoJSONSourceSpecification,
+  LayerSpecification,
   Map as MapLibreMap,
   Marker,
-  NavigationControl,
   Popup,
-  ScaleControl,
-  setWorkerUrl,
-  type ExpressionSpecification,
-  type GeoJSONSource,
-  type GeoJSONSourceSpecification,
-  type LayerSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import eventsText from '../data/events.json?raw';
 import photosText from '../data/photos.json?raw';
@@ -254,9 +246,6 @@ const previewPlaceId = initialPlace && new URLSearchParams(window.location.searc
   ? initialPlace.properties.id
   : undefined;
 const savedView = linksToSomething(window.location) ? undefined : readSavedView();
-
-// MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
-setWorkerUrl(workerUrl);
 
 const indoorRoot = new URL(import.meta.env.BASE_URL + 'indoor/', location.href);
 async function loadRooms(): Promise<RoomMatch[]> {
@@ -571,7 +560,7 @@ function effectiveTime(): Date {
 }
 let openNowOnly = chosenTime !== undefined;
 let onMapTimeChange: (() => void) | undefined;
-const mapToolbar: MapToolbar = { buttons: [printButton, openNowButton, pinButton], openNowNote };
+const mapToolbar: MapToolbar = { buttons: [openNowButton, pinButton], openNowNote };
 
 function syncChosenTimeUi(): void {
   openAtBanner.hidden = !chosenTime;
@@ -729,7 +718,8 @@ titleCard.after(previewNote);
 function syncEventPreviewNote(): void {
   previewLabel.textContent = previewDay ? `Previewing events for ${formatDay(previewDay)}. ` : '';
   if (!previewDay && document.activeElement === backToToday) {
-    (titlePanel.hidden ? moreButton : todayButton).focus();
+    const target = titlePanel.hidden || todayButton.disabled ? focusWhenNoChips() : todayButton;
+    target.focus();
   }
   previewNote.hidden = previewDay === null;
 }
@@ -747,9 +737,10 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): 
     setEventDay(day);
     setClosureDay(day);
   };
+  todayButton.disabled = false;
 }
 
-let refreshEventLists: (day: string | null) => void;
+let refreshEventLists: ((day: string | null) => void) | undefined;
 
 function syncEventDayFromLocation(): void {
   const day = previewDayFrom(location.search);
@@ -757,7 +748,8 @@ function syncEventDayFromLocation(): void {
   previewDay = day;
   eventWatch.setPreviewDay(day);
   closureWatch.setPreviewDay(day);
-  refreshEventLists(day);
+  // The list is initialized with the current date once the map has loaded.
+  refreshEventLists?.(day);
   syncEventPreviewNote();
   syncHolidayNotice();
   redrawEvents();
@@ -775,6 +767,17 @@ function chooseEventDay(day: string | null): void {
 syncEventPreviewNote();
 // Date-only history entries can have the same place hash.
 window.addEventListener('popstate', syncEventDayFromLocation);
+
+let mapStarted = false;
+setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
+  if (mapStarted && noWebgl.hidden) {
+    const { drawWebglPrintMap } = await import('./print-map.ts');
+    // Paper is white, so the printed map is always the light one.
+    return drawWebglPrintMap(numbered, box, basemap(mapRoot, false, places.features), showOutline);
+  }
+  const { drawOverviewPrintMap } = await import('./print-map-2d.ts');
+  return drawOverviewPrintMap(numbered, box, mapRoot, showOutline);
+});
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
@@ -833,6 +836,32 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
 } else {
+  const loading = document.querySelector<HTMLElement>('#map-loading')!;
+  const loadError = document.querySelector<HTMLElement>('#map-load-error')!;
+  const retryLoad = document.querySelector<HTMLButtonElement>('#retry-map-load')!;
+  const load = async () => {
+    loadError.hidden = true;
+    loading.hidden = false;
+    mapElement.setAttribute('aria-busy', 'true');
+    const maplibre = await import('./maplibre.ts').catch(() => undefined);
+    loading.hidden = true;
+    mapElement.removeAttribute('aria-busy');
+    if (maplibre) startMap(maplibre);
+    else loadError.hidden = false;
+    positionBelowTitleCard();
+  };
+  retryLoad.addEventListener('click', () => void load());
+  void load();
+}
+
+/** Runs once MapLibre has been downloaded. */
+function startMap({
+  FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map: MapLibreMap, Marker, NavigationControl, Popup, ScaleControl,
+  setWorkerUrl, workerUrl,
+}: typeof import('./maplibre.ts')): void {
+  // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
+  setWorkerUrl(workerUrl);
+
   // Fetched alongside the tiles. Resolves to undefined if it fails, and the landmarks stay plain blocks.
   const landmarkModels = fetchLandmarkModels(landmarkModelsUrl);
   const map = new MapLibreMap({
@@ -846,6 +875,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
+  mapStarted = true;
 
   let buildingPitch = initialPitch(savedView?.pitch);
   map.on('moveend', () => {
@@ -1631,8 +1661,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     isOpenUnderActiveFilter,
   );
   setUpEventLists(selectPlace);
-  // Paper is white, so the printed map is always the light one.
-  setUpPrint(printButton, places.features, basemap(mapRoot, false, places.features));
 
   const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
   const contextStatus = document.querySelector<HTMLElement>('#context-status')!;
@@ -2048,7 +2076,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (frame !== undefined) cancelAnimationFrame(frame);
     });
 
-    const showEntrances = place && entranceMarkers(map, popup, content, onResize);
+    const showEntrances = place && entranceMarkers(map, popup, content, onResize, Marker);
 
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
     let clearHighlight = 'name' in target ? highlightOutline(map, target) : undefined;
@@ -2376,6 +2404,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
     return { element: root, cleanup: () => window.clearInterval(hours?.timer) };
   }
+
+  // Follow a link or Back pressed while MapLibre was still downloading. Does nothing if the address is the same.
+  syncFromLocation();
 }
 
 /** Whether a closure is active at this place at the given time. */

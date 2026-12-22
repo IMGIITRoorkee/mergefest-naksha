@@ -37,6 +37,35 @@
   height: 100%;
 }
 
+.print-map .print-overview .campus-boundary {
+  fill: #edf3e6;
+  stroke: #748865;
+}
+
+.print-map .print-overview .campus-roads {
+  fill: none;
+  stroke: #bac1bd;
+  stroke-width: 5;
+}
+
+.print-map .print-overview .campus-paths {
+  fill: none;
+  stroke: #9c9386;
+  stroke-width: 2;
+}
+
+.print-map .print-overview .campus-buildings {
+  fill: #a2aeb6;
+  fill-rule: evenodd;
+}
+
+.print-map .campus-outline {
+  fill: none;
+  stroke: #000;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
 .print-holder {
   position: absolute;
   top: 0;
@@ -91,7 +120,12 @@
     background: #fff;
   }
 
-  /* Only when there is a sheet: without WebGL2 there is none, and this would print a blank page. */
+  /* Only when the print sheet has been set up. */
+  body:has(> .print-sheet) {
+    display: block;
+    height: auto;
+  }
+
   body:has(> .print-sheet) > :not(.print-sheet) {
     display: none !important;
   }

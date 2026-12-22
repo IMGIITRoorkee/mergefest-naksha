@@ -130,8 +130,9 @@ flowchart LR
 - `src/categories.ts` lists the categories and their colours.
 - `src/places.ts` checks the data. CI runs it on every pull request.
 - `src/building-use.ts` lists what buildings are used for and their colours. `scripts/classify-buildings.ts` works out each building's use when the tiles are built: first from a place in `data/places.geojson`, then OpenStreetMap's `building` tag, then the mapped grounds it stands in, then a word like "Hostel" or "Department" in its name. A place you add recolours its building on the next tile build.
-- `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
+- `src/main.ts` draws the places with [MapLibre GL JS](https://maplibre.org). MapLibre itself is downloaded separately through `src/maplibre.ts`, so the page works while it loads. `src/basemap.ts` styles the OpenStreetMap tiles served alongside the site. The category icons come from `src/categories.ts`.
 - `scripts/landmarks.ts` lists the buildings drawn as 3D models from zoom 16. `src/landmark-layers.ts` leaves those buildings out of the plain 3D ones, draws them as plain blocks, and swaps in the saved models once the map has fetched them. The flat 2D map draws them like any other building.
+- `bundle-budget.json` has the size limits for the JavaScript and CSS. CI fails above them.
 - `cards.html` makes a printable QR card for every place, at https://imgiitroorkee.github.io/mergefest-naksha/cards.html. `src/qr-card.ts` has the card's layout and its link, and `src/draw-card.ts` draws it. New places get a card automatically.
 
 > [!NOTE]

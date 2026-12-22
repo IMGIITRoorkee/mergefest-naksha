@@ -63,6 +63,8 @@ jobs:
           SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
           PLACE_TILE_CACHE_VERSION: ${{ steps.map.outputs.tile_version }}
         run: npm run build
+      - name: Check the JavaScript and CSS size limits
+        run: npm run check:bundle
 
   browser:
     name: Map in Chromium

@@ -87,6 +87,9 @@ jobs:
           npm run build -- \
             --base "/${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/"
 
+      - name: Check the JavaScript and CSS size limits
+        run: npm run check:bundle
+
       - name: Verify generated pages and map previews
         env:
           PLACE_BASE: /${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/
