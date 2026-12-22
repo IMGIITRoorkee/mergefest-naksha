@@ -77,6 +77,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(hours).toHaveAttribute('data-state', 'open');
     await categories.getByRole('checkbox', { name: 'Services' }).check();
 
+    // Keep the same place in both entries to exercise time-only navigation.
+    await page.evaluate(() => history.pushState(history.state, '', location.href));
     const openAt = page.getByRole('button', { name: 'Open at…' });
     await openAt.focus();
     await page.keyboard.press('Enter');
@@ -96,6 +98,15 @@ test.describe('opening hours without WebGL2', () => {
     await expect(hours).toHaveAttribute('data-state', 'closed');
     await expect(firstDay).toHaveText(/Sun/);
     await expect(details.getByText('This place has no matching opening hours for the selected time.')).toBeHidden();
+
+    await page.goBack();
+    await expect(page.locator('#open-at-banner')).toContainText('11:00');
+    await expect(hours).toHaveAttribute('data-state', 'open');
+    await expect(firstDay).toHaveText(/Mon/);
+    await page.goForward();
+    await expect(page.locator('#open-at-banner')).toBeHidden();
+    await expect(hours).toHaveAttribute('data-state', 'closed');
+    await expect(firstDay).toHaveText(/Sun/);
 
     await page.goto('/?time=2026-12-21T17:30#sbi');
     await expect(bankRow).toBeHidden();
@@ -217,3 +228,29 @@ for (const width of [1280, 360]) {
     });
   });
 }
+
+test('Back and Forward restore the preview clock, including live entries', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T09:00:00+05:30'));
+  await page.goto('/?time=2026-12-21T10:00#sbi');
+  const banner = page.locator('#open-at-banner');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Open · closes');
+  await page.locator('#place-list-button').click();
+  await page.locator('#place-list [data-place-id="central-library"]').click();
+  await expect(page).toHaveURL(/#central-library$/);
+  await page.locator('#open-at-button').click();
+  await page.locator('#open-at-input').fill('2026-12-21T23:00');
+  await page.locator('#open-at-apply').click();
+  await expect(banner).toContainText('23:00');
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await expect(popup).toContainText('Open · closes');
+  await page.goForward();
+  await expect(banner).toContainText('23:00');
+  await expect(popup).toContainText('Central Library');
+  await page.locator('#open-at-reset').click();
+  await page.goBack();
+  await expect(banner).toContainText('10:00');
+  await page.goForward();
+  await expect(banner).toBeHidden();
+});
