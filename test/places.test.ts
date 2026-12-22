@@ -214,6 +214,30 @@ test('uses the campus outline for nearby places and gate tolerance', () => {
   assert.match(inwardBend[0]!, /outside the IITR campus/);
 });
 
+test('allows allow-listed neighbouring places inside MAP_BOUNDS while rejecting other ids at the same spot', () => {
+  const cbriSpot: [number, number] = [77.902434, 29.865075];
+  const cbri = place(
+    {
+      id: 'central-building-research-institute',
+      name: 'Central Building Research Institute',
+      category: 'academic',
+      osm: 'way/1221691528',
+      aliases: ['CSIR-CBRI', 'CBRI'],
+    },
+    cbriSpot,
+  );
+  assert.deepEqual(validatePlaces(collection(cbri)), []);
+
+  const otherAtSameSpot = place({ id: 'other-institute', name: 'Other Institute', category: 'academic' }, cbriSpot);
+  assert.match(validatePlaces(collection(otherAtSameSpot))[0]!, /outside the IITR campus/);
+
+  const outsideMapBounds = place(
+    { id: 'central-building-research-institute', name: 'Central Building Research Institute', category: 'academic' },
+    [77.209, 28.6139],
+  );
+  assert.match(validatePlaces(collection(outsideMapBounds))[0]!, /outside the map bounds/);
+});
+
 test('formats one place per line, with rounded coordinates and a fixed key order', () => {
   const data = collection(
     place({ category: 'academic', name: 'Library', id: 'library', importance: 2 }, [77.89480123456, 29.865321]),
