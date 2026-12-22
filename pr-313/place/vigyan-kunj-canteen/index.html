@@ -17,12 +17,18 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-313/assets/index-lJSqsc2G.js"></script>
+    <script type="module" crossorigin src="/mergefest-naksha/pr-313/assets/index-DqWeEYMS.js"></script>
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-313/assets/preload-helper-DAu1tC4I.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-313/assets/index-D0ixjOb9.css">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-313/assets/index-BZMcR5c9.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-313/assets/maplibre-DecUPO7e.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-313/assets/maplibre-gl-dIyVrIMD.js">
   <link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-313/place/vigyan-kunj-canteen/"><meta property="og:type" content="website"><meta property="og:title" content="Vigyan Kunj Canteen · Food | Naksha"><meta property="og:description" content="Find Vigyan Kunj Canteen (Food) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-313/place/vigyan-kunj-canteen/"><meta name="twitter:title" content="Vigyan Kunj Canteen · Food | Naksha"><meta name="twitter:description" content="Find Vigyan Kunj Canteen (Food) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-313/place/vigyan-kunj-canteen/preview.png?v=1665024ec3fbc0d7"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-313/place/vigyan-kunj-canteen/preview.png?v=1665024ec3fbc0d7"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Vigyan Kunj Canteen</h1><p>Food</p><p>Find Vigyan Kunj Canteen (Food) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
+    <div id="map-loading" class="map-loading" role="status" hidden>
+      <span class="map-loading-spinner" aria-hidden="true"></span>
+      <span>Loading map…</span>
+    </div>
     <div class="map-tools">
       <header class="title-card" aria-label="Naksha">
         <div class="place-search">
@@ -62,11 +68,11 @@
             <button type="button" id="open-at-button" aria-expanded="false" aria-controls="open-at-picker">Open at…</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
             <button type="button" id="path-list-button" aria-haspopup="dialog" hidden>Path details</button>
-            <button type="button" id="today-button" aria-haspopup="dialog">Browse events</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" disabled>Browse events</button>
             <button type="button" id="closed-button" aria-haspopup="dialog" hidden>Closed today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
-            <button type="button" id="print-button" aria-haspopup="dialog">Print</button>
+            <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -94,6 +100,10 @@
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
+      </div>
+      <div id="map-load-error" class="map-status" role="alert" hidden>
+        <span>Could not download the map. Check your connection and try again.</span>
+        <button id="retry-map-load" type="button">Try again</button>
       </div>
     </div>
     <section id="no-webgl" class="no-webgl" hidden>
