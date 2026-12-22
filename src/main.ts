@@ -1019,6 +1019,19 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let placeListController: { refresh: () => void } | undefined;
   let placeSearchController: { refresh: () => void } | undefined;
 
+  function startOpenNowTimer(): number {
+    let previous = openPlaceIds(effectiveTime());
+    return window.setInterval(() => {
+      applyMapFilters();
+      const current = openPlaceIds(effectiveTime());
+      if (current.length === previous.length && current.every((id, i) => id === previous[i])) return;
+      previous = current;
+      // The popup has its own status timer. Reopening it would interrupt keyboard users.
+      placeListController?.refresh();
+      if (document.activeElement === searchInput) placeSearchController?.refresh();
+    }, 15_000);
+  }
+
   function refreshOpenViews(): void {
     applyMapFilters();
     placeListController?.refresh();
@@ -1031,7 +1044,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     lighting.setPreviewTime(chosenTime?.getTime() ?? null);
     syncMapToolbar(mapToolbar, true, openNowOnly);
     window.clearInterval(openNowTimer);
-    openNowTimer = openNowOnly && !chosenTime ? window.setInterval(applyMapFilters, 15_000) : undefined;
+    openNowTimer = openNowOnly && !chosenTime ? startOpenNowTimer() : undefined;
     refreshOpenViews();
   }
 
@@ -2197,6 +2210,7 @@ function appendHours(
   const schedule = raw && parseOpeningHours(raw);
   if (!schedule) return;
 
+  const placeClosures = closures.filter((closure) => closure.place === placeId);
   const hours = document.createElement('p');
   hours.className = 'place-hours';
   root.append(hours);
@@ -2222,7 +2236,7 @@ function appendHours(
     const isCustom = chosenTime !== undefined;
     const now = effectiveTime();
     const status = getOpeningStatus(schedule, now, holidays, isCustom);
-    const closed = isClosedNow(placeId, now.getTime());
+    const closed = isClosedAt(placeClosures, now.getTime());
     const text = closed ? 'Closed now' : status.text;
 
     if (hours.textContent !== text) hours.textContent = text;
@@ -2238,7 +2252,7 @@ function appendHours(
     const today = dateInIst(now);
     if (today === displayedDate) return;
     displayedDate = today;
-    const week = formatWeeklyHours(schedule, now, holidays);
+    const week = formatWeeklyHours(schedule, now, holidays, placeClosures);
     if (!week.length) {
       details.remove();
       return;
@@ -2247,7 +2261,7 @@ function appendHours(
     // Keep the disclosure open and focused when the dates roll over at midnight.
     if (!details.parentElement) hours.after(details);
     table.replaceChildren();
-    for (const { day, hours, note } of week) {
+    for (const { day, hours, closureHours, note } of week) {
       const row = table.insertRow();
       if (row.rowIndex === 0) row.setAttribute('aria-current', 'date');
       const label = document.createElement('th');
@@ -2256,6 +2270,11 @@ function appendHours(
       row.append(label);
       const cell = row.insertCell();
       cell.textContent = hours;
+      if (closureHours !== undefined) {
+        const small = document.createElement('small');
+        small.textContent = `Closed ${closureHours}`;
+        cell.append(small);
+      }
       if (note !== undefined) {
         const small = document.createElement('small');
         small.textContent = note;
