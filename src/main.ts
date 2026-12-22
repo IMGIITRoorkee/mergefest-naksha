@@ -71,6 +71,7 @@ import {
 } from './dropped-pin.ts';
 import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
+import { highlightResult, type MapResult } from './map-search.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { eventInside, isEditableEscapeTarget, resolveGlobalEscape } from './global-escape.ts';
 import {
@@ -466,13 +467,13 @@ function openFallbackPlace(place: Place, updateHistory = true): void {
   showPlaceDetails(place);
 }
 
-async function loadBuildings() {
-  const response = await fetch(new URL('buildings.json', mapRoot));
-  if (!response.ok) throw new Error('Building index unavailable');
+async function loadMapIndex(file: string) {
+  const response = await fetch(new URL(file, mapRoot));
+  if (!response.ok) throw new Error('Map index unavailable');
   return response.json();
 }
 
-function mappedContent(feature: MappedBuilding | PathDetails): HTMLElement {
+function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLElement {
   const name = 'name' in feature ? feature.name : feature.title;
   const root = document.createElement('div');
   root.className = 'place';
@@ -498,12 +499,12 @@ function mappedContent(feature: MappedBuilding | PathDetails): HTMLElement {
   return root;
 }
 
-function openFallbackBuilding(building: MappedBuilding): void {
+function openFallbackFeature(feature: MappedBuilding | MapResult): void {
   hidePlaceNotFound();
   clearFallbackPlace();
   clearFallbackPin();
   if (location.hash) rememberHash(clearedPlaceUrl(location));
-  const content = mappedContent(building);
+  const content = mappedContent(feature);
   fallbackPin.append(content);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
@@ -796,8 +797,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
-    undefined, undefined, { load: loadBuildings, choose: openFallbackBuilding },
+    undefined, undefined, { load: () => loadMapIndex('buildings.json'), choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
+    { load: () => loadMapIndex('map-search.json'), choose: openFallbackFeature },
   );
   setUpEventLists((place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
@@ -1800,9 +1802,9 @@ function startMap({
     { capture: true },
   );
 
-  function selectBuilding(building: MappedBuilding): void {
+  function selectMapped(feature: MappedBuilding | MapResult): void {
     showActions(false);
-    if (!noWebgl.hidden) return openFallbackBuilding(building);
+    if (!noWebgl.hidden) return openFallbackFeature(feature);
     cancelMove?.();
     hidePlaceNotFound();
     closePopupWithoutHistory();
@@ -1810,17 +1812,24 @@ function startMap({
     if (location.hash) rememberHash(clearedPlaceUrl(location));
 
     const bounds = new LngLatBounds();
-    for (const part of polygons(building.geometry)) {
-      for (const point of part[0]!) bounds.extend(point);
+    const { geometry } = feature;
+    if (geometry.type === 'Point') {
+      map.jumpTo({ center: geometry.coordinates, zoom: 18 });
+      showPopup(feature, geometry.coordinates, searchInput);
+      return;
     }
+    const lines = geometry.type === 'MultiLineString' ? geometry.coordinates : polygons(geometry).map(part => part[0]!);
+    for (const line of lines) for (const point of line) bounds.extend(point);
     const controls = compact.matches ? mapTools.getBoundingClientRect().bottom + legend.offsetHeight : 0;
     const top = Math.max(190, controls + 120);
     map.fitBounds(bounds, {
       maxZoom: 17, duration: 0, pitch: 0,
       padding: { top: Math.min(top, mapElement.clientHeight * 0.55), bottom: 80, left: 48, right: 48 },
     });
-    const point: Coordinates = [bounds.getCenter().lng, bounds.getNorth()];
-    showPopup(building, point, searchInput);
+    const point: Coordinates = geometry.type === 'MultiLineString'
+      ? lines.flat().reduce((a, b) => b[1] > a[1] ? b : a)
+      : [bounds.getCenter().lng, bounds.getNorth()];
+    showPopup(feature, point, searchInput);
   }
 
   placeSearchController = setUpPlaceSearch(
@@ -1842,13 +1851,14 @@ function startMap({
       reset: clearSearchHighlight,
     },
     isOpenUnderActiveFilter,
-    { load: loadBuildings, choose: selectBuilding },
+    { load: () => loadMapIndex('buildings.json'), choose: selectMapped },
     { load: loadRooms, choose(room) {
       cancelMove?.();
       closePopupWithoutHistory();
       closePinCard();
       openRoom(room);
     } },
+    { load: () => loadMapIndex('map-search.json'), choose: selectMapped },
   );
   savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
 
@@ -2032,7 +2042,7 @@ function startMap({
   }
 
   function showPopup(
-    target: Place | MappedBuilding | PathDetails,
+    target: Place | MappedBuilding | MapResult | PathDetails,
     point: Coordinates,
     returnFocusTo: HTMLElement,
     focus = true,
@@ -2092,7 +2102,8 @@ function startMap({
     const showEntrances = place && entranceMarkers(map, popup, content, onResize, Marker);
 
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
-    let clearHighlight = 'name' in target ? highlightOutline(map, target) : undefined;
+    let clearHighlight = 'kind' in target ? highlightResult(map, target)
+      : 'name' in target ? highlightOutline(map, target) : undefined;
     if ('steps' in target) {
       map.setGlobalStateProperty('selectedPath', target.osm);
       clearHighlight = () => {
