@@ -32,3 +32,7 @@ export function displayPlaceName(place: Pick<Place, 'properties'>, lang: Languag
   }
   return place.properties.name;
 }
+
+export function placeLabelTextField(lang: Language): ['get', 'name'] | ['coalesce', ['get', 'name_hi'], ['get', 'name']] {
+  return lang === 'hi' ? ['coalesce', ['get', 'name_hi'], ['get', 'name']] : ['get', 'name'];
+}

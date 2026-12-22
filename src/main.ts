@@ -85,6 +85,7 @@ import {
 } from './search-results.ts';
 import { setUpOffline } from './offline.ts';
 import { setUpPrint } from './print.ts';
+import './print.css';
 import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
@@ -105,7 +106,7 @@ import {
 } from './map-fallback.ts';
 import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
 import { SelectionHold } from './selection-hold.ts';
-import { displayPlaceName, readLanguage, saveLanguage, type Language } from './i18n.ts';
+import { displayPlaceName, placeLabelTextField, readLanguage, saveLanguage, type Language } from './i18n.ts';
 
 const photos = JSON.parse(photosText) as Photo[];
 
@@ -781,7 +782,7 @@ setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
   }
   const { drawOverviewPrintMap } = await import('./print-map-2d.ts');
   return drawOverviewPrintMap(numbered, box, mapRoot, showOutline);
-});
+}, (p) => displayPlaceName(p, currentLang));
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
@@ -1281,7 +1282,7 @@ function startMap({
             ]
           : ['<=', ['get', '_importance'], ['step', ['zoom'], 1, 15, 3]],
         layout: {
-          'text-field': ['get', 'name'],
+          'text-field': placeLabelTextField(currentLang),
           'text-font': ['Noto Sans Medium'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 16, 12],
           'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
@@ -1355,6 +1356,9 @@ function startMap({
   const fallback = fallbackLabels(map, labels, [mapTools, legend, searchResults]);
 
   onLanguageChange = () => {
+    if (map.getLayer('place-labels')) {
+      map.setLayoutProperty('place-labels', 'text-field', placeLabelTextField(currentLang));
+    }
     savedPlacesUi?.refreshLabels();
     for (const { place, element } of labels) element.textContent = displayPlaceName(place, currentLang);
     for (const [id, { button }] of directoryRows) {

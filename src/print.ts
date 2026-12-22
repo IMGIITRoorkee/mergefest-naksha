@@ -2,7 +2,6 @@ import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { createPrintPicker } from './print-picker.ts';
 import { numberPlaces, numberSelectedPlaces, type NumberedGroup, type NumberedPlace } from './print-index.ts';
-import './print.css';
 
 // The sheet's min-height in print.css (272mm), in CSS pixels.
 const PAGE_HEIGHT = (272 * 96) / 25.4;
@@ -15,13 +14,18 @@ type DrawPrintMap = (
   showOutline: () => void,
 ) => Promise<Element[]>;
 
-export function setUpPrint(button: HTMLButtonElement, places: Place[], drawMap: DrawPrintMap): void {
-  let sheet = buildSheet(numberPlaces(places));
+export function setUpPrint(
+  button: HTMLButtonElement,
+  places: Place[],
+  drawMap: DrawPrintMap,
+  placeLabel: (place: Place) => string = (place) => place.properties.name,
+): void {
+  let sheet = buildSheet(numberPlaces(places), placeLabel);
   document.body.append(sheet);
   paginate(sheet);
 
   function replaceSheet(groups: NumberedGroup[]): void {
-    const next = buildSheet(groups);
+    const next = buildSheet(groups, placeLabel);
     sheet.replaceWith(next);
     sheet = next;
     paginate(sheet);
@@ -52,7 +56,7 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], drawMap: 
     }
   }
 
-  const openPicker = createPrintPicker(places, printPage);
+  const openPicker = createPrintPicker(places, printPage, placeLabel);
   function choosePlaces(opener?: HTMLButtonElement): void {
     if (busy) return;
     // Some browsers don't focus a button on click. The modal restores the
@@ -72,6 +76,7 @@ export function setUpPrint(button: HTMLButtonElement, places: Place[], drawMap: 
 
   // A tab can stay open for days, so the date is set again for every print.
   window.addEventListener('beforeprint', () => {
+    if (!busy) replaceSheet(numberPlaces(places));
     sheet.querySelector('.print-footer')!.textContent = footerText();
   });
 }
@@ -97,7 +102,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
-function buildSheet(groups: NumberedGroup[]): HTMLElement {
+function buildSheet(groups: NumberedGroup[], placeLabel: (place: Place) => string): HTMLElement {
   const title = element('h2', 'print-title', 'Naksha · IIT Roorkee campus map');
   const map = element('div', 'print-map');
   // Replaced by the map. Seen only if someone uses the browser's menu to print before that.
@@ -105,7 +110,7 @@ function buildSheet(groups: NumberedGroup[]): HTMLElement {
 
   const index = element('div', 'print-index');
   for (const group of groups) {
-    const items = group.places.map(({ number, place }) => element('p', '', `${number}. ${place.properties.name}`));
+    const items = group.places.map(({ number, place }) => element('p', '', `${number}. ${placeLabel(place)}`));
     // Keeps a heading from being left alone at the bottom of a column.
     const start = element('div', 'print-keep');
     start.append(element('h3', '', CATEGORIES[group.category].label), items[0]!);
