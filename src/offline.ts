@@ -1,4 +1,65 @@
 /// <reference types="vite-plugin-pwa/client" />
+import { addProtocol } from 'maplibre-gl';
+
+export const MAP_CACHE_NAME = 'naksha-map-v1';
+export const MAP_CACHE_PROTOCOL = 'naksha-cache';
+
+export function toCachedMapUrl(url: string): string {
+  return typeof caches !== 'undefined' ? `${MAP_CACHE_PROTOCOL}://${url}` : url;
+}
+
+export async function fetchCachedMapResponse(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = input instanceof Request ? input.url : String(input);
+  const cache = typeof caches !== 'undefined' ? await caches.open(MAP_CACHE_NAME) : undefined;
+  const cached = await cache?.match(url);
+  if (cached) {
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      void fetch(url, { mode: 'cors' })
+        .then((fresh) => {
+          if (fresh.ok && cache) void cache.put(url, fresh.clone());
+        })
+        .catch(() => {});
+    }
+    return cached;
+  }
+  const response = await fetch(input, { mode: 'cors', ...init });
+  if (response.ok && cache) await cache.put(url, response.clone());
+  return response;
+}
+
+async function readFromMapCache(url: string, abortSignal?: AbortSignal): Promise<ArrayBuffer> {
+  const cache = typeof caches !== 'undefined' ? await caches.open(MAP_CACHE_NAME) : undefined;
+  const cached = await cache?.match(url);
+  if (cached) {
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      void fetch(url, { mode: 'cors' })
+        .then((fresh) => {
+          if (fresh.ok && cache) void cache.put(url, fresh.clone());
+        })
+        .catch(() => {});
+    }
+    return cached.arrayBuffer();
+  }
+  const response = await fetch(url, { mode: 'cors', signal: abortSignal });
+  if (!response.ok) {
+    if (url.includes('/fonts/')) return new ArrayBuffer(0);
+    throw new Error(`Failed to load ${url}: ${response.status}`);
+  }
+  if (cache) await cache.put(url, response.clone());
+  return response.arrayBuffer();
+}
+
+let protocolRegistered = false;
+export function registerMapCacheProtocol(): void {
+  if (protocolRegistered || typeof caches === 'undefined') return;
+  protocolRegistered = true;
+  addProtocol(MAP_CACHE_PROTOCOL, async (params, abortController) => {
+    const targetUrl = params.url.slice(`${MAP_CACHE_PROTOCOL}://`.length);
+    const data = await readFromMapCache(targetUrl, abortController.signal);
+    return { data };
+  });
+}
+
 import { TILE_BOUNDS } from './campus.ts';
 import type { Place } from './places.ts';
 
@@ -59,7 +120,7 @@ export function offlineMapUrls(mapRoot: URL, places: readonly Pick<Place, 'prope
 /** Fetches URLs in small parallel batches so the service worker caches them without saturating the network. */
 export async function prewarmUrls(
   urls: readonly string[],
-  fetchFn: (url: string) => Promise<unknown> = (url) => fetch(url),
+  fetchFn: (url: string) => Promise<unknown> = (url) => fetch(url, { mode: 'cors' }),
   concurrency: number = PREWARM_CONCURRENCY,
 ): Promise<void> {
   if (!urls.length) return;
@@ -91,7 +152,11 @@ function showUpdateBanner(onReload: () => Promise<void>): void {
   reload.textContent = 'Reload';
   reload.addEventListener('click', () => {
     reload.disabled = true;
+    void navigator.serviceWorker?.getRegistration().then((reg) => {
+      reg?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    });
     void onReload();
+    window.setTimeout(() => window.location.reload(), 150);
   });
 
   const dismiss = document.createElement('button');
@@ -134,5 +199,6 @@ export function setUpOffline(
     else start();
   };
 
+  registerMapCacheProtocol();
   registerOfflineSw(prewarm);
 }

@@ -84,7 +84,7 @@ import {
   splitByFilters,
   type SearchHighlight,
 } from './search-results.ts';
-import { setUpOffline } from './offline.ts';
+import { fetchCachedMapResponse, registerMapCacheProtocol, setUpOffline } from './offline.ts';
 import { setUpPrint } from './print.ts';
 import { setUpTodayList } from './today-list.ts';
 import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
@@ -245,6 +245,7 @@ const savedView = linksToSomething(window.location) ? undefined : readSavedView(
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
+registerMapCacheProtocol();
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 
@@ -450,7 +451,7 @@ function openFallbackPlace(place: Place, updateHistory = true): void {
 }
 
 async function loadBuildings() {
-  const response = await fetch(new URL('buildings.json', mapRoot));
+  const response = await fetchCachedMapResponse(new URL('buildings.json', mapRoot));
   if (!response.ok) throw new Error('Building index unavailable');
   return response.json();
 }
@@ -1207,7 +1208,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
     async fetchStyle(signal) {
-      await checkTileAvailability(campusTileUrls(mapRoot), signal);
+      await checkTileAvailability(campusTileUrls(mapRoot), signal, fetchCachedMapResponse);
       return basemap(mapRoot, isDark, places.features);
     },
     async applyStyle(style) {

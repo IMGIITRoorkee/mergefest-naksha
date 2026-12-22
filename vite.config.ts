@@ -82,8 +82,10 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
         // App shell + bundled places/events data; map/ tiles and fonts use runtime caching below.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
         globIgnores: ['map/**'],
         navigateFallback: 'index.html',
         // Keep the main site's service worker (/mergefest-naksha/) out of /mergefest-naksha/pr-N/ previews.
@@ -94,7 +96,7 @@ export default defineConfig({
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'naksha-map-v1',
-              cacheableResponse: { statuses: [0, 200] },
+              cacheableResponse: { statuses: [200] },
             },
           },
         ],

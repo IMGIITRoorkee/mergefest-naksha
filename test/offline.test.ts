@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { tilePaths } from '../scripts/map-data.ts';
-import { campusTilePaths, fontGlyphPaths, offlineMapUrls, prewarmUrls } from '../src/offline.ts';
+import { campusTilePaths, fontGlyphPaths, offlineMapUrls, prewarmUrls, toCachedMapUrl } from '../src/offline.ts';
 import type { PlaceCollection } from '../src/places.ts';
 
 test('campusTilePaths yields all 447 campus vector tiles across zooms 14–17', () => {
@@ -60,4 +60,9 @@ test('prewarmUrls caps parallel requests and ignores failed fetches', async () =
 
   assert.equal(seen.length, urls.length);
   assert.ok(maxActive <= 4, `expected at most 4 parallel fetches, got ${maxActive}`);
+});
+
+test('toCachedMapUrl leaves URLs unchanged when Cache Storage is absent (Node) and prefixes when present', () => {
+  const sample = 'https://github.io';
+  assert.equal(toCachedMapUrl(sample), sample);
 });

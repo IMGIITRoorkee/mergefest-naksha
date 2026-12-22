@@ -1,5 +1,6 @@
 import { campusHeight, campusWidth, nearestDot, overviewView, projectCampusPoint } from './campus-projection.ts';
 import { CATEGORIES } from './categories.ts';
+import { fetchCachedMapResponse } from './offline.ts';
 import type { Place } from './places.ts';
 import './campus-overview.css';
 
@@ -29,7 +30,7 @@ function readOverview(text: string) {
 }
 
 export async function mountOverview(mapRoot: URL, places: Place[], choose: (place: Place) => void) {
-  const response = await fetch(new URL('campus.svg', mapRoot));
+  const response = await fetchCachedMapResponse(new URL('campus.svg', mapRoot));
   if (!response.ok) return;
   const svg = readOverview(await response.text());
   if (!svg) return;
