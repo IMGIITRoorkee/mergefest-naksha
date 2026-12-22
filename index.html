@@ -21,12 +21,18 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/assets/index-BBr26CpR.js"></script>
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-D9CJa-5e.js"></script>
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/preload-helper-CmmBN55R.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-Bi8uE-Ri.css">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-BK2dnGw5.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-CoH8Szfo.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-gl-dIyVrIMD.js">
   </head>
   <body>
     <div id="map"></div>
+    <div id="map-loading" class="map-loading" role="status" hidden>
+      <span class="map-loading-spinner" aria-hidden="true"></span>
+      <span>Loading map…</span>
+    </div>
     <div class="map-tools">
       <header class="title-card" aria-label="Naksha">
         <div class="place-search">
@@ -98,6 +104,10 @@
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
+      </div>
+      <div id="map-load-error" class="map-status" role="alert" hidden>
+        <span>Could not download the map. Check your connection and try again.</span>
+        <button id="retry-map-load" type="button">Try again</button>
       </div>
     </div>
     <section id="no-webgl" class="no-webgl" hidden>
