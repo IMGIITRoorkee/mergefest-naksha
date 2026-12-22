@@ -5,6 +5,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { isBuildingUse } from '../src/building-use.ts';
 import { tilePaths } from './map-data.ts';
+import { parseMapSearch } from '../src/map-search.ts';
 import { parseBuildings } from '../src/buildings.ts';
 
 const minimum = { building: 4000, namedBuildings: 50, gate: 30, path: 60, road: 1000, landcover: 45, poi: 60 };
@@ -92,6 +93,13 @@ export function checkMap(directory: string, allowLegacy = false) {
     console.log(zoom, Object.fromEntries([...layers].map(([name, refs]) => [name, refs.size])));
   }
   if (!hasStairDetails) throw new Error('Missing step count, ramp and handrail data in campus tiles');
+  const index = join(directory, 'map-search.json');
+  if (!allowLegacy || existsSync(index)) {
+    const data = readFileSync(index);
+    const entries = parseMapSearch(JSON.parse(data.toString()));
+    if (!entries.length) throw new Error('Empty map search index');
+    console.log('map-search.json', { entries: entries.length, bytes: data.length, gzipBytes: gzipSync(data).length });
+  }
   const buildings = parseBuildings(JSON.parse(readFileSync(join(directory, 'buildings.json'), 'utf8')));
   for (const { osm } of buildings) {
     if (!zooms.get('17')?.get('namedBuildings')?.has(osm)) throw new Error(`Missing named building in tiles: ${osm}`);
