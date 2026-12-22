@@ -23,6 +23,7 @@
     "find-missing": "node scripts/find-missing.ts",
     "fix-data": "node scripts/check-data.ts --fix",
     "add-place": "node scripts/add-place.ts",
+    "add-photo": "node scripts/add-photo.ts",
     "add-event": "node scripts/add-event.ts",
     "update-campus-boundary": "node scripts/update-campus-boundary.ts",
     "update-landmarks": "node scripts/update-landmarks.ts"
@@ -42,6 +43,7 @@
     "jsqr": "^1.4.0",
     "pbf": "5.2.1",
     "polyclip-ts": "0.16.8",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "vite": "~8.4.1"
   }
