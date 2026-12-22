@@ -1,4 +1,4 @@
-import { isOnCampus, type LngLat } from './campus.ts';
+import { MAP_BOUNDS, type LngLat } from './campus.ts';
 
 export interface MapView {
   center: LngLat;
@@ -14,6 +14,11 @@ type ViewStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 function isNumberBetween(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isWithinMapBounds([lng, lat]: LngLat): boolean {
+  const [[west, south], [east, north]] = MAP_BOUNDS;
+  return lng >= west && lng <= east && lat >= south && lat <= north;
 }
 
 export function readSavedView(
@@ -36,7 +41,7 @@ export function readSavedView(
   if (!isNumberBetween(bearing, -180, 180)) return undefined;
   if (!isNumberBetween(pitch, 0, 85)) return undefined;
   if (!isNumberBetween(savedAt, now - SAVED_VIEW_MAX_AGE_MS, now)) return undefined;
-  if (!isOnCampus([lng, lat])) return undefined;
+  if (!isWithinMapBounds([lng, lat])) return undefined;
 
   return { center: [lng, lat], zoom, bearing, pitch };
 }

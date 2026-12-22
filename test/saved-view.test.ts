@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAMPUS_CENTER } from '../src/campus.ts';
+import { CAMPUS_CENTER, isOnCampus, MAP_BOUNDS } from '../src/campus.ts';
 import {
   linksToSomething,
   readSavedView,
@@ -50,6 +50,10 @@ test('ignores a view with a missing or broken field', () => {
     { ...good, center: [77.89] },
     { ...good, center: ['77.89', 29.86] },
     { ...good, center: [77.89, 29.86, 0] },
+    { ...good, center: [Number.NaN, 29.86] },
+    { ...good, center: [77.89, Number.POSITIVE_INFINITY] },
+    { ...good, center: [181, 29.86] },
+    { ...good, center: [77.89, -91] },
     { ...good, zoom: '17' },
     { ...good, zoom: null },
     { ...good, zoom: 99 },
@@ -63,11 +67,37 @@ test('ignores a view with a missing or broken field', () => {
   }
 });
 
-test('ignores a view that is off campus', () => {
-  // Roorkee railway station, outside the campus wall.
-  assert.equal(read({ ...VIEW, center: [77.8889, 29.8547], savedAt: NOW }), undefined);
-  // Somewhere else entirely.
-  assert.equal(read({ ...VIEW, center: [0, 0], savedAt: NOW }), undefined);
+test('keeps a view outside the campus outline when inside MAP_BOUNDS, and ignores views outside MAP_BOUNDS', () => {
+  // Just south of the campus boundary (Roorkee railway station), outside isOnCampus but inside MAP_BOUNDS.
+  const southOfCampus: [number, number] = [77.8889, 29.8547];
+  assert.equal(isOnCampus(southOfCampus), false);
+  assert.deepEqual(
+    read({ ...VIEW, center: southOfCampus, savedAt: NOW }),
+    { ...VIEW, center: southOfCampus },
+  );
+
+  // Exact MAP_BOUNDS corners are accepted.
+  const [[west, south], [east, north]] = MAP_BOUNDS;
+  for (const corner of [
+    [west, south],
+    [east, north],
+    [west, north],
+    [east, south],
+  ] as [number, number][]) {
+    assert.deepEqual(read({ ...VIEW, center: corner, savedAt: NOW }), { ...VIEW, center: corner });
+  }
+
+  // Just outside each edge of MAP_BOUNDS or far outside is rejected.
+  const epsilon = 0.00001;
+  for (const outside of [
+    [west - epsilon, south],
+    [west, south - epsilon],
+    [east + epsilon, north],
+    [east, north + epsilon],
+,
+  ] as [number, number][]) {
+    assert.equal(read({ ...VIEW, center: outside, savedAt: NOW }), undefined);
+  }
 });
 
 test('ignores a view older than a week, and keeps one just under', () => {
