@@ -2803,9 +2803,11 @@ function renderLegend(places: readonly Place[], onChange: () => void, { building
   clearButton.textContent = 'Clear';
 
   clearButton.addEventListener('click', () => {
+    const moveFocus = document.activeElement === clearButton;
     categoryFilters.clearAll();
 
     changed();
+    if (moveFocus) showAllButton.focus();
   });
 
   actions.append(showAllButton, clearButton);
