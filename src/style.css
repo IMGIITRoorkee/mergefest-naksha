@@ -373,7 +373,14 @@ body {
   list-style: none;
 }
 
-.place-search li {
+.place-search [role='group'] > :first-child {
+  padding: 8px;
+  color: var(--navy);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.place-search [role='option'] {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -385,14 +392,14 @@ body {
   cursor: pointer;
 }
 
-.place-search li span {
+.place-search [role='option'] span {
   flex: none;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.place-search li:hover,
-.place-search li[aria-selected='true'] {
+.place-search [role='option']:hover,
+.place-search [aria-selected='true'] {
   background: var(--hover);
 }
 
