@@ -19,6 +19,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import eventsText from '../data/events.json?raw';
+import photosText from '../data/photos.json?raw';
 import closuresText from '../data/closures.json?raw';
 import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
@@ -56,6 +57,7 @@ import { OpenedPlace } from './opened-place.ts';
 import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
+import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl } from './place-link.ts';
 import { setUpListPicker } from './named-lists.ts';
@@ -108,6 +110,8 @@ import {
 import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
 import { SelectionHold } from './selection-hold.ts';
 import { displayPlaceName, readLanguage, saveLanguage, type Language } from './i18n.ts';
+
+const photos = JSON.parse(photosText) as Photo[];
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark =
@@ -1821,6 +1825,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
+    // The Categories card follows the title card a frame late. Place it now, or the popup is measured against its old spot.
+    positionBelowTitleCard();
     // An already clear full-width popup needs no camera or anchor adjustment.
     // A narrower popup must recheck the normal width when the overlays change.
     if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
@@ -1831,14 +1837,26 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const card = mapTools.getBoundingClientRect();
     const top = Math.ceil(card.bottom) + GAP;
     popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+    // Start from the popup's natural height.
+    const content = popup.getElement().querySelector<HTMLElement>('.maplibregl-popup-content');
+    if (content) content.style.maxHeight = '';
 
-    const shift = fitPopupWidth(
-      (width) => {
-        const maxWidth = `${width}px`;
-        if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
-      },
-      (fullOnly) => measurePopupShift(popup, fullOnly),
-    );
+    const fit = () =>
+      fitPopupWidth(
+        (width) => {
+          const maxWidth = `${width}px`;
+          if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
+        },
+        (fullOnly) => measurePopupShift(popup, fullOnly),
+      );
+    let shift = fit();
+    if (content && !measurePopupShift(popup, true)) {
+      // If the whole popup can't clear everything, it scrolls inside so that it fits below the title card.
+      // The 12 px is the popup's tip.
+      const room = map.getContainer().clientHeight - top - GAP - 12;
+      content.style.maxHeight = `${Math.max(room, 100)}px`;
+      shift = fit();
+    }
     if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
 
     // The popup can flip to another side of its dot as the map moves, so measure again after each step.
@@ -2262,6 +2280,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     badge.innerHTML = categoryIconSvg(icon, 'currentColor', 12);
     tag.append(badge, label);
     root.append(title, tag);
+    const photo = placePhoto(place.properties.id);
+    if (photo) root.append(photo);
 
     const closed = placeClosedNote(place);
     if (closed) root.append(closed);
@@ -2489,6 +2509,25 @@ function createReportLink(place: Place): HTMLAnchorElement {
   link.rel = 'noopener noreferrer';
   link.textContent = 'Something wrong here? (GitHub ↗)';
   return link;
+}
+
+/** The place's photo with its credit. It downloads only now, and disappears if it can't load. */
+function placePhoto(id: string): HTMLElement | null {
+  const photo = photos.find((p) => p.place === id);
+  if (!photo) return null;
+
+  const figure = document.createElement('figure');
+  figure.className = 'place-photo';
+  const image = document.createElement('img');
+  image.alt = photo.alt;
+  image.width = photo.width;
+  image.height = photo.height;
+  image.addEventListener('error', () => figure.remove());
+  image.src = `${import.meta.env.BASE_URL}photos/${photo.place}.jpg`;
+  const credit = document.createElement('figcaption');
+  credit.textContent = `Photo: ${photo.by}, CC BY-SA 4.0`;
+  figure.append(image, credit);
+  return figure;
 }
 
 function showPlaceDetails(place: Place): void {

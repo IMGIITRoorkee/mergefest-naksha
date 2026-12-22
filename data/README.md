@@ -127,6 +127,19 @@ Places any student or visitor can walk up to: departments, lecture halls, bhawan
 
 Leave out security posts, restricted labs, server rooms, hostel room numbers and private homes, including faculty and staff residences.
 
+## Photos
+
+A place can have one photo, shown in its popup. Add it with:
+
+```sh
+npm run add-photo -- central-library ~/Downloads/library.jpg --by "Your name" --alt "Front entrance of the library"
+```
+
+This saves a copy of at most 100 KB in `public/photos/` with the location and other hidden data removed, and records it in `data/photos.json`. Commit only that copy, never the original. iPhone HEIC files need to be exported as JPEG first.
+
+- Only use photos that you or another contributor took, shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Nothing from Google, Instagram or the institute's website.
+- No recognisable faces or number plates.
+
 ## License
 
 This data is derived from OpenStreetMap and is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © OpenStreetMap contributors. Anyone who reuses it must credit OpenStreetMap and share changes to the data under the same licence.

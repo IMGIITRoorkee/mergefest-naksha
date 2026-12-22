@@ -1575,6 +1575,42 @@ body {
   cursor: pointer;
 }
 
+/* The frame has a fixed shape, so the popup doesn't jump when the picture arrives. */
+.place-photo {
+  width: 220px;
+  max-width: 100%;
+  margin: 8px 0 0;
+}
+
+.place-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.place-photo figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* If a popup is taller than the screen, it scrolls instead of being cut off. */
+.maplibregl-popup-content {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 26px);
+  overflow-y: auto;
+}
+
+/* A short screen has little height, so the photo is a strip. */
+@media (max-height: 700px) {
+  .place-photo img {
+    aspect-ratio: 5 / 2;
+  }
+}
+
 /* Sits at the bottom and leaves the top of the map showing. */
 .today-list {
   max-height: min(70vh, 520px);
