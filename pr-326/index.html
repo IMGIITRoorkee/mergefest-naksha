@@ -6,6 +6,8 @@
     <title>Naksha · IIT Roorkee campus map</title>
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#1b435e" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Naksha · IIT Roorkee campus map" />
     <meta property="og:description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
@@ -21,12 +23,12 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-326/assets/index-BE2VT3Fl.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-326/assets/preload-helper-C_9svI4q.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-326/assets/index-BP9_4R0W.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-326/assets/index-AmnNH_RT.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-326/assets/offline-BbITxTto.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-326/assets/index-EW6sLjLE.css">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-326/assets/maplibre-MDcWbrdQ.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-326/assets/maplibre-gl-dIyVrIMD.js">
-  </head>
+  <link rel="manifest" href="/mergefest-naksha/pr-326/manifest.webmanifest"></head>
   <body>
     <div id="map"></div>
     <div id="map-loading" class="map-loading" role="status" hidden>
@@ -72,7 +74,7 @@
             <button type="button" id="open-at-button" aria-expanded="false" aria-controls="open-at-picker">Open at…</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
             <button type="button" id="path-list-button" aria-haspopup="dialog" hidden>Path details</button>
-            <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" disabled>Browse events</button>
             <button type="button" id="closed-button" aria-haspopup="dialog" hidden>Closed today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
