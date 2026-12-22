@@ -1,6 +1,7 @@
-import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FillExtrusionLayerSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { buildingColor } from './building-use.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
+import { LANDMARK_SOURCE, NOT_MODELLED, landmarkFootprints, landmarkModels, landmarkSource } from './landmark-layers.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
 
@@ -89,6 +90,13 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     'text-halo-color': halo,
     'text-halo-width': 1.4,
   };
+  const building3dPaint: FillExtrusionLayerSpecification['paint'] = {
+    'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
+    'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
+    'fill-extrusion-color': ['case',
+      ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
+      color('#569dcc', '#6acaef'), buildingColor(dark)],
+  };
   return {
     version: 8,
     state: { selectedBuildings: { default: [] }, selectedPath: { default: '' } },
@@ -96,6 +104,7 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     sources: {
       'campus-mask': outsideCampusMask(),
       'campus-outline': campusOutline(),
+      [LANDMARK_SOURCE]: landmarkSource(),
       [source]: {
         type: 'vector',
         tiles: [root.href + '{z}/{x}/{y}.pbf'],
@@ -180,15 +189,14 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
       },
       {
         id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building',
+        filter: NOT_MODELLED,
         layout: { visibility: 'none' },
-        paint: {
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6.4],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_base'], 0],
-          'fill-extrusion-color': ['case',
-            ['in', ['get', 'osm'], ['global-state', 'selectedBuildings']],
-            color('#569dcc', '#6acaef'), buildingColor(dark)],
-        },
+        paint: building3dPaint,
       },
+      // Next to the other 3D layer: MapLibre draws every later flat layer over them without depth
+      // testing, which keeps names and dots on top.
+      landmarkFootprints(source, building3dPaint),
+      landmarkModels(color),
       {
         id: 'selected-path', type: 'line', source, 'source-layer': 'path',
         layout: { 'line-cap': 'round', 'line-join': 'round' },

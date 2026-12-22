@@ -23,6 +23,8 @@ import photosText from '../data/photos.json?raw';
 import closuresText from '../data/closures.json?raw';
 import holidaysText from '../data/holidays.json?raw';
 import placesText from '../data/places.geojson?raw';
+// A separate file, not part of the bundle: the landmarks are plain 3D blocks until it arrives.
+import landmarkModelsUrl from '../data/landmark-models.json?url';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding, highlightOutline, updateBuildingHighlightTheme } from './building-highlight.ts';
 import { polygons, type MappedBuilding } from './buildings.ts';
@@ -33,6 +35,7 @@ import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters } from './category-filters.ts';
+import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
 import { closedText, isClosedAt, type Closure } from './closures.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
@@ -826,6 +829,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
 } else {
+  // Fetched alongside the tiles. Resolves to undefined if it fails, and the landmarks stay plain blocks.
+  const landmarkModels = fetchLandmarkModels(landmarkModelsUrl);
   const map = new MapLibreMap({
     container: 'map',
     style: FALLBACK_STYLE,
@@ -1280,6 +1285,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (usingRemoteStyle) updateBasemapTheme();
     if (satelliteOn) showSatellite();
     lighting.styleLoaded(usingRemoteStyle);
+    // Every new style starts with plain landmark blocks, so add the models to each one.
+    if (usingRemoteStyle) void landmarkModels.then((pieces) => pieces && showLandmarkModels(map, pieces));
   });
 
   // Built once: with VITE_ESRI_KEY set at build time it's Esri, else Sentinel-2.
