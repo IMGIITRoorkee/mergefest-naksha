@@ -254,3 +254,42 @@ test('Back and Forward restore the preview clock, including live entries', async
   await page.goForward();
   await expect(banner).toBeHidden();
 });
+
+test.describe('recent places', () => {
+  test.use({ startOnMap: false });
+
+  test('cleared recents stay empty across filters until a place is opened again', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-21T11:00:00+05:30'));
+    await page.goto('/#sbi');
+    const popup = page.locator('.maplibregl-popup');
+    const recent = () => page.evaluate(() => JSON.parse(localStorage.getItem('naksha.saved-places.v1')!).recent);
+    const expectCleared = async () => {
+      await expect(popup).toContainText('State Bank of India');
+      await expect(page.locator('#saved-places')).toBeHidden();
+      expect(await recent()).toEqual([]);
+    };
+
+    await expect(popup).toContainText('State Bank of India');
+    expect(await recent()).toEqual(['sbi']);
+    await page.getByRole('button', { name: 'Clear recent places' }).click();
+    await expectCleared();
+    await page.locator('#open-now-toggle').click();
+    await expectCleared();
+    await page.locator('#open-at-button').click();
+    await page.locator('#open-at-input').fill('2026-12-21T12:00');
+    await page.locator('#open-at-apply').click();
+    await expectCleared();
+    await page.locator('#open-at-reset').click();
+    await expectCleared();
+    await page.getByRole('checkbox', { name: /^Sports,/ }).uncheck();
+    await expectCleared();
+
+    await popup.locator('.maplibregl-popup-close-button').click();
+    await page.reload();
+    expect(await recent()).toEqual([]);
+    await page.locator('#place-list-button').click();
+    await page.locator('#place-list [data-place-id="sbi"]').click();
+    await expect(popup).toContainText('State Bank of India');
+    expect(await recent()).toEqual(['sbi']);
+  });
+});

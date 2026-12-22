@@ -1023,9 +1023,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     applyMapFilters();
     placeListController?.refresh();
     placeSearchController?.refresh();
-    if (opened.place) {
-      openPopup(opened.place, map.getCanvas(), { updateHistory: false, focus: false });
-    }
+    refreshPlacePopup();
     positionBelowTitleCard();
   }
 
@@ -1157,9 +1155,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (place) button.textContent = displayPlaceName(place, currentLang);
     }
     // Only if its popup is open, not one that was closed or replaced by a pin.
-    if (opened.place) {
-      openPopup(opened.place, map.getCanvas(), { updateHistory: false, focus: false });
-    }
+    refreshPlacePopup();
     if (!placeDetails.hidden && fallbackPlace) {
       showPlaceDetails(fallbackPlace);
     }
@@ -1711,6 +1707,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let pin: DroppedPin | undefined;
   let pinMarker: Marker | undefined;
   let pinCard: Popup | undefined;
+
+  // Redrawing the current place is not a new visit, even after recents were cleared.
+  function refreshPlacePopup(): void {
+    const place = opened.place;
+    if (!place) return;
+    closePopupWithoutHistory();
+    showPopup(place, place.geometry.coordinates, map.getCanvas(), false);
+  }
 
   function openPopup(
     place: Place,
