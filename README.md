@@ -104,6 +104,7 @@ Then open the link it prints, usually http://localhost:5173.
 | `npm run typecheck` | Checks the TypeScript |
 | `npm run check-data` | Checks `data/places.geojson` |
 | `npm run check-osm` | Compares mapped places with live OpenStreetMap data, without writing to the map |
+| `npm run find-missing` | Lists places that OpenStreetMap has and Naksha may not, without writing to the map |
 | `npm run fix-data` | Rewrites `data/places.geojson` in its standard layout |
 | `npm run add-place` | Adds a place from an OpenStreetMap reference |
 | `npm run add-event` | Adds an event at an existing place |
@@ -205,6 +206,37 @@ To accept a name difference, check the linked feature and add its exact pair to 
 Use `null` for a missing OSM name. If either name changes and the two still differ, it appears again. Delete obsolete entries when the names agree or a reference changes. This list never suppresses distance or deletion warnings.
 
 On Mondays at 03:23 UTC, **Check OpenStreetMap** creates, updates or reopens a single tracking issue when there are findings. A clean check closes it. Failed or incomplete lookups exit nonzero and leave the issue untouched. Manual runs and pushes changing the checker on a fork only produce a run summary. Tests use saved responses and run offline.
+
+</details>
+
+<details>
+<summary><b>Finding missing places</b></summary>
+
+Run `npm run find-missing` with an internet connection. It asks OpenStreetMap for everything around campus in one request, and lists the named places inside the [campus outline](data/campus-boundary.json) that Naksha may not have. It never changes `data/places.geojson`.
+
+Results are grouped by likely category. Each has its OpenStreetMap links and the `npm run add-place` command to run:
+
+```
+Vigyan Bhawan
+  https://www.openstreetmap.org/way/1221672740
+  https://www.openstreetmap.org/way/1221672742
+  https://www.openstreetmap.org/way/1221672743
+  npm run add-place -- way/1221672740 --category bhawan
+```
+
+The list is a starting point. Check every place, its name and its category before adding it, and open an issue for each one. When the category isn't clear, the command ends in `CATEGORY` for you to replace.
+
+These are left out:
+
+- Places Naksha already has, including other features of the same place: ones with the same name within 100 metres, or part of its name within 30.
+- Roads, lawns, single hostel blocks, rooms, private homes, security posts and whole areas. OpenStreetMap doesn't always tag these, so a few can still show up.
+- Features in [data/osm-ignored.json](data/osm-ignored.json). To ignore one for good, add its reference and the reason:
+
+```json
+"node/3762352536": "Director's Lodge is a private home."
+```
+
+If OpenStreetMap is down or its answer is incomplete, the command says so and exits nonzero. Tests use a saved response and run offline.
 
 </details>
 

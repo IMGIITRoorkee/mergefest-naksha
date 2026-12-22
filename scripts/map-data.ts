@@ -41,6 +41,37 @@ function layerFor(type: string, tags: Record<string, string>) {
   ) return ['landcover', 'green'] as const;
 }
 
+function measure(value: string | undefined, metres = false): number | undefined {
+  if (!value) return;
+  const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*(m|ft|')?$/i);
+  if (!match || (!metres && match[2])) return;
+  const n = Number(match[1]);
+  if (!Number.isFinite(n)) return;
+  return match[2] && match[2].toLowerCase() !== 'm' ? n * 0.3048 : n;
+}
+
+function defaultHeight(tags: Record<string, string>, name: string): number {
+  const type = tags.building ?? '';
+  if (['roof', 'shed', 'shelter', 'garage', 'garages', 'carport', 'hut'].includes(type)
+    || tags.amenity === 'shelter' || tags.amenity === 'bicycle_parking') return 3;
+  if (['dormitory', 'hostel', 'university', 'college'].includes(type)
+    || /\b(bhawan|bhavan|hostel|department|lecture hall|convocation hall|library|main building)\b/i.test(name)) return 9.6;
+  return 6.4;
+}
+
+function buildingDimensions(tags: Record<string, string>, name: string) {
+  const height = measure(tags.height, true);
+  const minHeight = measure(tags.min_height, true);
+  const levels = measure(tags['building:levels']);
+  const minLevel = measure(tags['building:min_level']);
+  const top = height || (levels ? levels * 3.2 : defaultHeight(tags, name));
+  const base = minHeight ?? (minLevel ?? 0) * 3.2;
+  return {
+    height, min_height: minHeight, 'building:levels': levels, 'building:min_level': minLevel,
+    render_height: top, render_base: base < top ? base : 0,
+  };
+}
+
 export function toTileFeature(feature: Feature) {
   const { geometry, properties: tags } = feature;
   if (!tags) return;
@@ -53,7 +84,10 @@ export function toTileFeature(feature: Feature) {
     type: 'Feature',
     tippecanoe: { layer },
     geometry,
-    properties: { kind, osm, name: typeof name === 'string' ? name : undefined },
+    properties: {
+      kind, osm, name: typeof name === 'string' ? name : undefined,
+      ...(layer === 'building' ? buildingDimensions(tags, name ?? '') : {}),
+    },
   };
 }
 
