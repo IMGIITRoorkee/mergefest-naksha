@@ -1,8 +1,23 @@
 import { CATEGORIES } from './categories.ts';
+import type { MappedBuilding } from './buildings.ts';
 import type { Place } from './places.ts';
 
 export function normalizePlaceQuery(value: string): string {
   return value.toLowerCase().replace(/[\s.]+/gu, '');
+}
+
+function matchesWord(name: string, query: string): boolean {
+  const words = name.split(/\s+/u);
+  return words.some((_, index) => normalizePlaceQuery(words.slice(index).join('')).startsWith(query));
+}
+
+export function findBuildings(buildings: readonly MappedBuilding[], places: readonly Place[], input: string) {
+  const query = normalizePlaceQuery(input);
+  if (!query || !buildings.length) return [];
+  const listed = new Set(places.flatMap(({ properties }) => [properties.osm, ...(properties.buildings ?? [])]));
+  return buildings.filter(({ osm, name }) => !listed.has(osm) && matchesWord(name, query))
+    .sort((a, b) => Number(normalizePlaceQuery(b.name) === query) - Number(normalizePlaceQuery(a.name) === query)
+      || a.name.localeCompare(b.name));
 }
 
 function matchesSearchTerm({ category, keywords = [] }: Place['properties'], query: string): boolean {
@@ -33,10 +48,7 @@ function findAsSpelled(places: readonly Place[], input: string): Place[] {
       continue;
     }
 
-    const wordMatches = candidates.some((candidate) => {
-      const words = candidate.split(/\s+/u);
-      return words.some((_, index) => normalizePlaceQuery(words.slice(index).join('')).startsWith(query));
-    });
+    const wordMatches = candidates.some(candidate => matchesWord(candidate, query));
     if (wordMatches) {
       prefixes.push(place);
     } else if (matchesSearchTerm(place.properties, query)) {
