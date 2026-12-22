@@ -30,7 +30,7 @@ import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
-import { openCategoryFilters } from './category-filters.ts';
+import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { closureNote } from './closure-note.ts';
 import { closedText, isClosedAt, type Closure } from './closures.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
@@ -642,7 +642,10 @@ function buildDirectoryRows(): void {
   });
 }
 
+let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
+
 function refreshTextDirectory(): void {
+  updateOverviewFilters?.(categoryFilters);
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
@@ -715,12 +718,15 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   // Older basemap releases have no SVG. Search and the list work independently.
   void import('./campus-overview.ts')
-    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace))
-    .then(select => {
-      if (!select) return;
-      highlight = select;
-      // The user may have navigated while the asset was loading.
-      highlight(findPlace(parsePlaceId(location.hash)));
+    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters))
+    .then(overview => {
+      if (!overview) return;
+      highlight = overview.select;
+      updateOverviewFilters = overview.filter;
+      // Re-apply current filters in case categories changed while campus.svg was loading.
+overview.filter(categoryFilters);
+// The user may have navigated while the asset was loading.
+overview.select(findPlace(parsePlaceId(location.hash)));
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {

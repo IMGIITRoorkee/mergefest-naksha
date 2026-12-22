@@ -1,9 +1,24 @@
-import { campusHeight, campusWidth, nearestDot, overviewView, projectCampusPoint } from './campus-projection.ts';
+import {
+  activeOverviewSelection,
+  campusHeight,
+  campusWidth,
+  nearestDot,
+  overviewView,
+  projectCampusPoint,
+  syncOverviewMarkers,
+  type OverviewMarker,
+} from './campus-projection.ts';
+import type { CategoryFilters } from './category-filters.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import './campus-overview.css';
 
 const ns = 'http://www.w3.org/2000/svg';
+
+export interface OverviewControls {
+  select: (place?: Place) => void;
+  filter: (filters: CategoryFilters) => void;
+}
 
 // Copy only the geometry from the release asset, never inline arbitrary markup.
 function readOverview(text: string) {
@@ -28,7 +43,12 @@ function readOverview(text: string) {
   return svg;
 }
 
-export async function mountOverview(mapRoot: URL, places: Place[], choose: (place: Place) => void) {
+export async function mountOverview(
+  mapRoot: URL,
+  places: Place[],
+  choose: (place: Place) => void,
+  initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
+): Promise<OverviewControls | undefined> {
   const response = await fetch(new URL('campus.svg', mapRoot));
   if (!response.ok) return;
   const svg = readOverview(await response.text());
@@ -41,7 +61,7 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
   credit.textContent = '© OpenStreetMap contributors';
   panel.append(svg, credit);
 
-  const dots = places.map(place => {
+  const dots: OverviewMarker<SVGCircleElement, Place>[] = places.map(place => {
     const [x, y] = projectCampusPoint(...place.geometry.coordinates);
     const dot = document.createElementNS(ns, 'circle');
     dot.setAttribute('cx', String(x));
@@ -53,8 +73,10 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
     title.textContent = place.properties.name;
     dot.append(title);
     svg.append(dot);
-    return { place, dot, x, y };
+    return { place, dot, x, y, visible: true };
   });
+
+  if (initialFilters) syncOverviewMarkers(dots, initialFilters);
 
   const ring = document.createElementNS(ns, 'circle');
   ring.setAttribute('class', 'selection-ring');
@@ -63,6 +85,18 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
   let centerX = campusWidth / 2;
   let centerY = campusHeight / 2;
   let scale = 0;
+
+  const renderSelection = () => {
+    ring.remove();
+    for (const marker of dots) marker.dot.classList.remove('selected');
+    const active = activeOverviewSelection(selected);
+    if (active) {
+      active.dot.classList.add('selected');
+      ring.setAttribute('cx', String(active.x));
+      ring.setAttribute('cy', String(active.y));
+      svg.append(active.dot, ring);
+    }
+  };
 
   const draw = () => {
     const { width, height } = svg.getBoundingClientRect();
@@ -81,9 +115,10 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
   };
 
   function focusSelection() {
-    if (selected) {
-      centerX = selected.x;
-      centerY = selected.y;
+    const active = activeOverviewSelection(selected);
+    if (active) {
+      centerX = active.x;
+      centerY = active.y;
     }
     draw();
   }
@@ -146,24 +181,25 @@ export async function mountOverview(mapRoot: URL, places: Place[], choose: (plac
   svg.addEventListener('pointerup', event => {
     if (!drag || drag.id !== event.pointerId || drag.moved) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
-    const nearest = nearestDot(dots, point, scale);
+    const visibleDots = dots.filter(marker => marker.visible);
+    const nearest = nearestDot(visibleDots, point, scale);
     if (nearest) choose(nearest.place);
   });
 
   document.querySelector('#no-webgl')!.before(panel);
   document.body.classList.add('has-overview');
   new ResizeObserver(draw).observe(svg);
-  return (place?: Place) => {
-    ring.remove();
-    selected?.dot.classList.remove('selected');
-    selected = dots.find(marker => marker.place === place);
-    if (selected) {
-      selected.dot.classList.add('selected');
-      ring.setAttribute('cx', String(selected.x));
-      ring.setAttribute('cy', String(selected.y));
-      svg.append(selected.dot, ring);
-    }
-    if (zoom === 1) draw();
-    else focusSelection();
+
+  return {
+    select(place?: Place) {
+      selected = dots.find(marker => marker.place === place);
+      renderSelection();
+      if (zoom === 1) draw();
+      else focusSelection();
+    },
+    filter(filters: CategoryFilters) {
+      syncOverviewMarkers(dots, filters);
+      renderSelection();
+    },
   };
 }
