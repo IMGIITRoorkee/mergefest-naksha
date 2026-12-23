@@ -43,6 +43,98 @@ const test = base.extend<{ startOnMap: boolean }>({
 const liveTime = new Date('2026-12-20T05:30:00Z');
 const chosenLink = '/?time=2026-12-21T11:00#sbi';
 
+test.describe('mapped building links', () => {
+  test.use({ startOnMap: false });
+
+  const ring = [[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]];
+  const blocks = [
+    { name: 'Lab Block', osm: 'way/12', geometry: { type: 'Polygon', coordinates: [ring] } },
+    { name: 'Lab Block', osm: 'relation/12', geometry: { type: 'MultiPolygon', coordinates: [
+      [ring], [ring.map(([x, y]) => [x! + 0.002, y])],
+    ] } },
+  ];
+  const link = '/?date=2026-12-20#building/relation/12';
+
+  test('a copied link reopens the selected namesake after a rename and follows history', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.route('**/buildings.json', route => route.fulfill({ json: blocks }));
+    await page.goto('/?date=2026-12-20#sbi');
+    await page.locator('#place-search').fill('Lab Block');
+    await page.locator('#building-result-relation-12').click();
+    await page.getByRole('button', { name: 'Share a link to Lab Block' }).click();
+    await expect(page).toHaveURL(link);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+    await page.goBack();
+    const popup = page.locator('.maplibregl-popup');
+    await expect(popup).toContainText('State Bank of India');
+    await page.goForward();
+    await expect(popup.locator('a[href$="/relation/12"]')).toBeVisible();
+    await page.route('**/buildings.json', route => route.fulfill({ json: [blocks[0], { ...blocks[1], name: 'New Lab' }] }));
+    await page.reload();
+    await expect(popup).toContainText('New Lab');
+    await popup.locator('.maplibregl-popup-close-button').click();
+    await expect(page).toHaveURL('/?date=2026-12-20');
+  });
+
+  test('a slow building response cannot replace a newer selection', async ({ page }) => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/buildings.json', async route => {
+      await pending;
+      await route.fulfill({ json: blocks });
+    });
+    const requested = page.waitForRequest('**/buildings.json');
+    await page.goto(link);
+    await requested;
+    await page.locator('#place-search').fill('State Bank');
+    await page.locator('#place-result-sbi').click();
+    const response = page.waitForResponse('**/buildings.json');
+    release();
+    await response;
+    await expect(page).toHaveURL(/#sbi$/);
+    await expect(page.locator('.maplibregl-popup')).toContainText('State Bank of India');
+  });
+
+  test('directory entries work without the index and missing buildings leave search usable', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
+    await page.goto('/#building/way/289730185');
+    await expect(page.locator('.maplibregl-popup')).toContainText('Library');
+    expect(requests).toBe(0);
+    await page.goto(link);
+    await expect(page.locator('#place-notice')).toContainText('Could not load');
+    await page.goto('/#building/way/99');
+    await expect(page.locator('#place-notice')).toContainText('could not be found');
+    await page.locator('#place-search').fill('State Bank');
+    await page.locator('#place-result-sbi').click();
+    await expect(page.locator('#place-notice')).toBeHidden();
+    await expect(page).toHaveURL(/#sbi$/);
+  });
+
+  test('the text directory can open, close and restore a building without WebGL', async ({ page }) => {
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+        apply: (get, canvas, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, canvas, args),
+      });
+    });
+    await page.route('**/buildings.json', route => route.fulfill({ json: blocks }));
+    await page.goto(link);
+    const card = page.locator('#no-webgl-pin');
+    await expect(card.locator('a[href$="/relation/12"]')).toBeVisible();
+    await card.getByRole('button', { name: 'Close' }).click();
+    await expect(card).toBeHidden();
+    await expect(page).toHaveURL('/?date=2026-12-20');
+    await page.locator('#place-search').fill('Lab Block');
+    await page.locator('#building-result-way-12').click();
+    await expect(page).toHaveURL(/#building\/way\/12$/);
+    await expect(card.getByRole('button', { name: 'Share a link to Lab Block' })).toBeVisible();
+    await page.goBack();
+    await expect(card).toBeHidden();
+    await page.goBack();
+    await expect(card.locator('a[href$="/relation/12"]')).toBeVisible();
+  });
+});
+
 test.describe('opening hours without WebGL2', () => {
   test.use({ startOnMap: false });
 

@@ -3,12 +3,12 @@ import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { parseMapSearch, unlistedResults, type MapResult } from './map-search.ts';
 import { findByMapName, findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
-import { buildingRows, parseBuildings, type MappedBuilding } from './buildings.ts';
+import { buildingRows, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
 import { canShowAll, showAllLabel } from './search-results.ts';
 
 export interface BuildingSearch {
-  load: () => Promise<unknown>;
+  load: () => Promise<MappedBuilding[]>;
   choose: (building: MappedBuilding) => void;
 }
 
@@ -232,7 +232,7 @@ export function setUpPlaceSearch(
     input.addEventListener('focus', async () => {
       loading = true;
       try {
-        index = parseBuildings(await buildings.load());
+        index = await buildings.load();
       } catch {
         index = [];
       }
