@@ -349,6 +349,7 @@ body {
 }
 
 .title-card {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
@@ -356,6 +357,14 @@ body {
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.map-tools:not(.compact) #more-button {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: 0.875rem;
+  padding: 3px 10px;
 }
 
 #title-panel:not([hidden]) {
@@ -781,6 +790,18 @@ body {
   margin: 0;
 }
 
+.list-management:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+}
+
+/* Share sits in the same row as the other buttons. */
+.list-management .place-share {
+  display: contents;
+}
+
 .list-management button,
 .list-name-form button,
 .new-list {
@@ -1046,11 +1067,28 @@ body {
   display: none;
 }
 
+:root[data-desktop-compact='true'] .map-tools,
 .map-tools.compact {
   display: flex;
   flex-direction: column;
   width: 336px;
   max-height: calc(100dvh - 64px);
+}
+
+:root[data-desktop-compact='true'] .title-card {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: start;
+  padding: 8px;
+}
+
+:root[data-desktop-compact='true'] #more-button {
+  display: inline-block;
+}
+
+:root[data-desktop-compact='true'] #title-panel {
+  display: none;
 }
 
 .map-tools[hidden] {
@@ -1180,6 +1218,16 @@ body {
 
 .holiday-notice {
   border-color: var(--navy);
+}
+
+.search-note {
+  flex-wrap: wrap;
+}
+
+.search-note span {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .title-card .search-note button {
@@ -1346,11 +1394,16 @@ body {
   box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(255 255 255 / 0.16);
 }
 
+.legend-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
 .legend-show-all {
-  display: block;
-  width: fit-content;
-  margin: 10px auto 0;
-  padding: 6px 20px;
+  padding: 6px 12px;
+  white-space: nowrap;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--surface);
@@ -1362,8 +1415,13 @@ body {
   cursor: pointer;
 }
 
-.legend-show-all:hover {
+.legend-show-all:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.legend-show-all:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .legend-show-all:focus-visible {

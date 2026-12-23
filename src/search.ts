@@ -12,10 +12,15 @@ function matchesWord(name: string, query: string): boolean {
 }
 
 export function findBuildings(buildings: readonly MappedBuilding[], places: readonly Place[], input: string) {
-  const query = normalizePlaceQuery(input);
-  if (!query || !buildings.length) return [];
+  if (!buildings.length) return [];
   const listed = new Set(places.flatMap(({ properties }) => [properties.osm, ...(properties.buildings ?? [])]));
-  return buildings.filter(({ osm, name }) => !listed.has(osm) && matchesWord(name, query))
+  return findByMapName(buildings.filter(({ osm }) => !listed.has(osm)), input);
+}
+
+export function findByMapName<T extends { name: string }>(rows: readonly T[], input: string): T[] {
+  const query = normalizePlaceQuery(input);
+  if (!query) return [];
+  return rows.filter(({ name }) => matchesWord(name, query))
     .sort((a, b) => Number(normalizePlaceQuery(b.name) === query) - Number(normalizePlaceQuery(a.name) === query)
       || a.name.localeCompare(b.name));
 }

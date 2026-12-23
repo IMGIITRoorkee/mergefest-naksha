@@ -1,18 +1,19 @@
 import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
-import { findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
-import { buildingRows, parseBuildings, type MappedBuilding } from './buildings.ts';
+import { parseMapSearch, unlistedResults, type MapResult } from './map-search.ts';
+import { findByMapName, findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
+import { buildingRows, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
 import { canShowAll, showAllLabel } from './search-results.ts';
 
 export interface BuildingSearch {
-  load: () => Promise<unknown>;
+  load: () => Promise<MappedBuilding[]>;
   choose: (building: MappedBuilding) => void;
 }
 
-/** One row in the results: a place, a building, a spot typed as a DIGIPIN, or "Show all". */
-type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; mapped?: boolean };
+/** One row in the results: a place, a mapped feature, a spot typed as a DIGIPIN, or "Show all". */
+type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; group?: string };
 
 /** For the map: show every match at once, and hear when that should stop. */
 export interface ShowAllOnMap {
@@ -36,10 +37,13 @@ export function setUpPlaceSearch(
   isPlaceVisible?: (place: Place) => boolean,
   buildings?: BuildingSearch,
   rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
+  mapSearch?: { load: () => Promise<unknown>; choose: (row: MapResult) => void },
 ): { refresh: () => void } {
   let matches: Choice[] = [];
   let index: MappedBuilding[] = [];
   let loading = false;
+  let mapIndex: MapResult[] | undefined;
+  let loadingMap = false;
   let roomIndex: RoomMatch[] | undefined;
   let loadingRooms = false;
   let roomLoadFailed = false;
@@ -96,6 +100,7 @@ export function setUpPlaceSearch(
       : [];
     const pool = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     const found = findPlaces(pool, input.value);
+    const features = findByMapName(mapIndex ?? [], input.value);
     const mapped = findBuildings(index, places, input.value);
     const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
       ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
@@ -119,13 +124,23 @@ export function setUpPlaceSearch(
         id: `building-result-${building.osm.replace('/', '-')}`,
         label: building.name,
         detail,
-        mapped: true,
+        group: 'Other mapped buildings',
         choose: () => buildings!.choose(building),
       })),
+      ...features.map(row => {
+        const peers = features.filter(other => other.kind === row.kind && other.name === row.name);
+        return {
+          id: `map-result-${row.osm.replace('/', '-')}`,
+          label: row.name,
+          detail: peers.length === 1 ? row.kind : `${row.kind} ${peers.indexOf(row) + 1} of ${peers.length}`,
+          group: 'Roads, paths and landmarks',
+          choose: () => mapSearch!.choose(row),
+        };
+      }),
     ];
   }
 
-  // Both optional indexes can arrive after a user has highlighted a result.
+  // Optional indexes can arrive after a user has highlighted a result.
   function refreshMatches(): void {
     if (list.hidden && !status.textContent) return;
     const active = matches[activeIndex]?.id;
@@ -136,8 +151,19 @@ export function setUpPlaceSearch(
     list.scrollTop = scroll;
   }
 
-  function showResults(searchRooms = false): void {
-    if (searchRooms && rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
+  function showResults(loadIndexes = false): void {
+    if (loadIndexes && mapSearch && !mapIndex && !loadingMap && normalizePlaceQuery(input.value)) {
+      loadingMap = true;
+      void mapSearch.load().then(data => {
+        mapIndex = unlistedResults(parseMapSearch(data), places);
+      }).catch(() => {
+        // Older cached maps may have no index. Retry on the next query.
+      }).finally(() => {
+        loadingMap = false;
+        refreshMatches();
+      });
+    }
+    if (loadIndexes && rooms && !roomIndex && !loadingRooms && roomQuery(input.value)) {
       loadingRooms = true;
       roomLoadFailed = false;
       void rooms.load().then(index => {
@@ -157,6 +183,7 @@ export function setUpPlaceSearch(
       if (normalizePlaceQuery(input.value)) {
         if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';
         else if (roomLoadFailed && roomQuery(input.value)) status.textContent = 'Room search unavailable. Please try again.';
+        else if (loadingMap) status.textContent = 'Searching the map...';
         else status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
       }
       return;
@@ -165,18 +192,20 @@ export function setUpPlaceSearch(
     const count = matches.filter((match) => !match.showAll).length;
     status.textContent = count === 1 ? '1 match' : `${count} matches`;
     let group: HTMLElement | undefined;
+    let currentGroup: string | undefined;
     for (const match of matches) {
-      if (match.mapped && !group) {
+      if (match.group && match.group !== currentGroup) {
+        currentGroup = match.group;
         group = document.createElement('li');
         group.setAttribute('role', 'group');
         const heading = document.createElement('div');
-        heading.textContent = 'Other mapped buildings';
+        heading.textContent = match.group;
         heading.setAttribute('aria-hidden', 'true');
         group.setAttribute('aria-label', heading.textContent);
         group.append(heading);
         list.append(group);
       }
-      const option = document.createElement(match.mapped ? 'div' : 'li');
+      const option = document.createElement(match.group ? 'div' : 'li');
       option.id = match.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
@@ -203,7 +232,7 @@ export function setUpPlaceSearch(
     input.addEventListener('focus', async () => {
       loading = true;
       try {
-        index = parseBuildings(await buildings.load());
+        index = await buildings.load();
       } catch {
         index = [];
       }

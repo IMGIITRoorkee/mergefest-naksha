@@ -1,5 +1,7 @@
 import type { Place } from './places.ts';
-import type { NamedPlaceLists } from './saved-places.ts';
+import { listShareUrl } from './list-link.ts';
+import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
+import { createLinkControl } from './share-place.ts';
 
 function nameForm(
   name: string,
@@ -109,6 +111,12 @@ export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceList
   };
 }
 
+/** Shows a whole list on the map, while there is a map to show it on. */
+export interface ShowListOnMap {
+  available(): boolean;
+  show(list: NamedPlaceList): void;
+}
+
 /** Rebuild on opening the dialog, so changes made in the picker are visible. */
 export function setUpMyLists(
   section: HTMLElement,
@@ -116,6 +124,7 @@ export function setUpMyLists(
   places: readonly Place[],
   choose: (place: Place) => void,
   getPlaceName: (place: Place) => string,
+  showOnMap: ShowListOnMap,
 ): () => void {
   const heading = document.createElement('h3');
   heading.textContent = 'My lists';
@@ -165,6 +174,29 @@ export function setUpMyLists(
       remove.type = 'button';
       remove.textContent = 'Delete list';
       actions.append(rename, remove);
+      // Renaming makes these again, so that they use the new name.
+      let listLinks: HTMLElement[] = [];
+      const addListLinks = (current: NamedPlaceList) => {
+        for (const element of listLinks) element.remove();
+        const share = createLinkControl({
+          buttonText: 'Share',
+          buttonLabel: `Share a link to ${current.name}`,
+          title: current.name,
+          url: () => listShareUrl(window.location, current.name, current.placeIds),
+        });
+        listLinks = [share];
+        if (showOnMap.available()) {
+          const show = document.createElement('button');
+          show.type = 'button';
+          show.textContent = 'Show on map';
+          show.setAttribute('aria-label', `Show on map: ${current.name}`);
+          show.addEventListener('click', () => showOnMap.show(current));
+          listLinks.unshift(show);
+        }
+        actions.prepend(...listLinks);
+      };
+      // There is nothing to share or show in an empty list.
+      if (items.childElementCount) addListLinks(list);
       details.append(summary, items.childElementCount ? items : empty, actions);
 
       rename.addEventListener('click', () => {
@@ -177,6 +209,7 @@ export function setUpMyLists(
           const result = lists.rename(list.id, name);
           if ('error' in result) return result.error;
           summary.textContent = result.list.name;
+          if (listLinks.length) addListLinks(result.list);
           close();
         }, close);
         actions.after(form);
