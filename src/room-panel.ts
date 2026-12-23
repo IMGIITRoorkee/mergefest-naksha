@@ -97,7 +97,7 @@ export async function showRoom(match: RoomMatch, root: URL, trigger: HTMLElement
       }
       body.append(choices);
       const caption = document.createElement('small');
-      caption.textContent = `Approximate layout · Checked ${floor.checked} · Outline © OpenStreetMap contributors`;
+      caption.textContent = `Approximate layout · Last confirmed ${floor.checked} · Outline © OpenStreetMap contributors`;
       try {
         body.append(diagram(data, id, selected ?? ''), caption);
       } catch {
