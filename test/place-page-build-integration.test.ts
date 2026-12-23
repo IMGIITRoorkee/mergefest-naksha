@@ -69,7 +69,7 @@ test('invalid retirement targets fail the page build before publishing a broken 
   }
 });
 
-test('preview cache keeps images after unrelated src edits and prunes unused entries', { skip: noChromium }, () => {
+test('preview cache keeps images after unrelated src edits, invalidates on landmark model edits, and prunes unused entries', { skip: noChromium }, () => {
   const fullPlaces = JSON.parse(readFileSync(join(dir, 'data/places.geojson'), 'utf8')) as {
     type: string;
     features: { properties: { id: string } }[];
@@ -80,6 +80,9 @@ test('preview cache keeps images after unrelated src edits and prunes unused ent
   const cacheDir = join(dir, 'isolated-image-cache');
   const osmFile = join(dir, 'src/osm.ts');
   const originalOsm = readFileSync(osmFile, 'utf8');
+  const modelsFile = join(dir, 'data/landmark-models.json');
+  const originalModels = readFileSync(modelsFile, 'utf8');
+  const placeId = subset.features[0]!.properties.id;
   writeFileSync(subsetFile, JSON.stringify(subset));
   writeFileSync(retiredFile, '{}');
   try {
@@ -105,8 +108,20 @@ test('preview cache keeps images after unrelated src edits and prunes unused ent
       readdirSync(cacheDir).filter((name) => name.endsWith('.png')),
       firstFiles,
     );
+
+    writeFileSync(modelsFile, `${originalModels}\n`);
+    const third = build(dir, env);
+    assert.equal(third.status, 0, third.stderr);
+    const thirdFiles = readdirSync(cacheDir).filter((name) => name.endsWith('.png'));
+    assert.equal(thirdFiles.length, 1);
+    assert.notEqual(thirdFiles[0], firstFiles[0], 'landmark model edit should invalidate cached preview PNG');
+    assert.ok(!existsSync(join(cacheDir, firstFiles[0]!)), 'old cached preview PNG should be pruned');
+    const preview = readFileSync(join(dir, 'dist/place', placeId, 'preview.png'));
+    assert.equal(preview.readUInt32BE(16), 1200);
+    assert.equal(preview.readUInt32BE(20), 630);
   } finally {
     writeFileSync(osmFile, originalOsm);
+    writeFileSync(modelsFile, originalModels);
     rmSync(cacheDir, { recursive: true, force: true });
     rmSync(subsetFile, { force: true });
     rmSync(retiredFile, { force: true });
