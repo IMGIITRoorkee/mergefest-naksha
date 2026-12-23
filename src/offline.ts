@@ -35,18 +35,17 @@ export function campusTilePaths(bounds: readonly [number, number, number, number
   return paths;
 }
 
-/** Font glyph PBF ranges needed by campus labels in English and Hindi. */
+/** Font glyph PBF ranges needed by campus labels (matches scripts/map-inputs.ts). */
 export function fontGlyphPaths(
   places: readonly Pick<Place, 'properties'>[],
   face: string = DEFAULT_FONT_FACE,
 ): string[] {
   const ranges = new Set<number>([0]);
   for (const place of places) {
-    for (const text of [place.properties.name, place.properties.name_hi]) {
-      if (!text) continue;
-      for (const char of text) {
-        ranges.add(char.charCodeAt(0) & 0xff00);
-      }
+    const text = place.properties.name;
+    if (!text) continue;
+    for (const char of text) {
+      ranges.add(char.charCodeAt(0) & 0xff00);
     }
   }
   const encodedFace = encodeURIComponent(face);

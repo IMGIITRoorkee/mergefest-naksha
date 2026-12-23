@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { tilePaths } from '../scripts/map-data.ts';
+import { fontRanges } from '../scripts/map-inputs.ts';
 import {
   DEFAULT_MAP_CACHE_NAME,
   FILE_EXTENSION_PATH,
@@ -24,17 +25,25 @@ test('campusTilePaths yields all 447 campus vector tiles across zooms 14–17', 
   assert.ok(paths.at(-1)!.startsWith('17/'));
 });
 
-test('fontGlyphPaths includes ASCII and Devanagari ranges and handles empty or duplicate inputs', () => {
+test('fontGlyphPaths matches map-inputs fontRanges on place.properties.name and handles empty or duplicate inputs', () => {
   assert.deepEqual(fontGlyphPaths([]), ['fonts/OFL.txt', 'fonts/Noto%20Sans%20Medium/0-255.pbf']);
 
-  const paths = fontGlyphPaths([
-    { properties: { id: 'central-library', category: 'academic', name: 'Central Library', name_hi: 'महात्मा गाँधी केन्द्रीय पुस्तकालय' } },
-    { properties: { id: 'main-building', category: 'academic', name: 'Main Building', name_hi: 'मुख्य भवन' } },
+  const samplePlaces = [
+    { properties: { id: 'central-library', category: 'academic' as const, name: 'Central Library', name_hi: 'महात्मा गाँधी केन्द्रीय पुस्तकालय' } },
+    { properties: { id: 'main-building', category: 'academic' as const, name: 'मुख्य भवन' } },
+  ];
+  const paths = fontGlyphPaths(samplePlaces);
+  const expectedRanges = [...fontRanges(samplePlaces.map((p) => p.properties.name))].sort((a, b) => a - b);
+  assert.deepEqual(paths, [
+    'fonts/OFL.txt',
+    ...expectedRanges.map((start) => `fonts/Noto%20Sans%20Medium/${start}-${start + 255}.pbf`),
   ]);
-  assert.equal(paths[0], 'fonts/OFL.txt');
-  assert.equal(new Set(paths).size, paths.length);
-  assert.ok(paths.includes('fonts/Noto%20Sans%20Medium/0-255.pbf'));
-  assert.ok(paths.includes('fonts/Noto%20Sans%20Medium/2304-2559.pbf'));
+
+  // name_hi-only Devanagari characters are not built by scripts/build-map.ts and must not cause a 404.
+  const hiOnlyPaths = fontGlyphPaths([
+    { properties: { id: 'central-library', category: 'academic', name: 'Central Library', name_hi: 'महात्मा गाँधी केन्द्रीय पुस्तकालय' } },
+  ]);
+  assert.deepEqual(hiOnlyPaths, ['fonts/OFL.txt', 'fonts/Noto%20Sans%20Medium/0-255.pbf']);
 });
 
 test('offlineMapUrls resolves buildings.json, map-search.json, campus.svg, fonts, and tiles relative to mapRoot', () => {
