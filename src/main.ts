@@ -340,28 +340,68 @@ const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
 
+const DESKTOP_COMPACT_KEY = 'naksha:desktop-compact';
+
+function readDesktopCompact(): boolean {
+  try {
+    return localStorage.getItem(DESKTOP_COMPACT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveDesktopCompact(value: boolean): void {
+  try {
+    if (value) localStorage.setItem(DESKTOP_COMPACT_KEY, 'true');
+    else localStorage.removeItem(DESKTOP_COMPACT_KEY);
+  } catch {}
+}
+
+let desktopCompact = readDesktopCompact();
+
+function isCompact(): boolean {
+  return compact.matches || desktopCompact;
+}
+
 /** Where focus goes when the last chip is removed. On phones, the search box would open the keyboard. */
 function focusWhenNoChips(): HTMLElement {
-  return moreButton.hidden ? searchInput : moreButton;
+  return compact.matches || titlePanel.hidden ? moreButton : searchInput;
 }
 
 function showActions(open: boolean): void {
-  titlePanel.hidden = compact.matches && !open;
+  titlePanel.hidden = isCompact() && !open;
   moreButton.setAttribute('aria-expanded', String(!titlePanel.hidden));
+  positionBelowTitleCard();
 }
 
 function syncTitleCard(): void {
-  if (!compact.matches && document.activeElement === moreButton) searchInput.focus();
-  mapTools.classList.toggle('compact', compact.matches);
-  moreButton.hidden = !compact.matches;
+  mapTools.classList.toggle('compact', isCompact());
+  moreButton.hidden = false;
   searchInput.placeholder = compact.matches ? 'Search places' : 'Name or nickname';
   showActions(titlePanel.contains(document.activeElement));
 }
 
 syncTitleCard();
 compact.addEventListener('change', syncTitleCard);
-moreButton.addEventListener('click', () => showActions(titlePanel.hidden === true));
-searchInput.addEventListener('focus', () => showActions(false));
+moreButton.addEventListener('click', () => {
+  if (compact.matches) {
+    showActions(titlePanel.hidden === true);
+    return;
+  }
+  desktopCompact = !desktopCompact;
+  saveDesktopCompact(desktopCompact);
+  if (!desktopCompact && document.activeElement === moreButton) {
+    syncTitleCard();
+    return;
+  }
+  if (desktopCompact && titlePanel.contains(document.activeElement)) {
+    moreButton.focus();
+  }
+  syncTitleCard();
+});
+searchInput.addEventListener('focus', () => {
+  if (compact.matches) showActions(false);
+});
 titleCard.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
     // Handled: the same press shouldn't also clear the map.
@@ -1944,7 +1984,7 @@ function startMap({
     }
     const lines = geometry.type === 'MultiLineString' ? geometry.coordinates : polygons(geometry).map(part => part[0]!);
     for (const line of lines) for (const point of line) bounds.extend(point);
-    const controls = compact.matches ? mapTools.getBoundingClientRect().bottom + legend.offsetHeight : 0;
+    const controls = isCompact() ? mapTools.getBoundingClientRect().bottom + legend.offsetHeight : 0;
     const top = Math.max(190, controls + 120);
     map.fitBounds(bounds, {
       maxZoom: 17, duration: 0, pitch: 0,

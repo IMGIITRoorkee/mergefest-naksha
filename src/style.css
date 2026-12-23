@@ -287,12 +287,32 @@ body {
 
 .title-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: start;
   box-sizing: border-box;
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.map-tools:not(.compact) .title-card h1 {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.map-tools:not(.compact) #more-button {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+  font-size: 0.875rem;
+  padding: 4px 10px;
+}
+
+.map-tools:not(.compact) .title-card > :not(#more-button):not(#title-panel),
+.map-tools:not(.compact) #title-panel > :not(h1) {
+  grid-column: 1 / -1;
 }
 
 #title-panel:not([hidden]) {
