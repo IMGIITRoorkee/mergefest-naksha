@@ -1,0 +1,44 @@
+{
+  "osm": "way/1080933906",
+  "outline": [[13.7,10.4],[13.4,19.1],[47.3,19.9],[46.4,54.2],[0.9,53],[0,87.5],[81.6,89.6],[100,77.6],[96.9,21.1],[53.3,23.5],[42,11.1],[13.7,10.4]],
+  "floors": {
+    "0": {
+      "label": "Ground floor (0)",
+      "checked": "2026-12-23",
+      "corridors": [
+        [[99,68],[18,68]],
+        [[55,68],[55,34]],
+        [[81,68],[81,76],[55,76],[55,68]],
+        [[68,76],[68,83]]
+      ],
+      "facilities": [
+        {"kind": "entrance", "label": "Library side", "at": [87,68]},
+        {"kind": "stairs", "label": "Stairs", "at": [66,68]},
+        {"kind": "lift", "label": "Lift", "at": [68,83]},
+        {"kind": "toilet", "label": "Toilets", "at": [55,34]}
+      ]
+    }
+  },
+  "rooms": [
+    {
+      "id": "001", "label": "001", "aliases": [], "floor": "0", "at": [87,47],
+      "entrance": "Library side",
+      "directions": "Enter behind the Central Library. Room 001 is immediately on your right, before the stairs."
+    },
+    {
+      "id": "003", "label": "003", "aliases": [], "floor": "0", "at": [41,79],
+      "entrance": "Library side",
+      "directions": "Go down the stairs or the ramp on their left. Continue straight with the open area on your right. Room 003 is on the left before 004."
+    },
+    {
+      "id": "004", "label": "004", "aliases": [], "floor": "0", "at": [18,79],
+      "entrance": "Library side",
+      "directions": "Go down the stairs or the ramp on their left. Continue straight with the open area on your right. Room 004 is on the left after 003."
+    },
+    {
+      "id": "005", "label": "005", "aliases": [], "floor": "0", "at": [31,61],
+      "entrance": "Library side",
+      "directions": "Go down the stairs or the ramp on their left. Continue straight past the open area on your right. Room 005 is on the right."
+    }
+  ]
+}
