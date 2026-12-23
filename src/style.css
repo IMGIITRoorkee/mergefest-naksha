@@ -1570,15 +1570,9 @@ body {
   font-size: 11px;
 }
 
-.place:has(.weekly-hours[open], .place-nearby[open]) {
-  max-height: calc(100dvh - 96px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 @media (max-width: 640px) and (orientation: portrait) {
-  .place:has(.weekly-hours[open], .place-nearby[open]) {
-    max-height: max(120px, calc(100dvh - var(--below-tools) - 126px));
+  .maplibregl-popup-content:has(.weekly-hours[open], .place-nearby[open]) {
+    max-height: max(140px, calc(100dvh - var(--below-tools) - 106px));
   }
 }
 
@@ -1738,6 +1732,7 @@ body {
   box-sizing: border-box;
   max-height: calc(100dvh - 26px);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* A short screen has little height, so the photo is a strip. */

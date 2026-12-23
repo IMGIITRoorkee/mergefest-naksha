@@ -803,4 +803,4 @@ test.describe('browse rooms and floors from popup and details card', () => {
       await expect(roomsButton).toBeFocused();
     });
   }
-});
+
