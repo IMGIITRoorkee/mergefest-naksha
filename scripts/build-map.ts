@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FeatureCollection } from 'geojson';
@@ -8,28 +8,24 @@ import { TILE_BOUNDS } from '../src/campus.ts';
 import { classifyBuildings, summarize } from './classify-buildings.ts';
 import { buildingIndex, tilePaths, toTileFeatures } from './map-data.ts';
 import { fontRanges, mapInputs } from './map-inputs.ts';
+import { download, prepareCampus } from './map-source.ts';
 import { mapSearchIndex } from './map-search.ts';
 import { checkMap } from './check-map.ts';
 import { sportsMarkings } from './sports-fields.ts';
 import { campusSvg } from './campus-svg.ts';
 
-const region = 'https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf';
 const fonts = 'https://raw.githubusercontent.com/protomaps/basemaps-assets/028c18f713baecad011301ff7a69acc39bcc2ae7/fonts';
 const temp = mkdtempSync(join(tmpdir(), 'naksha-'));
 const stage = mkdtempSync('node_modules/.basemap-');
 const output = join(temp, 'map');
 
-function download(url: string, file: string) {
-  execFileSync('curl', ['-fsSL', '--retry', '3', '--retry-all-errors', '--output', file, url], { stdio: 'inherit' });
-}
-
 try {
-  const input = process.env.OSM_PBF || join(temp, 'central-zone.osm.pbf');
-  if (!process.env.OSM_PBF) download(region, input);
-  const campus = join(temp, 'campus.osm.pbf');
+  const { campus, source } = prepareCampus(temp);
+  const summary = `Map source: ${source.source} (OSM data: ${source.timestamp || 'date unknown'})`;
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
   const geojson = join(temp, 'campus.geojson');
   const bounds = TILE_BOUNDS.join(',');
-  execFileSync('osmium', ['extract', '-s', 'smart', '-b', bounds, input, '-o', campus], { stdio: 'inherit' });
   execFileSync('osmium', ['export', '-a', 'type,id', campus, '-o', geojson], { stdio: 'inherit' });
   const data: FeatureCollection = JSON.parse(readFileSync(geojson, 'utf8'));
   const places: PlaceCollection = JSON.parse(readFileSync('data/places.geojson', 'utf8'));
@@ -53,6 +49,7 @@ try {
   writeFileSync(join(output, 'buildings.json'), JSON.stringify(buildings));
   writeFileSync(join(output, 'campus.svg'), overview);
   writeFileSync(join(output, 'inputs.sha256'), mapInputs(places.features) + '\n');
+  writeFileSync(join(output, 'source.json'), JSON.stringify(source) + '\n');
   for (const path of tilePaths()) {
     const file = join(output, path);
     if (!existsSync(file)) {
@@ -73,6 +70,7 @@ try {
   }
   download(fonts + '/OFL.txt', join(output, 'fonts/OFL.txt'));
   checkMap(output);
+  if (source.source === 'geofabrik' && process.env.OSM_SAVE_EXTRACT) cpSync(campus, process.env.OSM_SAVE_EXTRACT);
   mkdirSync('public', { recursive: true });
   const next = join(stage, 'map');
   cpSync(output, next, { recursive: true });

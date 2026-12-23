@@ -44,7 +44,9 @@ jobs:
         run: |
           map_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/map/"
           set -o pipefail
+          tag="$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-"))][0].tagName // ""' || true)"
           if curl -fsSL "${map_url}inputs.sha256" | node scripts/map-inputs.ts && \
+            curl -fsSL "${map_url}source.json" | jq -se 'length == 1 and .[0].source == "geofabrik"' >/dev/null && \
             curl -fsSL "${map_url}fonts/OFL.txt" | grep -q 'SIL OPEN FONT LICENSE' && \
             curl -fsSL "${map_url}map-search.json" | jq -se '.[0] | type == "array" and length > 0' >/dev/null && \
             curl -fsSL "${map_url}buildings.json" | jq -se '.[0] | type == "array" and length > 0' >/dev/null && \
@@ -71,14 +73,18 @@ jobs:
           NODE
           then
             echo "VITE_MAP_BASE=$map_url" >> "$GITHUB_ENV"
-            tag="$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("basemap-"))][0].tagName // ""' || true)"
             echo "tile_version=${tag:-published-map}" >> "$GITHUB_OUTPUT"
           else
             echo "bootstrap=true" >> "$GITHUB_OUTPUT"
             echo "tile_version=local" >> "$GITHUB_OUTPUT"
+            if [[ -n "$tag" ]]; then
+              echo "extract=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag" >> "$GITHUB_OUTPUT"
+            fi
           fi
       - if: steps.map.outputs.bootstrap == 'true'
         uses: ./.github/actions/build-map
+        env:
+          OSM_FALLBACK_URL: ${{ steps.map.outputs.extract }}
       - name: Build the site
         env:
           PLACE_BASE: /${{ github.event.repository.name }}/pr-${{ github.event.pull_request.number }}/
