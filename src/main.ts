@@ -312,6 +312,7 @@ const moreButton = document.querySelector<HTMLButtonElement>('#more-button')!;
 const titlePanel = document.querySelector<HTMLElement>('#title-panel')!;
 const offlineStatus = document.querySelector<HTMLElement>('#offline-status')!;
 const offlineStatusText = document.querySelector<HTMLSpanElement>('#offline-status-text')!;
+const offlineStatusCount = document.querySelector<HTMLSpanElement>('#offline-status-count')!;
 const offlineRetry = document.querySelector<HTMLButtonElement>('#offline-retry')!;
 let offlineController: OfflineController | undefined;
 
@@ -319,22 +320,26 @@ function renderOfflineStatus(state: OfflineStatus): void {
   const wasHidden = offlineStatus.hidden;
   offlineStatus.hidden = false;
   offlineStatus.dataset.state = state.state;
+  let message: string;
+  let count = '';
   if (state.state === 'downloading') {
-    offlineStatusText.textContent = state.total > 0
-      ? `Saving campus map for offline use… (${state.cached}/${state.total})`
-      : 'Saving campus map for offline use…';
+    message = 'Saving campus map for offline use…';
+    count = state.total > 0 ? ` (${state.cached}/${state.total})` : '';
     offlineRetry.hidden = true;
   } else if (state.state === 'ready') {
-    offlineStatusText.textContent = 'Campus map: Ready offline';
+    message = 'Campus map: Ready offline';
     offlineRetry.hidden = true;
   } else if (state.state === 'incomplete') {
-    offlineStatusText.textContent = `Campus map offline download incomplete (${state.missing} missing)`;
+    message = 'Campus map offline download incomplete';
+    count = ` (${state.missing} missing)`;
     offlineRetry.hidden = false;
     offlineRetry.disabled = false;
   } else {
-    offlineStatusText.textContent = "Offline readiness couldn't be confirmed (cache blocked)";
+    message = "Offline readiness couldn't be confirmed (cache blocked)";
     offlineRetry.hidden = true;
   }
+  if (offlineStatusText.textContent !== message) offlineStatusText.textContent = message;
+  offlineStatusCount.textContent = count;
   if (wasHidden) positionBelowTitleCard();
 }
 

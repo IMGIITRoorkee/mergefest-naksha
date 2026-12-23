@@ -38,6 +38,23 @@ test.describe('offline PWA support', () => {
   }) => {
     await context.route('**/map/**', fulfillMapAsset);
 
+    await page.addInitScript(() => {
+      const announcements: string[] = [];
+      (window as unknown as { __offlineAnnouncements: string[] }).__offlineAnnouncements = announcements;
+      const attach = () => {
+        const el = document.querySelector('#offline-status-text');
+        if (!el) return;
+        const initial = el.textContent ?? '';
+        if (initial) announcements.push(initial);
+        new MutationObserver(() => {
+          const next = el.textContent ?? '';
+          if (next) announcements.push(next);
+        }).observe(el, { childList: true, characterData: true, subtree: true });
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach, { once: true });
+      else attach();
+    });
+
     await page.goto('/');
 
     // Manifest and icons are linked for installability.
@@ -46,6 +63,15 @@ test.describe('offline PWA support', () => {
     // Wait for SW control and verified offline readiness status.
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await expect(page.locator('#offline-status')).toContainText('Ready offline', { timeout: 15_000 });
+    await expect(page.locator('#offline-status')).not.toHaveAttribute('role', 'status');
+    await expect(page.locator('#offline-status-text')).toHaveAttribute('role', 'status');
+    const firstVisitAnnouncements = await page.evaluate(
+      () => (window as unknown as { __offlineAnnouncements: string[] }).__offlineAnnouncements,
+    );
+    expect(firstVisitAnnouncements).toEqual([
+      'Saving campus map for offline use…',
+      'Campus map: Ready offline',
+    ]);
 
     const cacheCheck = await page.evaluate(async () => {
       const cache = await caches.open('naksha-map-v1');
@@ -79,6 +105,11 @@ test.describe('offline PWA support', () => {
 
     // App shell, place search, and first-time Thomson Marg road search all work offline.
     await expect(page.getByRole('heading', { name: 'Naksha' })).toBeVisible();
+    await expect(page.locator('#offline-status')).toContainText('Ready offline', { timeout: 15_000 });
+    const secondVisitAnnouncements = await page.evaluate(
+      () => (window as unknown as { __offlineAnnouncements: string[] }).__offlineAnnouncements,
+    );
+    expect(secondVisitAnnouncements).toEqual(['Campus map: Ready offline']);
     const search = page.getByRole('combobox', { name: 'Search places' });
     await search.fill('Thomson Marg');
     await expect(page.getByRole('option', { name: /Thomson Marg/i })).toBeVisible();

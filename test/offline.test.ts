@@ -200,8 +200,53 @@ test('inspectOfflineCache ignores stale caches and pruneStaleMapCaches removes o
       deleted.push(key);
       return cachesByName.delete(key);
     },
-  });
+  }, '/mergefest-naksha/');
   assert.deepEqual(deleted, ['naksha-map-old']);
   assert.equal(cachesByName.has(DEFAULT_MAP_CACHE_NAME), true);
   assert.equal(cachesByName.has('other-cache'), true);
+});
+
+test('prewarmUrls skips downloading progress when already cached and never prunes caches on PR previews', async () => {
+  const urls = ['https://example.org/map/map-search.json', 'https://example.org/map/14/1/2.pbf'];
+  const cachesByName = new Map<string, Set<string>>([
+    ['naksha-map-main', new Set(urls)],
+    [DEFAULT_MAP_CACHE_NAME, new Set(urls)],
+  ]);
+  const deleted: string[] = [];
+  const storage = {
+    keys: async () => [...cachesByName.keys()],
+    delete: async (key: string) => {
+      deleted.push(key);
+      return cachesByName.delete(key);
+    },
+  };
+  const progressStates: string[] = [];
+
+  // PR preview path must leave the main site's cache untouched even when ready.
+  const previewStatus = await prewarmUrls(
+    urls,
+    async () => {
+      throw new Error('should not fetch already cached URLs');
+    },
+    2,
+    async () => ({
+      match: async (url) => (cachesByName.get(DEFAULT_MAP_CACHE_NAME)?.has(url) ? { ok: true } : undefined),
+    }),
+    (status) => progressStates.push(status.state),
+    storage,
+    '/mergefest-naksha/pr-12/',
+  );
+  assert.deepEqual(previewStatus, { state: 'ready', cached: 2, total: 2, missing: 0 });
+  assert.deepEqual(progressStates, []);
+  assert.deepEqual(deleted, []);
+  assert.equal(cachesByName.has('naksha-map-main'), true);
+
+  // Direct pruneStaleMapCaches check for preview vs main path.
+  await pruneStaleMapCaches(DEFAULT_MAP_CACHE_NAME, storage, '/pr-12');
+  assert.deepEqual(deleted, []);
+  assert.equal(cachesByName.has('naksha-map-main'), true);
+
+  await pruneStaleMapCaches(DEFAULT_MAP_CACHE_NAME, storage, '/');
+  assert.deepEqual(deleted, ['naksha-map-main']);
+  assert.equal(cachesByName.has(DEFAULT_MAP_CACHE_NAME), true);
 });
