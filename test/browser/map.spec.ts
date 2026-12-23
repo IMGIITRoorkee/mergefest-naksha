@@ -99,6 +99,8 @@ test.describe('mapped building links', () => {
     let requests = 0;
     await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
     await page.goto('/?date=2026-12-20');
+    // Search is set up together with the map.
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
     const search = page.locator('#place-search');
     const failed = page.waitForResponse('**/buildings.json');
     await search.focus();
