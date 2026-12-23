@@ -286,10 +286,9 @@ body {
 }
 
 .title-card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 8px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   padding: 10px 14px;
   border-radius: 10px;
@@ -297,22 +296,12 @@ body {
   box-shadow: var(--shadow);
 }
 
-.map-tools:not(.compact) .title-card h1 {
-  grid-row: 1;
-  grid-column: 1;
-}
-
 .map-tools:not(.compact) #more-button {
-  grid-row: 1;
-  grid-column: 2;
-  justify-self: end;
+  position: absolute;
+  top: 8px;
+  right: 12px;
   font-size: 0.875rem;
-  padding: 4px 10px;
-}
-
-.map-tools:not(.compact) .title-card > :not(#more-button):not(#title-panel),
-.map-tools:not(.compact) #title-panel > :not(h1) {
-  grid-column: 1 / -1;
+  padding: 3px 10px;
 }
 
 #title-panel:not([hidden]) {
