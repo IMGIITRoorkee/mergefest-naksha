@@ -21,11 +21,14 @@
             : matchMedia('(prefers-color-scheme: dark)').matches
               ? 'dark'
               : 'light';
+        if (localStorage.getItem('naksha:desktop-compact') === 'true') {
+          document.documentElement.dataset.desktopCompact = 'true';
+        }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-340/assets/index-D-OFIccM.js"></script>
+    <script type="module" crossorigin src="/mergefest-naksha/pr-340/assets/index-CB-bgh1D.js"></script>
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-340/assets/offline-BaCxLs2J.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-340/assets/index-CaMjSUS-.css">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-340/assets/index-DCIG_8qS.css">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-340/assets/maplibre-BfNwpwfS.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-340/assets/maplibre-gl-dIyVrIMD.js">
   <link rel="manifest" href="/mergefest-naksha/pr-340/manifest.webmanifest"></head>
