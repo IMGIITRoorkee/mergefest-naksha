@@ -234,7 +234,7 @@ test('the map recovers the time last applied in the text directory', async ({ pa
   await page.clock.setFixedTime(liveTime);
   await page.goto(chosenLink);
   const bankLabel = page.locator('.fallback-label').filter({ hasText: 'State Bank of India' });
-  // The popup and map controls can hide labels even when they pass the filter.
+  // Label placement can hide a place that still passes the hours filter.
   await expect(bankLabel).toHaveCount(1);
   const canvas = page.locator('.maplibregl-canvas');
   const context = await canvas.evaluateHandle((element: HTMLCanvasElement) =>
