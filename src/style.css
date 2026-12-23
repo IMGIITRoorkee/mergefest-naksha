@@ -443,6 +443,7 @@ body {
   z-index: 1;
   inset: 100% 0 auto;
   max-height: min(15rem, 40vh);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   margin: 4px 0 0;
@@ -1729,10 +1730,23 @@ body {
 
 /* If a popup is taller than the screen, it scrolls instead of being cut off. */
 .maplibregl-popup-content {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   max-height: calc(100dvh - 26px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.maplibregl-popup-content .maplibregl-popup-close-button {
+  order: -1;
+  align-self: flex-end;
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  margin: -10px -10px -18px auto;
+  border-radius: 0 3px 0 4px;
+  background: var(--surface);
 }
 
 /* A short screen has little height, so the photo is a strip. */
