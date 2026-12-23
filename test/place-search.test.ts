@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setUpPlaceSearch, type BuildingSearch, type ShowAllOnMap } from '../src/place-search.ts';
 import type { Place } from '../src/places.ts';
+import type { MappedBuilding } from '../src/buildings.ts';
 
 type Listener = (event: Record<string, unknown>) => void;
 
@@ -175,7 +176,7 @@ test('missing or malformed map search leaves directory results usable and can re
 const mapped = {
   name: 'Lecture Hall', osm: 'way/42',
   geometry: { type: 'Polygon', coordinates: [[[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]]] },
-};
+} satisfies MappedBuilding;
 
 test('first focus loads buildings after directory results without losing keyboard selection', async t => {
   let loads = 0;
@@ -467,10 +468,10 @@ test('a new search, choosing a place or Clear puts the map back', () => {
 
 test('mapped names use relative positions and stay out of the directory Show all action', async t => {
   const { calls, showAllOnMap } = fakeMap();
-  const blocks = [0.002, 0, 0.001].map((offset, i) => ({
+  const blocks = [0.002, 0, 0.001].map((offset, i): MappedBuilding => ({
     name: 'Govind Bhawan', osm: `way/${i + 10}`,
     geometry: { type: 'Polygon', coordinates: [
-      mapped.geometry.coordinates[0]!.map(([x, y]) => [x, y! + offset]),
+      mapped.geometry.coordinates[0]!.map(([x, y]) => [x, y + offset]),
     ] },
   }));
   const { input, list, status, cleanup } = createSearchFixture(showAllOnMap, bhawanPlaces, {
