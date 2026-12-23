@@ -351,6 +351,7 @@ function readDesktopCompact(): boolean {
 }
 
 function saveDesktopCompact(value: boolean): void {
+  document.documentElement.dataset.desktopCompact = value ? 'true' : '';
   try {
     if (value) localStorage.setItem(DESKTOP_COMPACT_KEY, 'true');
     else localStorage.removeItem(DESKTOP_COMPACT_KEY);

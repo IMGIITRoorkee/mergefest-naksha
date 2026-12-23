@@ -21,6 +21,9 @@
             : matchMedia('(prefers-color-scheme: dark)').matches
               ? 'dark'
               : 'light';
+        if (localStorage.getItem('naksha:desktop-compact') === 'true') {
+          document.documentElement.dataset.desktopCompact = 'true';
+        }
       } catch {}
     </script>
   </head>
