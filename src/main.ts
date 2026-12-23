@@ -19,7 +19,7 @@ import placesText from '../data/places.geojson?raw';
 import landmarkModelsUrl from '../data/landmark-models.json?url';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding, highlightOutline, updateBuildingHighlightTheme } from './building-highlight.ts';
-import { polygons, type MappedBuilding } from './buildings.ts';
+import { parseBuildings, polygons, type MappedBuilding } from './buildings.ts';
 import { BUILDING_USES } from './building-use.ts';
 import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
@@ -55,7 +55,7 @@ import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-
 import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
-import { clearedPlaceUrl, formatPlaceHash, parsePlaceId, placeShareUrl, selectedPlaceId } from './place-link.ts';
+import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, selectedPlaceId } from './place-link.ts';
 import { setUpListPicker } from './named-lists.ts';
 import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
 import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
@@ -234,8 +234,10 @@ function findPlace(id: string | undefined): Place | undefined {
   return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
-function placeFromLocation(): { place: Place | undefined; notice?: string } {
+function placeFromLocation(): { place: Place | undefined; building?: string; notice?: string } {
   const { hash } = window.location;
+  const building = resolveBuildingLink(hash, places.features);
+  if (building) return building;
   const listLink = resolveListLink(hash, resolveSavedId);
   if (listLink) return { place: undefined, notice: listLinkProblem(listLink.list) };
   const eventLink = resolveEventLink(hash, events);
@@ -268,7 +270,7 @@ function createSaveListButton(list: SharedList, onSaved: (message: string) => vo
   return save;
 }
 
-const { place: initialPlace, notice: initialNotice } = placeFromLocation();
+const { place: initialPlace, building: initialBuilding, notice: initialNotice } = placeFromLocation();
 // Set only while a place page's preview picture is taken.
 const previewPlaceId = initialPlace && new URLSearchParams(window.location.search).get('preview-place') === initialPlace.properties.id
   ? initialPlace.properties.id
@@ -340,28 +342,69 @@ const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
 
+const DESKTOP_COMPACT_KEY = 'naksha:desktop-compact';
+
+function readDesktopCompact(): boolean {
+  try {
+    return localStorage.getItem(DESKTOP_COMPACT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveDesktopCompact(value: boolean): void {
+  document.documentElement.dataset.desktopCompact = value ? 'true' : '';
+  try {
+    if (value) localStorage.setItem(DESKTOP_COMPACT_KEY, 'true');
+    else localStorage.removeItem(DESKTOP_COMPACT_KEY);
+  } catch {}
+}
+
+let desktopCompact = readDesktopCompact();
+
+function isCompact(): boolean {
+  return compact.matches || desktopCompact;
+}
+
 /** Where focus goes when the last chip is removed. On phones, the search box would open the keyboard. */
 function focusWhenNoChips(): HTMLElement {
-  return moreButton.hidden ? searchInput : moreButton;
+  return compact.matches || titlePanel.hidden ? moreButton : searchInput;
 }
 
 function showActions(open: boolean): void {
-  titlePanel.hidden = compact.matches && !open;
+  titlePanel.hidden = isCompact() && !open;
   moreButton.setAttribute('aria-expanded', String(!titlePanel.hidden));
+  positionBelowTitleCard();
 }
 
 function syncTitleCard(): void {
-  if (!compact.matches && document.activeElement === moreButton) searchInput.focus();
-  mapTools.classList.toggle('compact', compact.matches);
-  moreButton.hidden = !compact.matches;
+  mapTools.classList.toggle('compact', isCompact());
+  moreButton.hidden = false;
   searchInput.placeholder = compact.matches ? 'Search places' : 'Name or nickname';
   showActions(titlePanel.contains(document.activeElement));
 }
 
 syncTitleCard();
 compact.addEventListener('change', syncTitleCard);
-moreButton.addEventListener('click', () => showActions(titlePanel.hidden === true));
-searchInput.addEventListener('focus', () => showActions(false));
+moreButton.addEventListener('click', () => {
+  if (compact.matches) {
+    showActions(titlePanel.hidden === true);
+    return;
+  }
+  desktopCompact = !desktopCompact;
+  saveDesktopCompact(desktopCompact);
+  if (!desktopCompact && document.activeElement === moreButton) {
+    syncTitleCard();
+    return;
+  }
+  if (desktopCompact && titlePanel.contains(document.activeElement)) {
+    moreButton.focus();
+  }
+  syncTitleCard();
+});
+searchInput.addEventListener('focus', () => {
+  if (compact.matches) showActions(false);
+});
 titleCard.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && compact.matches && !titlePanel.hidden) {
     // Handled: the same press shouldn't also clear the map.
@@ -498,6 +541,27 @@ async function loadMapIndex(file: string) {
   return response.json();
 }
 
+let buildingIndex: Promise<MappedBuilding[]> | undefined;
+// A new selection can start moving the map before it changes the URL.
+let buildingRequest = 0;
+
+function loadBuildings() {
+  return buildingIndex ??= loadMapIndex('buildings.json').then(parseBuildings).catch(error => {
+    buildingIndex = undefined;
+    throw error;
+  });
+}
+
+async function openLinkedBuilding(osm: string, open: (building: MappedBuilding) => void) {
+  const request = ++buildingRequest;
+  const buildings = await loadBuildings().catch(() => undefined);
+  if (request !== buildingRequest || location.hash !== buildingHash(osm)) return;
+  if (!buildings) return showNotice('Could not load the building list. Try again later.');
+  const building = buildings.find(b => b.osm === osm);
+  if (!building) return showNotice('This building could not be found on the map.');
+  open(building);
+}
+
 function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLElement {
   const name = 'name' in feature ? feature.name : feature.title;
   const root = document.createElement('div');
@@ -521,6 +585,20 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLE
     root.append(details);
   }
   appendOsmLink(root, feature.osm);
+  if ('name' in feature && !('kind' in feature)) {
+    const actions = createLinkControl({
+      buttonText: 'Share',
+      buttonLabel: `Share a link to ${name}`,
+      title: name,
+      url: () => new URL(buildingHash(feature.osm), location.href).href,
+    });
+    if (!noWebgl.hidden) {
+      const close = fallbackCloseButton();
+      close.className = 'place-share-button';
+      actions.append(close);
+    }
+    root.append(actions);
+  }
   return root;
 }
 
@@ -528,7 +606,8 @@ function openFallbackFeature(feature: MappedBuilding | MapResult): void {
   hidePlaceNotFound();
   clearFallbackPlace();
   clearFallbackPin();
-  if (location.hash) rememberHash(clearedPlaceUrl(location));
+  if (!('kind' in feature)) rememberHash(buildingHash(feature.osm));
+  else if (location.hash) rememberHash(clearedPlaceUrl(location));
   const content = mappedContent(feature);
   fallbackPin.append(content);
   fallbackPin.hidden = false;
@@ -565,6 +644,18 @@ function openFallbackPin(code: string, updateHistory = true): void {
   content.focus({ preventScroll: true });
 }
 
+function fallbackCloseButton(): HTMLButtonElement {
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => {
+    clearFallbackPin();
+    rememberHash(clearedPlaceUrl(window.location));
+    focusWhenNoChips().focus();
+  });
+  return close;
+}
+
 /** Without the map, a shared list is a card with a button for each place. */
 function openFallbackList(list: SharedList): void {
   const title = document.createElement('h2');
@@ -585,14 +676,7 @@ function openFallbackList(list: SharedList): void {
     item.append(button);
     items.append(item);
   }
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.textContent = 'Close';
-  close.addEventListener('click', () => {
-    clearFallbackPin();
-    rememberHash(clearedPlaceUrl(window.location));
-    focusWhenNoChips().focus();
-  });
+  const close = fallbackCloseButton();
   const save = createSaveListButton(list, (message) => {
     note.textContent = `${listNoteText(list)} · ${message}`;
     close.focus();
@@ -607,6 +691,7 @@ function openFallbackList(list: SharedList): void {
 }
 
 function clearFallbackPin(): void {
+  buildingRequest++;
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
 }
@@ -761,13 +846,14 @@ function syncFallbackFromLocation(): void {
   const pinCode = pinHashCode(window.location.hash);
   if (pinCode !== undefined) return openFallbackPin(pinCode, false);
   clearFallbackPin();
-  const { place, notice } = placeFromLocation();
+  const { place, building, notice } = placeFromLocation();
   if (place) {
     openFallbackPlace(place, false);
   } else {
     clearFallbackPlace();
     if (notice) showNotice(notice);
     else hidePlaceNotFound();
+    if (building) return void openLinkedBuilding(building, openFallbackFeature);
     const list = listFromLocation();
     if (list) openFallbackList(list);
   }
@@ -870,7 +956,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
-    undefined, undefined, { load: () => loadMapIndex('buildings.json'), choose: openFallbackFeature },
+    undefined, undefined, { load: loadBuildings, choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
     { load: () => loadMapIndex('map-search.json'), choose: openFallbackFeature },
   );
@@ -1259,6 +1345,7 @@ function startMap({
   }
 
   function showSearchResults(found: Place[], query: string): void {
+    buildingRequest++;
     searchHighlight = { query, places: found };
     // An open popup would cover some of the matches. Close it with history,
     // so the address drops the old place too.
@@ -1769,6 +1856,7 @@ function startMap({
   let suppressCloseHistory = false;
 
   function closePopupWithoutHistory(): void {
+    buildingRequest++;
     const previous = opened.popup;
     if (!previous) return;
     suppressCloseHistory = true;
@@ -1851,7 +1939,8 @@ function startMap({
   });
 
   function restoreSelection(focusedList: boolean): void {
-    const { place } = placeFromLocation();
+    const { place, building } = placeFromLocation();
+    if (building) return void openLinkedBuilding(building, selectMapped);
     if (place) {
       map.jumpTo({ center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) });
       openPopup(place, map.getCanvas(), { updateHistory: false, focus: document.activeElement !== searchInput });
@@ -1871,6 +1960,7 @@ function startMap({
   }
 
   const selectionHold = new SelectionHold(() => {
+    buildingRequest++;
     cancelMove?.();
     opened.popup?.remove();
     // The address keeps the pin, so that it comes back when the editor closes.
@@ -1945,7 +2035,8 @@ function startMap({
     hidePlaceNotFound();
     closePopupWithoutHistory();
     removePin({ updateHistory: false });
-    if (location.hash) rememberHash(closedUrl());
+    if (!('kind' in feature)) rememberHash(buildingHash(feature.osm));
+    else if (location.hash) rememberHash(closedUrl());
 
     const bounds = new LngLatBounds();
     const { geometry } = feature;
@@ -1956,7 +2047,7 @@ function startMap({
     }
     const lines = geometry.type === 'MultiLineString' ? geometry.coordinates : polygons(geometry).map(part => part[0]!);
     for (const line of lines) for (const point of line) bounds.extend(point);
-    const controls = compact.matches ? mapTools.getBoundingClientRect().bottom + legend.offsetHeight : 0;
+    const controls = isCompact() ? mapTools.getBoundingClientRect().bottom + legend.offsetHeight : 0;
     const top = Math.max(190, controls + 120);
     map.fitBounds(bounds, {
       maxZoom: 17, duration: 0, pitch: 0,
@@ -1987,7 +2078,7 @@ function startMap({
       reset: () => clearSearchHighlight(),
     },
     isOpenUnderActiveFilter,
-    { load: () => loadMapIndex('buildings.json'), choose: selectMapped },
+    { load: loadBuildings, choose: selectMapped },
     { load: loadRooms, choose(room) {
       cancelMove?.();
       closePopupWithoutHistory();
@@ -2262,7 +2353,8 @@ function startMap({
       clearHighlight?.();
       if (opened.closed(popup)) {
         fallback.select();
-        if (!suppressCloseHistory && window.location.hash && placeFromLocation().place) {
+        const selection = placeFromLocation();
+        if (!suppressCloseHistory && window.location.hash && (selection.place || selection.building)) {
           history.pushState(null, '', closedUrl());
           lastHandledHash = window.location.hash;
         }
@@ -2296,7 +2388,7 @@ function startMap({
     selectionHold.addressChanged();
   }
 
-  /** Shows the event, place or pin in the address and clears the previous selection. */
+  /** Shows the selection in the address and clears the previous selection. */
   function showLocation(): void {
     const pinCode = pinHashCode(window.location.hash);
     if (pinCode !== undefined) {
@@ -2308,7 +2400,7 @@ function startMap({
     const list = listFromLocation();
     if (list) return showList(list, window.location.hash);
 
-    const { place, notice } = placeFromLocation();
+    const { place, building, notice } = placeFromLocation();
     if (!place) {
       cancelMove?.();
       closePopupWithoutHistory();
@@ -2316,6 +2408,7 @@ function startMap({
       if (searchHighlight?.list) clearSearchHighlight({ updateHistory: false });
       if (notice) showNotice(notice);
       else hidePlaceNotFound();
+      if (building) void openLinkedBuilding(building, selectMapped);
       return;
     }
 
@@ -2574,7 +2667,8 @@ function startMap({
   }
 
   // Follow a link or Back pressed while MapLibre was still downloading. Does nothing if the address is the same.
-  syncFromLocation();
+  if (initialBuilding && location.hash === lastHandledHash) showLocation();
+  else syncFromLocation();
 }
 
 /** Whether a closure is active at this place at the given time. */
