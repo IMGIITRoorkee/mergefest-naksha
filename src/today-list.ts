@@ -48,10 +48,12 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
 
   return {
     form,
-    sync(day: string | null, upcoming: string | null, onNextHidden: () => void) {
+    sync(day: string | null) {
       input.value = day ?? istDay(Date.now());
       if (!day && document.activeElement === back) input.focus();
       back.hidden = day === null;
+    },
+    syncNext(upcoming: string | null, onNextHidden: () => void) {
       upcomingDay = upcoming;
       if (upcoming) {
         next.textContent = `Next event day (${formatDay(upcoming)})`;
@@ -115,7 +117,8 @@ export function setUpTodayList<T extends CampusEvent>(
   dialog.append(body);
   if (picker) dialog.append(status);
   button.addEventListener('click', () => {
-    picker?.sync(previewDay, nextEventDay(events, previewDay ?? istDay(Date.now())), () => title.focus());
+    picker?.sync(previewDay);
+    picker?.syncNext(nextEventDay(events, previewDay ?? istDay(Date.now())), () => title.focus());
     if (picker) status.textContent = '';
     dialog.showModal();
     body.scrollTop = 0;
@@ -135,7 +138,7 @@ export function setUpTodayList<T extends CampusEvent>(
     title.textContent = text.heading(previewDay);
     button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
     if (picker) {
-      picker.sync(previewDay, upcoming, () => title.focus());
+      picker.syncNext(upcoming, () => title.focus());
       empty.textContent = shown.length ? '' : previewDay ? 'No events on this date.' : 'No upcoming events today.';
       empty.hidden = shown.length > 0;
     }
@@ -191,6 +194,7 @@ export function setUpTodayList<T extends CampusEvent>(
   });
   return (day) => {
     previewDay = day;
+    picker?.sync(day);
     refresh();
     if (picker && dialog.open) {
       status.textContent =
