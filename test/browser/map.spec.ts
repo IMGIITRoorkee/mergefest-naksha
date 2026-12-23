@@ -769,29 +769,16 @@ test.describe('browse rooms and floors from popup and details card', () => {
       await popup.getByText('Weekly hours', { exact: true }).click();
       await expect(popup.locator('.weekly-hours')).toHaveAttribute('open', '');
 
-      const layout = await place.evaluate((el) => {
+      // Opening Weekly hours triggers keepPopupClear in requestAnimationFrame; poll until it settles.
+      await expect.poll(() => place.evaluate((el) => {
         const rect = el.getBoundingClientRect();
         const btn = el.querySelector('.place-rooms-button')!.getBoundingClientRect();
         return {
-          left: rect.left,
-          right: rect.right,
-          top: rect.top,
-          bottom: rect.bottom,
-          scrollWidth: el.scrollWidth,
-          clientWidth: el.clientWidth,
-          buttonWidth: btn.width,
-          buttonHeight: btn.height,
-          vw: window.innerWidth,
-          vh: window.innerHeight,
+          fitsX: el.scrollWidth <= el.clientWidth + 1 && rect.left >= -1 && rect.right <= window.innerWidth + 1,
+          fitsY: rect.top >= -1 && rect.bottom <= window.innerHeight + 1,
+          buttonVisible: btn.width > 0 && btn.height > 0,
         };
-      });
-      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
-      expect(layout.left).toBeGreaterThanOrEqual(-1);
-      expect(layout.right).toBeLessThanOrEqual(layout.vw + 1);
-      expect(layout.top).toBeGreaterThanOrEqual(-1);
-      expect(layout.bottom).toBeLessThanOrEqual(layout.vh + 1);
-      expect(layout.buttonWidth).toBeGreaterThan(0);
-      expect(layout.buttonHeight).toBeGreaterThan(0);
+      })).toEqual({ fitsX: true, fitsY: true, buttonVisible: true });
 
       await roomsButton.scrollIntoViewIfNeeded();
       await roomsButton.click();
