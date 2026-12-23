@@ -34,7 +34,7 @@ test('map code, tools and campus geometry affect the fingerprint but a README ch
   );
   for (const file of [
     'scripts/classify-buildings.ts', 'scripts/sports-fields.ts', 'scripts/campus-svg.ts',
-    'scripts/map-search.ts', 'src/map-search.ts', 'src/place-filter.ts',
+    'scripts/map-source.ts', 'scripts/map-search.ts', 'src/map-search.ts', 'src/place-filter.ts',
     'src/building-highlight.ts', 'src/campus-projection.ts', 'src/path-details.ts',
     'data/campus-boundary.json', '.github/actions/build-map/action.yml',
   ]) assert.notEqual(changed(file), baseline, file);

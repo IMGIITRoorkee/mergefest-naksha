@@ -234,6 +234,7 @@ test('the map recovers the time last applied in the text directory', async ({ pa
   await page.clock.setFixedTime(liveTime);
   await page.goto(chosenLink);
   const bankLabel = page.locator('.fallback-label').filter({ hasText: 'State Bank of India' });
+  // Label placement can hide a place that still passes the hours filter.
   await expect(bankLabel).toHaveCount(1);
   const canvas = page.locator('.maplibregl-canvas');
   const context = await canvas.evaluateHandle((element: HTMLCanvasElement) =>
@@ -250,7 +251,7 @@ test('the map recovers the time last applied in the text directory', async ({ pa
 
   await context.evaluate(extension => extension!.restoreContext());
   await expect(directory).toBeHidden();
-  await expect(bankLabel).toBeHidden();
+  await expect(bankLabel).toHaveCount(0);
   await expect(page.locator('.maplibregl-popup .place-hours')).toHaveAttribute('data-state', 'closed');
   await expect(page).toHaveURL(/time=2026-12-21T17%3A30#sbi$/);
 });

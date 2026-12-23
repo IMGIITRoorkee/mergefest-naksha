@@ -6,6 +6,7 @@ const inputs = [
   '.github/actions/build-map/action.yml',
   'scripts/map-inputs.ts',
   'scripts/build-map.ts',
+  'scripts/map-source.ts',
   'scripts/check-map.ts',
   'scripts/map-data.ts',
   'scripts/map-search.ts',
