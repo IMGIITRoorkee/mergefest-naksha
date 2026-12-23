@@ -24,6 +24,18 @@ test('New LHC and APJ room searches keep leading zeros and stay separate from Ga
   }
 });
 
+test('an offset label stays in the diagram and the doorway must still be inside the building', () => {
+  const data = structuredClone(fixture);
+  const room = data.rooms[0]!;
+  room.labelAt = [1, 50];
+  assert.deepEqual(checkIndoor(data), []);
+  room.labelAt = [101, 50];
+  assert.ok(checkIndoor(data).includes('a: invalid label position'));
+  room.labelAt = room.at;
+  room.at = [1, 50];
+  assert.ok(checkIndoor(data).includes('a: outside building'));
+});
+
 test('check floor references, outline, unique IDs, signs and survey dates', () => {
   assert.deepEqual(checkIndoor(fixture), []);
   const data = structuredClone(fixture);

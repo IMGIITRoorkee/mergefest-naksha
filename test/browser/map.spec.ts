@@ -358,7 +358,10 @@ test.describe('room directions on a phone', () => {
     const panel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
     await expect(panel.locator('h3')).toHaveText('005 · Ground floor (0)');
     await expect(panel.locator('svg .selected')).toHaveText('005');
-    await expect(panel).toContainText('Nearest entrance: Library side');
+    await expect(panel.locator('svg .courtyard')).toBeVisible();
+    await expect(panel.locator('svg .room-pointer')).toBeVisible();
+    await expect(panel).toContainText('Nearest entrance: APJ gate');
+    await expect(panel).toContainText('Room 005 is at the start');
   });
 
   for (const textOnly of [false, true]) {

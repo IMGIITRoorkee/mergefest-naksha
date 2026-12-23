@@ -175,14 +175,19 @@ under `test/`.
 3. In `floors`, give each floor a stable key and the label on its signs. Set
    `checked` to the date (YYYY-MM-DD) you last confirmed the layout with
    someone who knows the floor or checked it in person. Draw corridors as
-   arrays of points. Each facility has a `kind` (stairs, lift, toilet or
-   entrance), a public label and an `at` point. Record stairs on each floor.
+   arrays of points. Each facility has a `kind` (stairs, lift, toilet,
+   entrance or courtyard), a public label and an `at` point. Use a courtyard
+   marker for an open-air area that helps people find their way. Record
+   stairs on each floor.
    If you've confirmed there is no lift or toilet, list the missing kind
    in `absent`, for example
    `"absent": ["toilet"]`. An unchecked facility is not a confirmed absence.
    Never list a facility as both present and absent.
 4. Each room needs a unique stable lowercase ID, label, aliases array, floor
    key, position, nearest public entrance and self-contained directions.
+   If the number would cover a corridor, put `at` at the doorway inside
+   the outline and set `labelAt` to a clear spot in the diagram. A line
+   connects the label to the door.
    The entrance must exactly match an `entrance` facility label on any floor
    in this building. The search index uses the place name and aliases
    automatically, so “New LHC 005” and “APJ 005” find the same room.
