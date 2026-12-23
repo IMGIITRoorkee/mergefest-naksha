@@ -35,7 +35,7 @@ import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
 import { resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
-import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { eventsToShow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
@@ -657,6 +657,10 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
     refreshTextDirectory();
+    if (fallbackPlace) {
+      const title = placeDetails.querySelector('h2');
+      if (title?.nextElementSibling) replaceClosed(placeDetails, fallbackPlace, title.nextElementSibling);
+    }
     fallbackHours?.updateStatus();
   }
   positionBelowTitleCard();
@@ -1158,10 +1162,17 @@ function startMap({
     const combinedFilter: ExpressionSpecification =
       filters.length === 1 ? filters[0]! : ['all', ...filters];
 
-    for (const layerId of ['places', 'place-icons', 'event-rings', 'closed-rings']) {
+    for (const layerId of ['places', 'place-icons', 'event-rings']) {
       if (map.getLayer(layerId)) {
         map.setFilter(layerId, combinedFilter);
       }
+    }
+
+    if (map.getLayer('closed-rings')) {
+      const closedRingFilter: ExpressionSpecification = previewFilter
+        ? ['all', categoryFilter, previewFilter]
+        : categoryFilter;
+      map.setFilter('closed-rings', closedRingFilter);
     }
 
     if (map.getLayer('place-labels')) {
@@ -1340,6 +1351,7 @@ function startMap({
     syncMapToolbar(mapToolbar, true, openNowOnly);
     window.clearInterval(openNowTimer);
     openNowTimer = openNowOnly && !chosenTime ? startOpenNowTimer() : undefined;
+    map.getSource<GeoJSONSource>('closed-places')?.setData(closedPlaces());
     refreshOpenViews();
   }
 
@@ -2031,9 +2043,10 @@ function startMap({
     return { ...places, features: places.features.filter((place) => eventWatch.at(place.properties.id)) };
   }
 
-  /** The places with a red ring: closed now, or closed on the previewed day. A closure that hasn't started has none. */
+  /** The places with a red ring: closed at the effective time, or closed on the previewed day. A closure that hasn't started has none. */
   function closedPlaces(): PlaceCollection {
-    return { ...places, features: places.features.filter((place) => (previewDay ? closureWatch.at(place.properties.id) : isClosedNow(place.properties.id))) };
+    const now = effectiveTime().getTime();
+    return { ...places, features: places.features.filter((place) => (previewDay ? closureWatch.at(place.properties.id) : isClosedNow(place.properties.id, now))) };
   }
 
   redrawMapEvents = () => {
@@ -2575,10 +2588,17 @@ function openPlaceIds(at: Date): string[] {
     .filter((id) => !isClosedNow(id, at.getTime()));
 }
 
-/** The note that a place is closed, or nothing when it isn't closed today (or on the previewed day). */
+/** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
 function placeClosedNote(place: Place): HTMLElement | undefined {
-  const here = closureWatch.at(place.properties.id);
-  return here && closureNote(here, previewDay ? null : Date.now());
+  if (previewDay) {
+    const here = closureWatch.at(place.properties.id);
+    return here && closureNote(here, null);
+  }
+  const now = effectiveTime().getTime();
+  const here = chosenTime
+    ? eventsToShow(closures, now).filter((closure) => closure.place === place.properties.id)
+    : closureWatch.at(place.properties.id);
+  return here?.length ? closureNote(here, now) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */
@@ -2676,7 +2696,7 @@ function appendHours(
     const now = effectiveTime();
     const status = getOpeningStatus(schedule, now, holidays, isCustom);
     const closed = isClosedAt(placeClosures, now.getTime());
-    const text = closed ? 'Closed now' : status.text;
+    const text = closed ? (isCustom ? 'Closed at selected time' : 'Closed now') : status.text;
 
     if (hours.textContent !== text) hours.textContent = text;
 
