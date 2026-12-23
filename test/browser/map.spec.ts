@@ -571,3 +571,66 @@ test('Open now keeps dismissed search results closed across filter and timer upd
   await expect(results).toBeVisible();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
 });
+
+test('desktop toolbar collapses into compact search bar, persists across reloads, and keeps popups clear', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+
+  const tools = page.locator('.map-tools');
+  const titlePanel = page.locator('#title-panel');
+  const moreButton = page.locator('#more-button');
+  const searchInput = page.locator('#place-search');
+  const popup = page.locator('.maplibregl-popup');
+
+  const expectPopupClearOfTools = async () => {
+    await expect(popup).toBeVisible();
+    const popupBox = (await popup.boundingBox())!;
+    const toolsBox = (await tools.boundingBox())!;
+    const overlaps =
+      popupBox.x < toolsBox.x + toolsBox.width &&
+      popupBox.x + popupBox.width > toolsBox.x &&
+      popupBox.y < toolsBox.y + toolsBox.height &&
+      popupBox.y + popupBox.height > toolsBox.y;
+    expect(overlaps).toBe(false);
+  };
+
+  // 1. Starts expanded on desktop; opening a popup keeps clear of the expanded card
+  await expect(titlePanel).toBeVisible();
+  await expect(moreButton).toBeVisible();
+  await expect(moreButton).toHaveAttribute('aria-expanded', 'true');
+  const expandedBox = (await tools.boundingBox())!;
+
+  await page.locator('#place-list-button').click();
+  await page.locator('#place-list [data-place-id="central-library"]').click();
+  await expectPopupClearOfTools();
+  await popup.locator('.maplibregl-popup-close-button').click();
+  await expect(popup).toBeHidden();
+
+  // 2. Collapse via More button -> search stays visible, height shrinks, and picking a place via search stays clear
+  await moreButton.click();
+  await expect(titlePanel).toBeHidden();
+  await expect(searchInput).toBeVisible();
+  await expect(moreButton).toHaveAttribute('aria-expanded', 'false');
+  const collapsedBox = (await tools.boundingBox())!;
+  expect(collapsedBox.height).toBeLessThan(expandedBox.height);
+
+  await searchInput.fill('Central Library');
+  await page.locator('#place-search-results [role="option"]').first().click();
+  await expectPopupClearOfTools();
+  await popup.locator('.maplibregl-popup-close-button').click();
+
+  // 3. Reload persists collapsed state even with a deep-linked place hash
+  await page.goto('/#sbi');
+  await expect(titlePanel).toBeHidden();
+  await expect(moreButton).toHaveAttribute('aria-expanded', 'false');
+  await expectPopupClearOfTools();
+  await popup.locator('.maplibregl-popup-close-button').click();
+
+  // 4. Expand back on desktop and verify reload keeps it expanded
+  await moreButton.click();
+  await expect(titlePanel).toBeVisible();
+  await expect(moreButton).toHaveAttribute('aria-expanded', 'true');
+  await page.reload();
+  await expect(titlePanel).toBeVisible();
+  await expect(moreButton).toHaveAttribute('aria-expanded', 'true');
+});
