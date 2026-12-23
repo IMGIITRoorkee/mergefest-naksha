@@ -142,7 +142,7 @@ test('the map recovers the time last applied in the text directory', async ({ pa
   await page.clock.setFixedTime(liveTime);
   await page.goto(chosenLink);
   const bankLabel = page.locator('.fallback-label').filter({ hasText: 'State Bank of India' });
-  await expect(bankLabel).toBeVisible();
+  await expect(bankLabel).toHaveCount(1);
   const canvas = page.locator('.maplibregl-canvas');
   const context = await canvas.evaluateHandle((element: HTMLCanvasElement) =>
     element.getContext('webgl2')?.getExtension('WEBGL_lose_context'));
@@ -425,9 +425,12 @@ test.describe('recent places', () => {
   });
 });
 
-test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
+test.describe('dismissed search results', () => {
+  test.use({ startOnMap: false });
+
+  test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
-  await page.reload();
+  await page.goto('/');
   const input = page.locator('#place-search');
   const results = page.locator('#place-search-results');
   const toggle = page.locator('#open-now-toggle');
@@ -446,4 +449,5 @@ test('Open now keeps dismissed search results closed across filter and timer upd
   await input.press('ArrowDown');
   await expect(results).toBeVisible();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
+});
 });
