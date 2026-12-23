@@ -19,7 +19,7 @@ import placesText from '../data/places.geojson?raw';
 import landmarkModelsUrl from '../data/landmark-models.json?url';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding, highlightOutline, updateBuildingHighlightTheme } from './building-highlight.ts';
-import { parseBuildings, polygons, type MappedBuilding } from './buildings.ts';
+import { buildingLabels, parseBuildings, polygons, type MappedBuilding } from './buildings.ts';
 import { BUILDING_USES } from './building-use.ts';
 import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
@@ -55,7 +55,7 @@ import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-
 import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
-import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, selectedPlaceId } from './place-link.ts';
+import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, resolveSavedSelection, savedBuildingId, selectedPlaceId } from './place-link.ts';
 import { setUpListPicker } from './named-lists.ts';
 import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
 import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
@@ -74,6 +74,7 @@ import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
 import { highlightResult, type MapResult } from './map-search.ts';
 import { setUpPlaceSearch } from './place-search.ts';
+import { unlistedBuildings } from './search.ts';
 import { eventInside, isEditableEscapeTarget, resolveGlobalEscape } from './global-escape.ts';
 import {
   fitPadding,
@@ -89,7 +90,7 @@ import { setUpOffline, type OfflineController, type OfflineStatus } from './offl
 import { setUpPrint } from './print.ts';
 import './print.css';
 import { setUpTodayList } from './today-list.ts';
-import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
+import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedBuilding, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
@@ -425,7 +426,9 @@ let fallbackHours: ReturnType<typeof appendHours>;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
 
-const savedPlaces = openSavedPlaces(resolveSavedId);
+// By OSM id, for the buildings that aren't in the directory. Undefined until the list has loaded.
+let mappedLabels: ReadonlyMap<string, string> | undefined;
+const savedPlaces = openSavedPlaces((id) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels));
 const namedLists = openNamedPlaceLists(resolveSavedId);
 const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
@@ -635,10 +638,30 @@ let buildingIndex: Promise<MappedBuilding[]> | undefined;
 let buildingRequest = 0;
 
 function loadBuildings() {
-  return buildingIndex ??= loadMapIndex('buildings.json').then(parseBuildings).catch(error => {
+  return buildingIndex ??= loadMapIndex('buildings.json').then(data => {
+    const buildings = parseBuildings(data);
+    const labels = mappedLabels = buildingLabels(unlistedBuildings(buildings, places.features));
+    savedPlaces?.updateNames(id => labels.get(savedBuildingOsm(id)));
+    savedPlacesUi?.refreshLabels();
+    return buildings;
+  }).catch(error => {
     buildingIndex = undefined;
     throw error;
   });
+}
+
+function savedBuildingOsm(id: string): string {
+  return id.slice(savedBuildingId('').length);
+}
+
+function savedBuilding({ osm, name }: MappedBuilding): SavedBuilding {
+  return { id: savedBuildingId(osm), label: mappedLabels?.get(osm) ?? name };
+}
+
+/** Brings the names of saved buildings up to date. Their chips are already there and stay if this fails. */
+function refreshSavedBuildings(): void {
+  const { starred = [], recent = [] } = savedPlaces?.list() ?? {};
+  if ([...starred, ...recent].some(id => id.startsWith(savedBuildingId('')))) void loadBuildings().catch(() => {});
 }
 
 async function openLinkedBuilding(osm: string, open: (building: MappedBuilding) => void) {
@@ -686,6 +709,8 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLE
       close.className = 'place-share-button';
       actions.append(close);
     }
+    const star = savedPlacesUi?.createStarButton(savedBuilding(feature));
+    if (star) actions.prepend(star);
     root.append(actions);
   }
   return root;
@@ -695,8 +720,10 @@ function openFallbackFeature(feature: MappedBuilding | MapResult): void {
   hidePlaceNotFound();
   clearFallbackPlace();
   clearFallbackPin();
-  if (!('kind' in feature)) rememberHash(buildingHash(feature.osm));
-  else if (location.hash) rememberHash(clearedPlaceUrl(location));
+  if (!('kind' in feature)) {
+    rememberHash(buildingHash(feature.osm));
+    savedPlacesUi?.opened(savedBuilding(feature));
+  } else if (location.hash) rememberHash(clearedPlaceUrl(location));
   const content = mappedContent(feature);
   fallbackPin.append(content);
   fallbackPin.hidden = false;
@@ -1061,7 +1088,12 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (place) => openFallbackPlace(place),
     focusWhenNoChips,
     (p) => displayPlaceName(p, currentLang),
+    (id) => {
+      rememberHash(buildingHash(savedBuildingOsm(id)));
+      syncFallbackFromLocation();
+    },
   );
+  refreshSavedBuildings();
   syncFallbackFromLocation();
 
   // Older basemap releases have no SVG. Search and the list work independently.
@@ -2124,21 +2156,24 @@ function startMap({
     { capture: true },
   );
 
-  function selectMapped(feature: MappedBuilding | MapResult): void {
+  function selectMapped(feature: MappedBuilding | MapResult, returnFocusTo: HTMLElement = searchInput): void {
     showActions(false);
     if (!noWebgl.hidden) return openFallbackFeature(feature);
     cancelMove?.();
     hidePlaceNotFound();
     closePopupWithoutHistory();
     removePin({ updateHistory: false });
-    if (!('kind' in feature)) rememberHash(buildingHash(feature.osm));
-    else if (location.hash) rememberHash(closedUrl());
+    if (!('kind' in feature)) {
+      rememberHash(buildingHash(feature.osm));
+      // Before the map moves, as the chips can make the title card taller.
+      savedPlacesUi?.opened(savedBuilding(feature));
+    } else if (location.hash) rememberHash(closedUrl());
 
     const bounds = new LngLatBounds();
     const { geometry } = feature;
     if (geometry.type === 'Point') {
       map.jumpTo({ center: geometry.coordinates, zoom: 18 });
-      showPopup(feature, geometry.coordinates, searchInput);
+      showPopup(feature, geometry.coordinates, returnFocusTo);
       return;
     }
     const lines = geometry.type === 'MultiLineString' ? geometry.coordinates : polygons(geometry).map(part => part[0]!);
@@ -2152,7 +2187,20 @@ function startMap({
     const point: Coordinates = geometry.type === 'MultiLineString'
       ? lines.flat().reduce((a, b) => b[1] > a[1] ? b : a)
       : [bounds.getCenter().lng, bounds.getNorth()];
-    showPopup(feature, point, searchInput);
+    showPopup(feature, point, returnFocusTo);
+  }
+
+  function openSavedBuilding(id: string, chip: HTMLButtonElement): void {
+    const osm = savedBuildingOsm(id);
+    showActions(false);
+    rememberHash(buildingHash(osm));
+    if (!noWebgl.hidden) return syncFallbackFromLocation();
+    // Loading can take a while or fail, so don't leave the last selection open meanwhile.
+    hidePlaceNotFound();
+    cancelMove?.();
+    closePopupWithoutHistory();
+    removePin({ updateHistory: false });
+    void openLinkedBuilding(osm, (building) => selectMapped(building, chip));
   }
 
   placeSearchController = setUpPlaceSearch(
@@ -2183,7 +2231,11 @@ function startMap({
     } },
     { load: () => loadMapIndex('map-search.json'), choose: selectMapped },
   );
-  savedPlacesUi = setUpSavedPlaces(savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips, (p) => displayPlaceName(p, currentLang));
+  savedPlacesUi = setUpSavedPlaces(
+    savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
+    (p) => displayPlaceName(p, currentLang), openSavedBuilding,
+  );
+  refreshSavedBuildings();
 
   // Repaint the existing style instead of replacing the vector source on every theme change.
   function updateBasemapTheme(): void {
