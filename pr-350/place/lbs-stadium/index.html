@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lal Bahadur Shastri Stadium · Sports | Naksha</title>
+    <meta name="description" content="Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map." />
+    <link rel="icon" type="image/svg+xml" href="/mergefest-naksha/pr-350/favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#1b435e" />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+        if (localStorage.getItem('naksha:desktop-compact') === 'true') {
+          document.documentElement.dataset.desktopCompact = 'true';
+        }
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="/mergefest-naksha/pr-350/assets/index-Dih6YR7A.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-350/assets/offline-Dy4XjauL.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-350/assets/index-DCIG_8qS.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-350/assets/maplibre-CNqhX1D8.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-350/assets/maplibre-gl-dIyVrIMD.js">
+  <link rel="manifest" href="/mergefest-naksha/pr-350/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-350/place/lbs-stadium/"><meta property="og:type" content="website"><meta property="og:title" content="Lal Bahadur Shastri Stadium · Sports | Naksha"><meta property="og:description" content="Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-350/place/lbs-stadium/"><meta name="twitter:title" content="Lal Bahadur Shastri Stadium · Sports | Naksha"><meta name="twitter:description" content="Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-350/place/lbs-stadium/preview.png?v=a5b4fd72b93b3707"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-350/place/lbs-stadium/preview.png?v=a5b4fd72b93b3707"><meta name="twitter:card" content="summary_large_image"></head>
+  <body>
+    <div id="map"></div><noscript><main><h1>Lal Bahadur Shastri Stadium</h1><p>Sports</p><p>Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
+    <div id="map-loading" class="map-loading" role="status" hidden>
+      <span class="map-loading-spinner" aria-hidden="true"></span>
+      <span>Loading map…</span>
+    </div>
+    <div class="map-tools">
+      <header class="title-card" aria-label="Naksha">
+        <div class="place-search">
+          <label for="place-search">Search places</label>
+          <div class="place-search-field">
+            <input
+              id="place-search"
+              type="text"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="place-search-results"
+              aria-expanded="false"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Name or nickname"
+            />
+            <button
+              type="button"
+              id="place-search-clear"
+              class="place-search-clear"
+              aria-label="Clear search"
+              hidden
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
+          <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
+          <p id="place-search-status" role="status"></p>
+        </div>
+        <button type="button" id="more-button" aria-expanded="false" aria-controls="title-panel" hidden>More</button>
+        <div id="saved-places" class="saved-places" role="group" aria-label="Starred and recent places" hidden></div>
+        <div id="title-panel">
+          <h1>Naksha</h1>
+          <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+          <div class="title-card-actions">
+            <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
+            <button type="button" id="open-at-button" aria-expanded="false" aria-controls="open-at-picker">Open at…</button>
+            <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="path-list-button" aria-haspopup="dialog" hidden>Path details</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" disabled>Browse events</button>
+            <button type="button" id="closed-button" aria-haspopup="dialog" hidden>Closed today</button>
+            <button type="button" id="add-place-button" hidden>Add a place</button>
+            <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
+            <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
+            <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
+            <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
+            <button type="button" id="theme-toggle" class="theme-toggle"></button>
+          </div>
+        </div>
+        <div id="open-at-picker" class="open-at-picker" hidden>
+          <label class="open-at-label" for="open-at-input">Date &amp; time (IST)</label>
+          <div class="open-at-controls">
+            <input type="datetime-local" id="open-at-input" required />
+            <button type="button" id="open-at-apply">Apply</button>
+            <button type="button" id="open-at-cancel">Close</button>
+          </div>
+        </div>
+        <div id="open-at-banner" class="open-at-banner" role="status" hidden>
+          <span id="open-at-banner-text"></span>
+          <button type="button" id="open-at-reset">Reset to now</button>
+        </div>
+        <p id="open-now-note" class="open-now-note" role="status" hidden>Showing only places with known opening hours that are open right now.</p>
+        <div id="search-note" class="place-notice search-note" role="status" hidden></div>
+        <div id="holiday-notice" class="place-notice holiday-notice" role="status" hidden></div>
+        <div id="place-notice" class="place-notice" role="status" hidden></div>
+      </header>
+      <div id="context-status" class="map-status" role="status"></div>
+      <div id="locate-status" class="map-status" role="status" hidden></div>
+      <div id="map-status" class="map-status" role="status" hidden>
+        <span>Background map unavailable. Campus places are still shown.</span>
+        <button id="try-again" type="button">Try again</button>
+      </div>
+      <div id="map-load-error" class="map-status" role="alert" hidden>
+        <span>Could not download the map. Check your connection and try again.</span>
+        <button id="retry-map-load" type="button">Try again</button>
+      </div>
+    </div>
+    <section id="no-webgl" class="no-webgl" hidden>
+      <h1>Naksha · IIT Roorkee campus map</h1>
+      <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
+      <p id="no-webgl-holiday-notice" class="place-notice holiday-notice" role="status" hidden></p>
+      <div id="no-webgl-pin" hidden></div>
+      <div id="text-category-filters"></div>
+      <div id="text-filter-selection">
+        <p id="text-filter-empty" role="status" hidden>No places match your category filters.</p>
+        <div id="no-webgl-place-details" aria-live="polite" hidden></div>
+      </div>
+      <ul id="places-list"></ul>
+    </section>
+    <dialog id="print-picker" aria-labelledby="print-heading">
+      <h2 id="print-heading">Print campus map</h2>
+      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-options"></div>
+      <div class="print-actions">
+        <output></output>
+        <button type="button">Cancel</button>
+        <button type="button" class="print-confirm">Print</button>
+      </div>
+    </dialog>
+    <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="path-list" class="place-list" aria-labelledby="path-list-title">
+      <div class="place-list-header">
+        <h2 id="path-list-title">Paths in view</h2>
+        <form method="dialog"><button class="place-list-close">Close</button></form>
+      </div>
+      <div class="place-list-body">
+        <p>Only paths with mapped stairs, ramps or handrail details are listed. Other paths may also have steps.</p>
+        <ul role="list"></ul>
+      </div>
+    </dialog>
+    <dialog id="list-picker" class="place-list" aria-labelledby="list-picker-title">
+      <div class="place-list-header">
+        <h2 id="list-picker-title" tabindex="-1">Add to list</h2>
+        <button class="place-list-close" type="button">Done</button>
+      </div>
+      <div class="place-list-body">
+        <div class="list-choices"></div>
+        <button type="button" class="new-list">New list</button>
+      </div>
+    </dialog>
+    <dialog id="today-list" class="place-list today-list"></dialog>
+    <dialog id="closed-list" class="place-list today-list"></dialog>
+  <a class="place-page-map-link" href="/mergefest-naksha/pr-350/" style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;padding:8px 12px;border-radius:6px">Back to the map</a></body>
+</html>
