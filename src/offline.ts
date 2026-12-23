@@ -3,8 +3,13 @@ import { TILE_BOUNDS } from './campus.ts';
 import type { Place } from './places.ts';
 
 const DEFAULT_FONT_FACE = 'Noto Sans Medium';
-const MAP_CACHE_NAME = 'naksha-map-v1';
+export const MAP_CACHE_PREFIX = 'naksha-map-';
+export const DEFAULT_MAP_CACHE_NAME = 'naksha-map-v1';
 const PREWARM_CONCURRENCY = 4;
+
+export function currentMapCacheName(): string {
+  return (import.meta.env?.VITE_MAP_CACHE_NAME as string | undefined) || DEFAULT_MAP_CACHE_NAME;
+}
 
 /** Matches PR preview subpaths (/mergefest-naksha/pr-12/) so the main SW leaves them alone. */
 export const PR_PREVIEW_PATH = /\/pr-\d+(\/|$)/;
@@ -56,6 +61,7 @@ export function fontGlyphPaths(
 export function offlineMapUrls(mapRoot: URL, places: readonly Pick<Place, 'properties'>[]): string[] {
   const relative = [
     'buildings.json',
+    'map-search.json',
     'campus.svg',
     ...fontGlyphPaths(places),
     ...campusTilePaths(),
@@ -63,43 +69,156 @@ export function offlineMapUrls(mapRoot: URL, places: readonly Pick<Place, 'prope
   return [...new Set(relative.map((path) => new URL(path, mapRoot).href))];
 }
 
+export type OfflineState = 'downloading' | 'ready' | 'incomplete' | 'unconfirmed';
+export type OfflineStatus = {
+  state: OfflineState;
+  cached: number;
+  total: number;
+  missing: number;
+};
+
 export type MapCacheLookup = { match: (url: string) => Promise<unknown> };
 
-async function openMapCache(): Promise<MapCacheLookup | undefined> {
+export type OfflineCacheInspection = {
+  available: boolean;
+  cached: number;
+  missing: string[];
+};
+
+function isCachedResponse(value: unknown): boolean {
+  if (!value) return false;
+  if (typeof value === 'object' && 'ok' in value) return (value as { ok?: unknown }).ok === true;
+  return true;
+}
+
+async function openMapCache(cacheName: string = currentMapCacheName()): Promise<MapCacheLookup | undefined> {
   if (typeof caches === 'undefined') return undefined;
   try {
-    return await caches.open(MAP_CACHE_NAME);
+    return await caches.open(cacheName);
   } catch {
     return undefined;
   }
 }
 
-/** Fetches uncached URLs in small parallel batches so the service worker caches them without re-fetching existing entries. */
+/** Verifies every required URL against the active versioned map cache. */
+export async function inspectOfflineCache(
+  urls: readonly string[],
+  cacheLookup?: () => Promise<MapCacheLookup | undefined>,
+): Promise<OfflineCacheInspection> {
+  let cache: MapCacheLookup | undefined;
+  try {
+    cache = await (cacheLookup ? cacheLookup() : openMapCache());
+  } catch {
+    return { available: false, cached: 0, missing: [...urls] };
+  }
+  if (!cache) return { available: false, cached: 0, missing: [...urls] };
+
+  let cached = 0;
+  const missing: string[] = [];
+  for (const url of urls) {
+    try {
+      if (isCachedResponse(await cache.match(url))) cached += 1;
+      else missing.push(url);
+    } catch {
+      return { available: false, cached: 0, missing: [...urls] };
+    }
+  }
+  return { available: true, cached, missing };
+}
+
+/** Removes older `naksha-map-*` caches once the active cache is confirmed ready. */
+export async function pruneStaleMapCaches(
+  keepCacheName: string = currentMapCacheName(),
+  cacheStorage?: Pick<CacheStorage, 'keys' | 'delete'>,
+): Promise<void> {
+  const storage = cacheStorage ?? (typeof caches !== 'undefined' ? caches : undefined);
+  if (!storage) return;
+  try {
+    const keys = await storage.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(MAP_CACHE_PREFIX) && key !== keepCacheName)
+        .map((key) => storage.delete(key)),
+    );
+  } catch {
+    // Ignore cache cleanup errors once readiness is confirmed.
+  }
+}
+
+/** Fetches uncached URLs in small parallel batches and verifies the full list in the active cache. */
 export async function prewarmUrls(
   urls: readonly string[],
   fetchFn: (url: string) => Promise<unknown> = (url) => fetch(url, { mode: 'cors' }),
   concurrency: number = PREWARM_CONCURRENCY,
   cacheLookup?: () => Promise<MapCacheLookup | undefined>,
-): Promise<void> {
-  if (!urls.length) return;
-  const cache = await (cacheLookup ? cacheLookup() : openMapCache());
+  onProgress?: (status: OfflineStatus) => void,
+  cacheStorage?: Pick<CacheStorage, 'keys' | 'delete'>,
+): Promise<OfflineStatus> {
+  const total = urls.length;
+  if (!total) return { state: 'ready', cached: 0, total: 0, missing: 0 };
+
+  const lookup = cacheLookup ?? (() => openMapCache());
+  let cache: MapCacheLookup | undefined;
+  let cacheBlocked = false;
+  try {
+    cache = await lookup();
+    if (!cache) cacheBlocked = true;
+  } catch {
+    cacheBlocked = true;
+  }
+
+  let done = 0;
   let index = 0;
-  const workers = Array.from({ length: Math.min(concurrency, urls.length) }, async () => {
-    while (index < urls.length) {
+  const reportDownloading = () => {
+    onProgress?.({ state: 'downloading', cached: done, total, missing: total - done });
+  };
+  const workers = Array.from({ length: Math.min(concurrency, total) }, async () => {
+    while (index < total) {
       const url = urls[index++]!;
-      try {
-        if (cache && (await cache.match(url))) continue;
-      } catch {
-        // Ignore blocked or unavailable Cache Storage and fall through to fetch.
+      let alreadyCached = false;
+      if (cache && !cacheBlocked) {
+        try {
+          alreadyCached = isCachedResponse(await cache.match(url));
+        } catch {
+          cacheBlocked = true;
+        }
+      }
+      if (alreadyCached) {
+        done += 1;
+        reportDownloading();
+        continue;
       }
       try {
-        await fetchFn(url);
+        const res = await fetchFn(url);
+        if (isCachedResponse(res) || res === undefined) {
+          done += 1;
+          reportDownloading();
+        }
       } catch {
-        // Ignore transient offline or blocked-tile responses during background caching.
+        // Record failure via final cache verification below.
       }
     }
   });
   await Promise.all(workers);
+
+  if (cacheBlocked) {
+    return { state: 'unconfirmed', cached: 0, total, missing: total };
+  }
+
+  const inspection = await inspectOfflineCache(urls, cache ? async () => cache : lookup);
+  if (!inspection.available) {
+    return { state: 'unconfirmed', cached: 0, total, missing: total };
+  }
+  if (inspection.missing.length === 0) {
+    await pruneStaleMapCaches(currentMapCacheName(), cacheStorage);
+    return { state: 'ready', cached: total, total, missing: 0 };
+  }
+  return {
+    state: 'incomplete',
+    cached: inspection.cached,
+    total,
+    missing: inspection.missing.length,
+  };
 }
 
 function showUpdateBanner(onReload: () => Promise<void>): void {
@@ -146,7 +265,7 @@ export function registerOfflineSw(): void {
   });
 }
 
-/** Runs `run` only once a service worker controls the page so prewarm fetches enter `naksha-map-v1`. */
+/** Runs `run` only once a service worker controls the page so prewarm fetches enter the active map cache. */
 export function whenServiceWorkerControls(
   sw: Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'> | undefined,
   run: () => void,
@@ -159,22 +278,49 @@ export function whenServiceWorkerControls(
   sw.addEventListener('controllerchange', () => run(), { once: true });
 }
 
+export type OfflineController = { retry: () => void };
+
 export function setUpOffline(
   mapRoot: URL,
   places: readonly Pick<Place, 'properties'>[],
   whenReady?: (run: () => void) => void,
-): void {
-  if (import.meta.env?.DEV || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  onStatus?: (status: OfflineStatus) => void,
+): OfflineController {
+  if (import.meta.env?.DEV || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return { retry: () => {} };
+  }
 
-  let prewarmed = false;
+  const urls = offlineMapUrls(mapRoot, places);
+  let inFlight: Promise<OfflineStatus> | undefined;
+  let started = false;
+
+  const emit = (status: OfflineStatus) => onStatus?.(status);
+
+  const runDownload = (): void => {
+    if (inFlight) return;
+    emit({ state: 'downloading', cached: 0, total: urls.length, missing: urls.length });
+    const job = prewarmUrls(urls, undefined, PREWARM_CONCURRENCY, undefined, emit);
+    inFlight = job;
+    void job.then((finalStatus) => {
+      inFlight = undefined;
+      emit(finalStatus);
+    });
+  };
+
   const prewarm = () => {
-    if (prewarmed) return;
-    prewarmed = true;
-    const start = () => void prewarmUrls(offlineMapUrls(mapRoot, places));
-    if (whenReady) whenReady(start);
-    else start();
+    if (started) return;
+    started = true;
+    if (whenReady) whenReady(runDownload);
+    else runDownload();
   };
 
   whenServiceWorkerControls(navigator.serviceWorker, prewarm);
   registerOfflineSw();
+
+  return {
+    retry: () => {
+      if (!navigator.serviceWorker.controller) return;
+      runDownload();
+    },
+  };
 }
