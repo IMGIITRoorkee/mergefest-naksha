@@ -22,6 +22,11 @@ class FakeMap implements MovableMap {
     this.moving = true;
     if (this.onFly === 'finish') this.stop();
   }
+  easeTo() {
+    this.calls.push('easeTo');
+    this.moving = true;
+    this.stop();
+  }
   jumpTo() {
     this.calls.push('jumpTo');
     this.moving = true;
@@ -71,6 +76,14 @@ test('jumps instead of flying with reduced motion', () => {
   let stops = 0;
   moveMap(map, camera, true, () => stops++);
   assert.deepEqual(map.calls, ['jumpTo']);
+  assert.equal(stops, 1);
+});
+
+test('eases at once instead of jumping when there is an offset, since jumpTo drops it', () => {
+  const map = new FakeMap();
+  let stops = 0;
+  moveMap(map, { ...camera, offset: [40, -20] }, true, () => stops++);
+  assert.deepEqual(map.calls, ['easeTo']);
   assert.equal(stops, 1);
 });
 

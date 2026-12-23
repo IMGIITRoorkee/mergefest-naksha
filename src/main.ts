@@ -40,6 +40,7 @@ import { formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import { freeArea, freeAreaOffset } from './tour-camera.ts';
 import { describeNearby, directionBetween, nearbyPlaces } from './nearby.ts';
 import { pathsInView, type PathDetails } from './path-details.ts';
 import {
@@ -964,24 +965,61 @@ function startMap({
   const requestedStop = Number(new URLSearchParams(location.search).get('tour') || 1);
   let tourIndex = Number.isInteger(requestedStop) && requestedStop >= 1 && requestedStop <= tourStops.length ? requestedStop - 1 : 0;
   let tourPlaying = false;
+  // From showing a stop until the tour is stopped: the stop's camera is the tour's.
+  let tourShowing = false;
   let tourTimer = 0;
   let tourRotation = 0;
   let cancelTourMove: (() => void) | undefined;
+  /** On a phone the card spans the width. It sits just above the map's credit, which must stay in view. */
+  function placeTourCard(): void {
+    if (tour.hidden) return;
+    tour.style.bottom = '';
+    const credit = map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.getBoundingClientRect();
+    const card = tour.getBoundingClientRect();
+    if (!credit?.width || credit.right <= card.left || credit.left >= card.right) return;
+    const bottom = Math.ceil(document.documentElement.clientHeight - credit.top + 8);
+    if (bottom > parseFloat(getComputedStyle(tour).bottom)) tour.style.bottom = `${bottom}px`;
+  }
+  // The credit grows when the background map or the satellite pictures add their own.
+  new ResizeObserver(placeTourCard).observe(map.getContainer().querySelector('.maplibregl-ctrl-bottom-right')!);
+  window.addEventListener('resize', placeTourCard);
+  /** Where the stop goes: the middle of the map that the title card, Categories and the tour card leave free. */
+  function tourOffset(): [number, number] {
+    const container = map.getContainer();
+    const box = container.getBoundingClientRect();
+    const size = { width: container.clientWidth, height: container.clientHeight };
+    const covers = [mapTools, document.querySelector<HTMLElement>('body > .legend-card'), tour]
+      .filter((element): element is HTMLElement => !!element && !element.hidden)
+      .map((element) => element.getBoundingClientRect())
+      .map((r) => ({ left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top }));
+    return freeAreaOffset(freeArea(covers, size), size);
+  }
+  // A notice in the title card or a longer description changes the free area: keep the stop in its middle.
+  const tourCovers = new ResizeObserver(() => {
+    if (!tourShowing || map.isMoving()) return;
+    map.easeTo({ center: tourStops[tourIndex]!.place.geometry.coordinates, offset: tourOffset(), duration: prefersReducedMotion() ? 0 : 300 });
+  });
+  tourCovers.observe(mapTools);
+  tourCovers.observe(tour);
   function showTourStop(animate = true): void {
     const stop = tourStops[tourIndex]!;
     tourTitle.textContent = stop.title;
     tourDescription.textContent = stop.description;
     tourPosition.textContent = `Stop ${tourIndex + 1} of ${tourStops.length}`;
-    const tourRect = tour.getBoundingClientRect();
-    const camera = {
-      center: stop.place.geometry.coordinates, zoom: stop.camera.zoom, bearing: stop.camera.bearing, pitch: stop.camera.pitch,
-      padding: { top: 0, right: 0, left: 0, bottom: tour.hidden ? 0 : Math.ceil(window.innerHeight - tourRect.top + 16) },
-    };
+    placeTourCard();
+    const legendCard = document.querySelector<HTMLElement>('body > .legend-card');
+    if (legendCard) tourCovers.observe(legendCard);
+    tourShowing = true;
+    const center = stop.place.geometry.coordinates;
+    const camera = { center, zoom: stop.camera.zoom, bearing: stop.camera.bearing, pitch: stop.camera.pitch, offset: tourOffset() };
     cancelTourMove?.();
     cancelTourMove = moveMap(map, camera, !animate || prefersReducedMotion(), () => {
       if (tourPlaying) {
         if (!prefersReducedMotion()) {
-          tourRotation = window.setInterval(() => map.easeTo({ bearing: (map.getBearing() + 3) % 360, duration: 1000 }), 1000);
+          // Turn around the stop, not the middle of the map, so it stays in the free area.
+          tourRotation = window.setInterval(() => map.easeTo({
+            center, offset: tourOffset(), bearing: (map.getBearing() + 3) % 360, duration: 1000, easing: (t) => t,
+          }), 1000);
         }
         tourTimer = window.setTimeout(() => nextTourStop(1), 8000);
       }
@@ -989,6 +1027,7 @@ function startMap({
   }
   function stopTour(): void {
     tourPlaying = false;
+    tourShowing = false;
     window.clearTimeout(tourTimer);
     window.clearInterval(tourRotation);
     cancelTourMove?.();
@@ -1019,22 +1058,35 @@ function startMap({
     playTour();
   });
   document.querySelector('#tour-pause')!.addEventListener('click', pauseTour);
-  document.querySelector('#tour-stop')!.addEventListener('click', () => {
+  const tourOpen = document.querySelector<HTMLButtonElement>('#tour-open')!;
+  document.querySelector('#tour-stop')!.addEventListener('click', (event) => {
     stopTour();
     tour.hidden = true;
-    document.querySelector<HTMLButtonElement>('#tour-open')!.setAttribute('aria-expanded', 'false');
+    tourOpen.setAttribute('aria-expanded', 'false');
+    // The focus was on the card that just closed. Keyboard users go back to the button that opened it,
+    // even when it is in the More menu on a phone. A tap there doesn't reopen the menu.
+    if ((event as MouseEvent).detail === 0) showActions(true);
+    if (tourOpen.getClientRects().length) tourOpen.focus({ preventScroll: true });
   });
-  document.querySelector('#tour-open')!.addEventListener('click', (event) => {
+  tourOpen.addEventListener('click', () => {
     tour.hidden = !tour.hidden;
-    (event.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!tour.hidden));
-    if (!tour.hidden) playTour();
-    else stopTour();
+    tourOpen.setAttribute('aria-expanded', String(!tour.hidden));
+    if (tour.hidden) return stopTour();
+    // On a phone the open More menu would leave the stop little room. It closes, as for a chosen place,
+    // and the focus goes to the tour instead of the hidden button.
+    if (compact.matches && !titlePanel.hidden) {
+      showActions(false);
+      document.querySelector<HTMLButtonElement>('#tour-pause')!.focus({ preventScroll: true });
+    }
+    playTour();
   });
   document.querySelector('#tour-next')!.addEventListener('click', () => nextTourStop(1));
   document.querySelector('#tour-previous')!.addEventListener('click', () => nextTourStop(-1));
   const cancelTourOnMap = () => { if (!tour.hidden) stopTour(); };
   map.on('dragstart', cancelTourOnMap);
   map.getCanvas().addEventListener('wheel', cancelTourOnMap, { passive: true });
+  // A tap or a pinch: MapLibre's touch zoom doesn't start a drag.
+  map.getCanvas().addEventListener('touchstart', cancelTourOnMap, { passive: true });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') cancelTourOnMap();
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='].includes(event.key)) cancelTourOnMap();
@@ -1043,8 +1095,9 @@ function startMap({
   if (new URLSearchParams(location.search).has('tour')) {
     tour.hidden = false;
     tourPlaying = true;
-    document.querySelector<HTMLButtonElement>('#tour-open')!.setAttribute('aria-expanded', 'true');
-    showTourStop();
+    tourOpen.setAttribute('aria-expanded', 'true');
+    // After the rest of the map is set up, so the Categories card is there to keep clear of.
+    queueMicrotask(() => showTourStop());
   }
 
   setUpOffline(mapRoot, places.features, (run) => {
@@ -1582,7 +1635,8 @@ function startMap({
   map.on('style.load', () => {
     pathButton.hidden = !noWebgl.hidden || !map.getLayer('walkways');
     const pitch = map.getLayer('buildings-3d') ? buildingPitch : 0;
-    if (map.getPitch() !== pitch) map.setPitch(pitch);
+    // A new style (the background map arriving, a theme or satellite switch) mustn't tip the tour's stop away.
+    if (map.getPitch() !== pitch && !tourShowing) map.setPitch(pitch);
     if (!usingRemoteStyle && map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }

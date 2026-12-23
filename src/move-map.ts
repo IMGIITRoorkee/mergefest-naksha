@@ -3,12 +3,16 @@ import type { LngLat } from './campus.ts';
 interface Camera {
   center: LngLat;
   zoom: number;
-  padding?: { top: number; right: number; bottom: number; left: number };
+  bearing?: number;
+  pitch?: number;
+  /** Where the centre ends up, in pixels from the middle of the map. Unlike padding, the map doesn't keep it. */
+  offset?: [number, number];
 }
 
 /** The parts of a MapLibre map that moveMap needs, so that tests can use a fake one. */
 export interface MovableMap {
   flyTo(camera: Camera): unknown;
+  easeTo(camera: Camera & { duration: number }): unknown;
   jumpTo(camera: Camera): unknown;
   stop(): unknown;
   isMoving(): boolean;
@@ -37,8 +41,10 @@ export function moveMap(
   };
   map.once('moveend', stopped);
 
-  if (reducedMotion) map.jumpTo(camera);
-  else map.flyTo(camera);
+  if (!reducedMotion) map.flyTo(camera);
+  // jumpTo ignores an offset. An instant easeTo keeps it.
+  else if (camera.offset) map.easeTo({ ...camera, duration: 0 });
+  else map.jumpTo(camera);
 
   // If the map was already there and didn't move, moveend may never come.
   if (waiting && !map.isMoving()) {
