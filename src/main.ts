@@ -315,42 +315,43 @@ const keyboardHelp = document.querySelector<HTMLDialogElement>(
   '#keyboard-help',
 )!;
 
+
 document.addEventListener('keydown', (event) => {
-const target = event.target;
+  const target = event.target;
 
-if (
-target instanceof HTMLElement &&
-(
-target.isContentEditable ||
-target.closest(
-'input, textarea, select, button, a, dialog, [contenteditable="true"], [role="textbox"]',
-)
-)
-) {
-return;
-}
+  const isTypingInField =
+    target instanceof Element &&
+    !!target.closest(
+      'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], [role="textbox"]',
+    );
 
-// Handle ? before / because ? is Shift + / on most keyboards.
-if (event.key === '?' || (event.shiftKey && event.code === 'Slash')) {
-event.preventDefault();
+  const isDialogOpen = document.querySelector('dialog[open]') !== null;
 
-if (!keyboardHelp.open) {
-  keyboardHelp.showModal();
-}
+  if (isTypingInField || isDialogOpen) {
+    return;
+  }
 
-return;
+  // Handle ? before / because ? is Shift + / on most keyboards.
+  if (event.key === '?' || (event.shiftKey && event.code === 'Slash')) {
+    event.preventDefault();
 
-}
+    if (!keyboardHelp.open) {
+      keyboardHelp.showModal();
+    }
 
-if (
-(event.key === '/' && !event.shiftKey) ||
-((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')
-) {
-event.preventDefault();
-document.querySelector<HTMLInputElement>('#place-search')?.focus();
-return;
-}
+    return;
+  }
+
+  if (
+    (event.key === '/' && !event.shiftKey) ||
+    ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')
+  ) {
+    event.preventDefault();
+    document.querySelector<HTMLInputElement>('#place-search')?.focus();
+    return;
+  }
 });
+
 
 
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
@@ -941,8 +942,10 @@ function startMap({
   let lastAnnouncement = '';
   let lastAnnouncementTime = 0;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
+  let mapHasKeyboardFocus = false;
 
   function announceNearestPlace(): void {
+    if (!mapHasKeyboardFocus) return;
     if (announcementTimer) {
       clearTimeout(announcementTimer);
     }
@@ -958,7 +961,7 @@ function startMap({
       );
 
       const message = nearest
-        ? describeMapPlace(nearest)
+        ? displayPlaceName(nearest.place, currentLang)
         : 'No place nearby.';
 
       if (message !== lastAnnouncement) {
@@ -971,12 +974,19 @@ function startMap({
   }
 
   mapCanvas.addEventListener('focus', () => {
+    mapHasKeyboardFocus = true;
     mapCrosshair.hidden = false;
     announceNearestPlace();
   });
 
   mapCanvas.addEventListener('blur', () => {
+    mapHasKeyboardFocus = false;
     mapCrosshair.hidden = true;
+
+    if (announcementTimer) {
+      clearTimeout(announcementTimer);
+      announcementTimer = undefined;
+    }
   });
 
   mapCanvas.addEventListener('keydown', (event) => {
@@ -985,18 +995,26 @@ function startMap({
     event.preventDefault();
 
     const center = map.getCenter();
+
+    const openIds = openNowOnly
+      ? new Set(openPlaceIds(effectiveTime()))
+      : undefined;
+
+    const visiblePlaces = places.features.filter((place) =>
+      passesFilters(place, openIds),
+    );
+
     const nearest = nearestPlace(
       [center.lng, center.lat],
-      places.features,
+      visiblePlaces,
     );
 
     if (nearest) {
       selectPlace(nearest.place, mapCanvas);
     } else {
-      mapAnnouncement.textContent = 'No place nearby to select.';
+      mapAnnouncement.textContent = 'No visible place nearby to select.';
     }
   });
-
   map.on('moveend', announceNearestPlace);
 
   setUpOffline(mapRoot, places.features, (run) => {
@@ -1005,6 +1023,7 @@ function startMap({
   });
 
   let buildingPitch = initialPitch(savedView?.pitch);
+
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
     if (map.getLayer('buildings-3d')) buildingPitch = map.getPitch();
