@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkClosures, closedHeading, closedNote, closureRows, isClosedAt, type Closure } from '../src/closures.ts';
 import { eventsOnDay, eventsToShow, groupByPlace, nextChange } from '../src/events.ts';
+import { displayPlaceName } from '../src/i18n.ts';
 import type { Place } from '../src/places.ts';
 
 const at = (iso: string) => Date.parse(iso);
@@ -25,10 +26,14 @@ const fest = {
   url: 'https://example.com/notice',
 } as Closure;
 
-function place(id: string, name: string): Place {
-  return { type: 'Feature', properties: { id, name, category: 'landmark' }, geometry: { type: 'Point', coordinates: [77.89, 29.866] } };
+function place(id: string, name: string, name_hi?: string): Place {
+  return {
+    type: 'Feature',
+    properties: { id, name, ...(name_hi ? { name_hi } : {}), category: 'landmark' },
+    geometry: { type: 'Point', coordinates: [77.89, 29.866] },
+  };
 }
-const PLACES = [place('main-gate', 'Main Gate'), place('century-gate', 'Century Gate')];
+const PLACES = [place('main-gate', 'Main Gate'), place('century-gate', 'Century Gate', 'शताब्दी द्वार')];
 
 test('the real closures file is valid', () => {
   const closures = JSON.parse(readFileSync(new URL('../data/closures.json', import.meta.url), 'utf8')) as unknown;
@@ -106,6 +111,12 @@ test('rows give the place name and the note, and keep a closure whose place is g
   const [row, gone] = closureRows([gate, { ...gate, place: 'old-gate' }], PLACES, at('2026-12-20T12:00+05:30'));
   assert.deepEqual([row!.title, row!.placeName, row!.time, row!.onNow], [gate.title, 'Main Gate', 'Closed until 8:00 pm', false]);
   assert.equal(gone!.placeName, undefined);
+});
+
+test('closureRows uses getPlaceName and falls back to English when name_hi is absent', () => {
+  const [centuryRow, mainRow] = closureRows([fest, gate], PLACES, at('2026-12-20T12:00+05:30'), (p) => displayPlaceName(p, 'hi'));
+  assert.equal(centuryRow!.placeName, 'शताब्दी द्वार');
+  assert.equal(mainRow!.placeName, 'Main Gate');
 });
 
 

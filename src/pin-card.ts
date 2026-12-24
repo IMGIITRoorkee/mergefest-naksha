@@ -8,6 +8,7 @@ export function pinCardContent(
   places: readonly Place[],
   linkControl: HTMLElement,
   onRemove: () => void,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): HTMLElement {
   const content = document.createElement('div');
   content.className = 'place dropped-pin-card';
@@ -15,7 +16,7 @@ export function pinCardContent(
   const title = document.createElement('h2');
   title.textContent = 'Dropped pin';
   content.append(title);
-  const nearest = describeNearestPlace(places, pin.point);
+  const nearest = describeNearestPlace(places, pin.point, getPlaceName);
   if (nearest) {
     const line = document.createElement('p');
     line.className = 'dropped-pin-nearest';

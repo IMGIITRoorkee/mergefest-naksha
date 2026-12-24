@@ -8,7 +8,7 @@ export interface ListText<T> {
   /** The button's words, before the count. */
   label: string;
   heading(previewDay: string | null): string;
-  rows(shown: T[], places: Place[], now: number | null): EventRow[];
+  rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
 }
 
 function eventDatePicker(onChoose: (day: string | null) => void) {
@@ -78,6 +78,7 @@ export function setUpTodayList<T extends CampusEvent>(
   onChoose: (place: Place) => void,
   text: ListText<T> = { label: 'Browse events', heading: eventsHeading, rows: eventRows },
   onChooseDay?: (day: string | null) => void,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): (day: string | null) => void {
   const title = document.createElement('h2');
   title.id = `${dialog.id}-title`;
@@ -143,7 +144,7 @@ export function setUpTodayList<T extends CampusEvent>(
       empty.hidden = shown.length > 0;
     }
     list.replaceChildren(
-      ...text.rows(shown, places, previewDay ? null : now).map((row) => {
+      ...text.rows(shown, places, previewDay ? null : now, getPlaceName).map((row) => {
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.key = `${row.placeId} ${row.time} ${row.title}`;

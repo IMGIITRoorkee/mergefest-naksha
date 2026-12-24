@@ -64,6 +64,7 @@ import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
 import { formatDigipin } from './digipin.ts';
 import {
+  describeNearestPlace,
   formatPinHash,
   lookUpPin,
   pinAt,
@@ -193,12 +194,25 @@ syncLanguageUi(currentLang);
 langToggle?.addEventListener('click', () => {
   syncLanguageUi(currentLang === 'en' ? 'hi' : 'en', true);
   savedPlacesUi?.refreshLabels();
+  refreshEventLists?.(previewDay);
   for (const [id, { button }] of directoryRows) {
     const place = findPlace(id);
     if (place) button.textContent = displayPlaceName(place, currentLang);
   }
   if (!placeDetails.hidden && fallbackPlace) {
     showPlaceDetails(fallbackPlace);
+  }
+  if (!fallbackPin.hidden && fallbackDroppedPin) {
+    const nearest = fallbackPin.querySelector('.dropped-pin-nearest');
+    if (nearest) {
+      nearest.textContent =
+        describeNearestPlace(places.features, fallbackDroppedPin.point, (p) => displayPlaceName(p, currentLang)) ?? '';
+    }
+  }
+  if (!fallbackPin.hidden && fallbackListButtons.length) {
+    for (const { place, button } of fallbackListButtons) {
+      button.textContent = displayPlaceName(place, currentLang);
+    }
   }
   onLanguageChange?.();
 });
@@ -493,6 +507,8 @@ const searchResults = document.querySelector<HTMLUListElement>('#place-search-re
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
+let fallbackDroppedPin: DroppedPin | undefined;
+let fallbackListButtons: Array<{ place: Place; button: HTMLButtonElement }> = [];
 let fallbackHours: ReturnType<typeof appendHours>;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
@@ -833,12 +849,19 @@ function openFallbackPin(code: string, updateHistory = true): void {
   if ('error' in found) return showNotice(found.error);
   hidePlaceNotFound();
   if (updateHistory) rememberHash(formatPinHash(found.pin));
-  const content = pinCardContent(found.pin, places.features, createPinLinkControl(found.pin), () => {
-    clearFallbackPin();
-    history.pushState(null, '', clearedPlaceUrl(window.location));
-    lastHandledHash = window.location.hash;
-    focusWhenNoChips().focus();
-  });
+  fallbackDroppedPin = found.pin;
+  const content = pinCardContent(
+    found.pin,
+    places.features,
+    createPinLinkControl(found.pin),
+    () => {
+      clearFallbackPin();
+      history.pushState(null, '', clearedPlaceUrl(window.location));
+      lastHandledHash = window.location.hash;
+      focusWhenNoChips().focus();
+    },
+    (p) => displayPlaceName(p, currentLang),
+  );
   fallbackPin.append(content);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
@@ -874,6 +897,7 @@ function openFallbackList(list: SharedList): void {
     button.type = 'button';
     button.textContent = displayPlaceName(place, currentLang);
     button.addEventListener('click', () => openFallbackPlace(place));
+    fallbackListButtons.push({ place, button });
     const item = document.createElement('li');
     item.append(button);
     items.append(item);
@@ -895,6 +919,8 @@ function openFallbackList(list: SharedList): void {
 
 function clearFallbackPin(): void {
   buildingRequest++;
+  fallbackDroppedPin = undefined;
+  fallbackListButtons = [];
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
 }
@@ -1096,13 +1122,14 @@ function syncEventPreviewNote(): void {
 }
 
 function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
+  const getPlaceName = (p: Place) => displayPlaceName(p, currentLang);
   const setEventDay = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
-    (place) => select(place, todayButton), undefined, chooseEventDay,
+    (place) => select(place, todayButton), undefined, chooseEventDay, getPlaceName,
   );
   const setClosureDay = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
-    (place) => select(place, closedButton), closedText,
+    (place) => select(place, closedButton), closedText, undefined, getPlaceName,
   );
   refreshEventLists = (day) => {
     setEventDay(day);
@@ -1153,13 +1180,20 @@ const openListPrint = setUpPrint(printButton, places.features, async (numbered, 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   let highlight: OverviewControls['select'] | undefined;
+  let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
   const visited = new Map<string, MapResult>();
   syncOverview = next => {
     selection = next;
-    searchInput.value = next && 'properties' in next ? next.properties.name : next?.name ?? '';
+    searchInput.value = next && 'properties' in next ? displayPlaceName(next, currentLang) : next?.name ?? '';
     searchClear.hidden = !next;
     highlight?.(next);
+  };
+  onLanguageChange = () => {
+    if (selection && 'properties' in selection) {
+      searchInput.value = displayPlaceName(selection, currentLang);
+    }
+    refreshOverviewLabels?.();
   };
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
@@ -1211,10 +1245,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   // Older basemap releases have no SVG. Search and the list work independently.
   void import('./campus-overview.ts')
-    .then(({ mountOverview }) => mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters))
+    .then(({ mountOverview }) =>
+      mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters, (p) => displayPlaceName(p, currentLang)),
+    )
     .then(overview => {
       if (!overview) return;
       highlight = overview.select;
+      refreshOverviewLabels = overview.refreshLabels;
+      overview.refreshLabels();
       updateOverviewFilters = overview.filter;
       // Re-apply current filters in case categories changed while campus.svg was loading.
       overview.filter(categoryFilters);
@@ -1819,6 +1857,13 @@ function startMap({
     }
     // Only if its popup is open, not one that was closed or replaced by a pin.
     refreshPlacePopup();
+    if (pin && pinCard) {
+      const nearest = pinCard.getElement().querySelector('.dropped-pin-nearest');
+      if (nearest) {
+        nearest.textContent =
+          describeNearestPlace(places.features, pin.point, (p) => displayPlaceName(p, currentLang)) ?? '';
+      }
+    }
     if (!placeDetails.hidden && fallbackPlace) {
       showPlaceDetails(fallbackPlace);
     }
@@ -2779,7 +2824,13 @@ function startMap({
       lastHandledHash = window.location.hash;
     }
 
-    const content = pinCardContent(shown, places.features, createPinLinkControl(shown), () => removePin());
+    const content = pinCardContent(
+      shown,
+      places.features,
+      createPinLinkControl(shown),
+      () => removePin(),
+      (p) => displayPlaceName(p, currentLang),
+    );
 
     const card = new Popup({ offset: PIN_CARD_OFFSET, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false, closeOnClick: false })
       .setLngLat(shown.point)

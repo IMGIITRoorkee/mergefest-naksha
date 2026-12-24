@@ -14,8 +14,13 @@ export interface EventRow {
  * One row for each event, in the order given. `now` is null when previewing another day,
  * so nothing is marked "On now".
  */
-export function eventRows(events: CampusEvent[], places: Place[], now: number | null): EventRow[] {
-  const names = new Map(places.map((place) => [place.properties.id, place.properties.name]));
+export function eventRows(
+  events: CampusEvent[],
+  places: Place[],
+  now: number | null,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+): EventRow[] {
+  const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return events.map((event) => ({
     title: event.title,
     url: event.url,
