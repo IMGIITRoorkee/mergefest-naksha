@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CampusEvent } from '../src/events.ts';
-import { eventRows, eventsHeading } from '../src/events-today.ts';
+import { eventListText, eventRows, eventsHeading } from '../src/events-today.ts';
 import { displayPlaceName } from '../src/i18n.ts';
 import type { Place } from '../src/places.ts';
 import { setUpTodayList } from '../src/today-list.ts';
@@ -65,7 +65,7 @@ test('the heading says which day it shows', () => {
 });
 
 test('uses getPlaceName when provided and falls back to English when name_hi is absent', () => {
-  const rows = eventRows([exhibition, talk], PLACES, null, (p) => displayPlaceName(p, 'hi'));
+  const rows = eventRows([exhibition, talk], PLACES, null, [], (p) => displayPlaceName(p, 'hi'));
   assert.deepEqual(
     rows.map((row) => row.placeName),
     ['महात्मा गाँधी केन्द्रीय पुस्तकालय', 'Main Building'],
@@ -139,7 +139,7 @@ test('setUpTodayList refreshes place names live via getPlaceName while preservin
       PLACES,
       '2026-12-20',
       () => {},
-      undefined,
+      eventListText([]),
       undefined,
       (p) => displayPlaceName(p, lang),
     );
