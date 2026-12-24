@@ -650,7 +650,6 @@ test.describe('dismissed search results', () => {
 
   test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
-  await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
   await page.goto('/');
   // Until the map is there, the search box isn't listening.
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();

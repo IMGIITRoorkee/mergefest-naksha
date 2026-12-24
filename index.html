@@ -108,12 +108,12 @@
       </header>
       <div id="context-status" class="map-status" role="status"></div>
       <div
-  id="map-announcement"
-  class="visually-hidden"
-  role="status"
-  aria-live="polite"
-  aria-atomic="true"
-></div>
+        id="map-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
@@ -170,7 +170,7 @@
     <dialog id="today-list" class="place-list today-list"></dialog>
     <dialog id="closed-list" class="place-list today-list"></dialog>
     <script type="module" src="/src/main.ts"></script>
-        <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+    <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
       <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
       <ul>
         <li><kbd>Arrow keys</kbd> — Move the map</li>

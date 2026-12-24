@@ -160,19 +160,6 @@ body {
   top: 15px;
 }
 
-/* Keep screen-reader announcements visually hidden. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* The map's own ground colour, so nothing flashes when it appears. */
 #map {
   background: #f5f3ed;
