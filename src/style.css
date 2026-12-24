@@ -518,6 +518,14 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   padding-block: 6px;
 }
 
+.place-search [id^='event-result-'] {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding-block: 6px;
+}
+
 .place-search [role='option']:hover,
 .place-search [aria-selected='true'] {
   background: var(--hover);
@@ -1817,6 +1825,19 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 
 .event-list-empty {
   margin: 8px 12px;
+}
+
+.event-no-later {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .today-list li + li {

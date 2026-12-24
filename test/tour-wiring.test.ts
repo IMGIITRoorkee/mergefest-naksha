@@ -5,17 +5,35 @@ import test from 'node:test';
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const saved = readFileSync(new URL('../src/saved-places.ts', import.meta.url), 'utf8');
 
+/** The source of a function, from its name to the closing brace at its own indent. */
+function body(source: string, name: string): string {
+  const start = source.search(new RegExp(`\\n( *)function ${name}\\(`));
+  assert.notEqual(start, -1, `function ${name} not found`);
+  const indent = /\n( *)/.exec(source.slice(start))![1]!;
+  const end = source.indexOf(`\n${indent}}\n`, start + 1);
+  return source.slice(start, end);
+}
+
 test('tour stop path covers place selection, wheel, touch, Escape, drag, saved chips and stars', () => {
   assert.match(main, /function stopTour\(\): void/);
   assert.match(main, /map\.on\('dragstart', cancelTourOnMap\)/);
   assert.match(main, /addEventListener\('wheel', cancelTourOnMap/);
   assert.match(main, /getCanvas\(\)\.addEventListener\('touchstart', cancelTourOnMap/);
   assert.match(main, /event\.key === 'Escape'.*cancelTourOnMap/s);
-  assert.match(main, /function selectPlace\([\s\S]*?cancelTourOnMap\(\)/);
-  assert.match(main, /setUpSavedPlaces\([\s\S]*?cancelTourOnMap\)/);
-  assert.match(saved, /open\.addEventListener\('click', \(\) => \{ onInteract\(\); onChoose/);
+  assert.match(body(main, 'selectPlace'), /cancelTourOnMap\(\)/);
+  // The map's chips and stars; the text view's call has no tour.
+  assert.match(main, /setUpSavedPlaces\(\s*savedPlaces, savedContainer, places\.features, selectPlace,[^;]*openSavedBuilding, cancelTourOnMap,\s*\)/);
+  assert.match(saved, /open\.addEventListener\('click', \(\) => \{\s*onInteract\(\);/);
   assert.match(saved, /unstar\.addEventListener\('click', \(\) => \{\s*onInteract\(\)/);
   assert.match(saved, /button\.addEventListener\('click', \(\) => \{\s*onInteract\(\)/);
+});
+
+test('newer ways to open a place stop the tour: rooms, mapped and starred buildings, events in search', () => {
+  assert.match(main, /stopCampusTour = cancelTourOnMap;/);
+  assert.match(body(main, 'openRoom'), /^\s*function openRoom\([^)]*\): void \{\s*stopCampusTour\(\);/);
+  assert.match(body(main, 'openBuildingRooms'), /\): void \{\s*stopCampusTour\(\);/);
+  assert.match(body(main, 'selectMapped'), /\): void \{\s*cancelTourOnMap\(\);/);
+  assert.match(main, /\{ all: events, choose\(event\) \{\s*cancelTourOnMap\(\);/);
 });
 
 test('the tour camera uses an offset, which the map doesn\'t keep, and never padding', () => {

@@ -271,3 +271,40 @@ test.describe('on a touch screen', () => {
     await expect(position(page)).toHaveText(stopped);
   });
 });
+
+test('rooms from a popup (#365) and a starred building chip (#372) stop the tour', async ({ page }) => {
+  const ring = [[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]];
+  await page.route('**/buildings.json', (route) => route.fulfill({
+    json: [{ name: 'Lab Block', osm: 'way/12', geometry: { type: 'Polygon', coordinates: [ring] } }],
+  }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#apj-abdul-kalam-block');
+  const popup = page.locator('.maplibregl-popup');
+  const rooms = popup.getByRole('button', { name: 'Rooms & floors' });
+  await expect(rooms).toBeVisible();
+
+  // The popup stays open while the tour flies off, so its buttons can still be reached from the keyboard.
+  await page.getByRole('button', { name: 'Campus tour', exact: true }).click();
+  await expect(position(page)).toHaveText(playing);
+  await rooms.press('Enter');
+  await expect(position(page)).toHaveText(stopped);
+  const roomPanel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
+  await expect(roomPanel).toBeVisible();
+  // It closes at once, but is only removed a moment later, when it also focuses its button again. Wait for
+  // that, or the focus would be taken from the search box typed in next. A role locator skips a closed
+  // dialog, so this one looks for the element.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.room-panel')).toHaveCount(0);
+  await expect(rooms).toBeFocused();
+
+  await page.locator('#place-search').fill('Lab Block');
+  await page.locator('#building-result-way-12').click();
+  await popup.getByRole('button', { name: /^Add Lab Block.* to starred$/ }).click();
+  const chip = page.getByRole('list', { name: 'Starred places' }).getByRole('button', { name: /^Lab Block/ });
+  await expect(chip).toBeVisible();
+
+  await page.getByRole('button', { name: 'Play campus tour' }).click();
+  await expect(position(page)).toHaveText(playing);
+  await chip.click();
+  await expect(position(page)).toHaveText(stopped);
+});
