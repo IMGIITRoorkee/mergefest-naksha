@@ -982,6 +982,24 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
   });
 }
 
+test('search results say whether a place is open and keep up with the time', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T23:59:00+05:30') });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('em[data-state]');
+
+  await expect(status).toHaveAttribute('data-state', 'open');
+  // On a narrow phone the status goes below the name instead of squeezing it.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('combobox', { name: /search/i }).fill('state bank');
+  const bank = page.getByRole('option', { name: /State Bank of India/ });
+  expect((await bank.boundingBox())!.height).toBeLessThan(80);
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  await page.clock.fastForward('02:00');
+
+  await expect(status).toHaveAttribute('data-state', 'closed');
+});
+
 test.describe('category choice in the link', () => {
   const box = (page: import('@playwright/test').Page, name: string) =>
     page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
@@ -1017,4 +1035,21 @@ test.describe('category choice in the link', () => {
     await page.getByRole('button', { name: 'Show all' }).click();
     await expect.poll(() => categories(page)).toBe('all');
   });
+});
+
+test('search results say whether a place is open without WebGL2', async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) =>
+        args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+  await page.clock.setFixedTime(new Date('2026-12-21T12:00:00+05:30'));
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+
+  await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
+    .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });

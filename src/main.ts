@@ -29,6 +29,7 @@ import { openCategoryFilters, type CategoryFilters } from './category-filters.ts
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
 import { closedText, closureRows, isClosedAt, type Closure, type RoadClosure } from './closures.ts';
+import { placeStatus } from './place-status.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
@@ -57,7 +58,7 @@ import {
   parseIstInputValue,
 } from './open-now.ts';
 import { OpenedPlace } from './opened-place.ts';
-import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import { dateInIst, formatWeeklyHours, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import type { Photo } from './photos.ts';
@@ -1391,6 +1392,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       rememberHash(formatEventHash(event.id));
       syncFallbackFromLocation();
     } },
+    placeSearchStatus,
   );
   searchClear.addEventListener('click', () => {
     if (!selection) return;
@@ -2683,6 +2685,7 @@ function startMap({
       if (noWebgl.hidden) showLocation(searchInput);
       else syncFallbackFromLocation();
     } },
+    placeSearchStatus,
   );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
@@ -3324,6 +3327,17 @@ function isClosedNow(placeId: string, at = Date.now()): boolean {
   return isClosedAt(closures.filter((c) => c.place === placeId), at);
 }
 
+/** Whether a search result is open, by the same rules as its popup. */
+function placeSearchStatus(place: Place) {
+  return placeStatus(
+    place.properties.opening_hours,
+    closures.filter((closure) => closure.place === place.properties.id),
+    effectiveTime(),
+    holidays,
+    chosenTime !== undefined,
+  );
+}
+
 /** Places open according to their hours, excluding places closed at the same time. */
 function openPlaceIds(at: Date): string[] {
   return getOpenPlaceIds(places.features, at, holidays)
@@ -3429,19 +3443,10 @@ function appendHours(
   const updateStatus = () => {
     const isCustom = chosenTime !== undefined;
     const now = effectiveTime();
-    const status = getOpeningStatus(schedule, now, holidays, isCustom);
-    const closed = isClosedAt(placeClosures, now.getTime());
-    const text = closed ? (isCustom ? 'Closed at selected time' : 'Closed now') : status.text;
+    const status = placeStatus(raw, placeClosures, now, holidays, isCustom)!;
 
-    if (hours.textContent !== text) hours.textContent = text;
-
-    hours.dataset.state = closed
-      ? 'closed'
-      : status.isUnsure
-        ? 'unsure'
-        : status.isOpen
-          ? 'open'
-          : 'closed';
+    if (hours.textContent !== status.text) hours.textContent = status.text;
+    hours.dataset.state = status.state;
 
     const today = dateInIst(now);
     if (today === displayedDate) return;
