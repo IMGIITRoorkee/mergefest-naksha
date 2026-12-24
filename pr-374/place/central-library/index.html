@@ -22,14 +22,17 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-374/assets/index-HtTEV0HP.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/offline-CYyWPPcZ.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-374/assets/index-DnzY8_QA.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/maplibre-Bsb0QzPc.js">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-374/assets/index-D_1Hkpgn.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/i18n-DZO92tPK.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-374/assets/index-Dq5nvYS0.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/maplibre-MeSw7faQ.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/maplibre-gl-dIyVrIMD.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/closed-roads-dKuZMdm1.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-374/assets/index-D_1Hkpgn.js">
   <link rel="manifest" href="/mergefest-naksha/pr-374/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-374/place/central-library/"><meta property="og:type" content="website"><meta property="og:title" content="Mahatma Gandhi Central Library · Academic | Naksha"><meta property="og:description" content="Find Mahatma Gandhi Central Library (Academic) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-374/place/central-library/"><meta name="twitter:title" content="Mahatma Gandhi Central Library · Academic | Naksha"><meta name="twitter:description" content="Find Mahatma Gandhi Central Library (Academic) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-374/place/central-library/preview.png?v=6b2d0bddf5af762d"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-374/place/central-library/preview.png?v=6b2d0bddf5af762d"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Mahatma Gandhi Central Library</h1><p>Academic</p><p>Find Mahatma Gandhi Central Library (Academic) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
+    <div id="map-crosshair" aria-hidden="true" hidden></div>
     <div id="map-loading" class="map-loading" role="status" hidden>
       <span class="map-loading-spinner" aria-hidden="true"></span>
       <span>Loading map…</span>
@@ -107,6 +110,13 @@
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
+      <div
+        id="map-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
@@ -162,5 +172,19 @@
     </dialog>
     <dialog id="today-list" class="place-list today-list"></dialog>
     <dialog id="closed-list" class="place-list today-list"></dialog>
+    <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+      <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
+      <ul>
+        <li><kbd>Arrow keys</kbd> — Move the map</li>
+        <li><kbd>+</kbd> / <kbd>-</kbd> — Zoom in / out</li>
+        <li><kbd>Enter</kbd> — Select nearest place</li>
+        <li><kbd>/</kbd> or <kbd>Ctrl + K</kbd> — Search places</li>
+        <li><kbd>?</kbd> — Show keyboard shortcuts</li>
+        <li><kbd>Escape</kbd> — Close dialog</li>
+      </ul>
+      <form method="dialog">
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
   <a class="place-page-map-link" href="/mergefest-naksha/pr-374/" style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;padding:8px 12px;border-radius:6px">Back to the map</a></body>
 </html>
