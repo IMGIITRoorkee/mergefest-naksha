@@ -308,3 +308,42 @@ test('rooms from a popup (#365) and a starred building chip (#372) stop the tour
   await chip.click();
   await expect(position(page)).toHaveText(stopped);
 });
+
+test('a room from My rooms (#379), a named list shown on the map and a room directions link (#378) stop the tour', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('naksha.saved-rooms.v1', JSON.stringify([
+      { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'A.P.J. Abdul Kalam Block', note: '' },
+    ]));
+    localStorage.setItem('naksha.named-lists.v1', JSON.stringify([
+      { id: 'list-1', name: 'My spots', placeIds: ['main-building', 'sbi'] },
+    ]));
+  });
+  await startTour(page, 1280, 800);
+  const play = page.getByRole('button', { name: 'Play campus tour' });
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  const roomPanel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
+
+  // Checked before Escape closes anything, as Escape stops the tour too.
+  await showToolbarButton(page, 'List of places');
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await listDialog.locator('.my-rooms').getByRole('button', { name: '004 · A.P.J. Abdul Kalam Block', exact: true }).click();
+  await expect(position(page)).toHaveText(stopped);
+  await expect(roomPanel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.room-panel')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(listDialog).toBeHidden();
+
+  await play.click();
+  await expect(position(page)).toHaveText(playing);
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await listDialog.locator('summary', { hasText: 'My spots' }).click();
+  await listDialog.getByRole('button', { name: 'Show on map: My spots' }).click();
+  await expect(position(page)).toHaveText(stopped);
+
+  await play.click();
+  await expect(position(page)).toHaveText(playing);
+  await page.evaluate(() => { location.hash = '#room=apj-abdul-kalam-block/004'; });
+  await expect(roomPanel).toBeVisible();
+  await expect(position(page)).toHaveText(stopped);
+});

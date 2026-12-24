@@ -264,7 +264,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(firstDay).toHaveText(/Tue/);
 
     await page.getByRole('button', { name: 'Reset to now' }).click();
-    await expect(page).toHaveURL(/\/#sbi$/);
+    // Changing a category above put the choice in the link.
+    await expect(page).toHaveURL(/\/\?categories=all#sbi$/);
     await expect(page.locator('#open-at-banner')).toBeHidden();
     await expect(bankRow).toBeVisible();
     await expect(hours).toHaveAttribute('data-state', 'closed');
@@ -570,6 +571,8 @@ for (const view of ['search', 'list']) {
 test('Open now adds newly open matches without retyping', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
   await page.reload();
+  // Until the map is there, the search box isn't listening.
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   await page.locator('#open-now-toggle').click();
   await page.locator('#place-search').fill('State Bank');
   const results = page.locator('#place-search-results');
@@ -643,9 +646,14 @@ test.describe('recent places', () => {
   });
 });
 
-test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
+test.describe('dismissed search results', () => {
+  test.use({ startOnMap: false });
+
+  test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
-  await page.reload();
+  await page.goto('/');
+  // Until the map is there, the search box isn't listening.
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   const input = page.locator('#place-search');
   const results = page.locator('#place-search-results');
   const toggle = page.locator('#open-now-toggle');
@@ -664,6 +672,8 @@ test('Open now keeps dismissed search results closed across filter and timer upd
   await input.press('ArrowDown');
   await expect(results).toBeVisible();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
+});
+
 });
 
 test('desktop toolbar collapses into compact search bar, persists across reloads, and keeps popups clear', async ({ page }) => {
@@ -837,14 +847,14 @@ test.describe('browse rooms and floors from popup and details card', () => {
 
       await page.goto('/#sbi');
       const popup = page.locator('.maplibregl-popup');
-      const place = popup.locator('.place');
+      const content = popup.locator('.maplibregl-popup-content');
       const roomsButton = popup.getByRole('button', { name: 'Rooms & floors' });
       await expect(roomsButton).toBeVisible();
       await popup.getByText('Weekly hours', { exact: true }).click();
       await expect(popup.locator('.weekly-hours')).toHaveAttribute('open', '');
 
       // Opening Weekly hours triggers keepPopupClear in requestAnimationFrame; poll until it settles.
-      await expect.poll(() => place.evaluate((el) => {
+      await expect.poll(() => content.evaluate((el) => {
         const rect = el.getBoundingClientRect();
         const btn = el.querySelector('.place-rooms-button')!.getBoundingClientRect();
         return {
@@ -862,4 +872,184 @@ test.describe('browse rooms and floors from popup and details card', () => {
       await expect(roomsButton).toBeFocused();
     });
   }
+});
+
+test('wheel scrolling inside a tall popup scrolls to the bottom without zooming the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#central-library');
+
+  const popup = page.locator('.maplibregl-popup');
+  const content = popup.locator('.maplibregl-popup-content');
+  const closeButton = popup.locator('.maplibregl-popup-close-button');
+  const scaleBar = page.locator('.maplibregl-ctrl-scale');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+
+  // Only one scroll container (.maplibregl-popup-content) should scroll, not a nested .place box
+  const placeOverflow = await popup.locator('.place').evaluate((el) => getComputedStyle(el).overflowY);
+  expect(placeOverflow).toBe('visible');
+
+  const initialScale = (await scaleBar.textContent()) ?? '';
+  expect(initialScale.length).toBeGreaterThan(0);
+
+  const box = (await content.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 240);
+  }
+
+  const scrolled = await content.evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+
+  const reportLink = popup.locator('.place-report');
+  const reportBox = (await reportLink.boundingBox())!;
+  const contentBox = (await content.boundingBox())!;
+  expect(reportBox.y + reportBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height + 2);
+
+  // Close button remains sticky at the top of the scrolled popup
+  await expect(closeButton).toBeVisible();
+  const closeBox = (await closeButton.boundingBox())!;
+  expect(closeBox.y).toBeGreaterThanOrEqual(contentBox.y - 1);
+  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height);
+
+  // Scale bar text did not change while wheel-scrolling inside the popup
+  expect((await scaleBar.textContent()) ?? '').toBe(initialScale);
+
+  // Portrait phones (360x740 and 320x568): no horizontal overflow with Nearby open, and close button stays sticky when scrolled
+  await page.evaluate(() => localStorage.clear());
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect.poll(() => content.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  await expect(closeButton).toBeVisible();
+  const portraitContentBox = (await content.boundingBox())!;
+  const portraitCloseBox = (await closeButton.boundingBox())!;
+  expect(portraitCloseBox.y).toBeGreaterThanOrEqual(portraitContentBox.y - 1);
+  expect(portraitCloseBox.y + portraitCloseBox.height).toBeLessThanOrEqual(
+    portraitContentBox.y + portraitContentBox.height,
+  );
+
+  // Landscape phone (740x360): bottom of popup stays inside the 360px screen and scrolling reaches the bottom link
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.getBoundingClientRect().bottom <= 360)).toBe(true);
+  const landscapeBox = (await content.boundingBox())!;
+  await expect.poll(() => content.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  const landscapeReportBox = (await reportLink.boundingBox())!;
+  expect(landscapeReportBox.y + landscapeReportBox.height).toBeLessThanOrEqual(360);
+  await expect(closeButton).toBeVisible();
+  const landscapeCloseBox = (await closeButton.boundingBox())!;
+  expect(landscapeCloseBox.y).toBeGreaterThanOrEqual(landscapeBox.y - 1);
+});
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 740, height: 360 }]) {
+  test.describe(`popup on a ${viewport.width}x${viewport.height} phone`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    for (const id of ['central-library', 'govind-bhawan', 'convocation-hall', 'main-building']) {
+      test(`${id} opens with its whole popup on screen`, async ({ page }) => {
+        await page.goto(`/#${id}`);
+        const content = page.locator('.maplibregl-popup-content');
+        await expect(content).toBeVisible();
+        await expect.poll(() => content.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+        })).toBe(true);
+        // Nothing may sit on top of the close button.
+        await page.locator('.maplibregl-popup-close-button').click({ trial: true });
+      });
+    }
+  });
+}
+
+test('search results say whether a place is open and keep up with the time', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T23:59:00+05:30') });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('em[data-state]');
+
+  await expect(status).toHaveAttribute('data-state', 'open');
+  // On a narrow phone the status goes below the name instead of squeezing it.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('combobox', { name: /search/i }).fill('state bank');
+  const bank = page.getByRole('option', { name: /State Bank of India/ });
+  expect((await bank.boundingBox())!.height).toBeLessThan(80);
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  await page.clock.fastForward('02:00');
+
+  await expect(status).toHaveAttribute('data-state', 'closed');
+});
+
+test.describe('category choice in the link', () => {
+  const box = (page: import('@playwright/test').Page, name: string) =>
+    page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
+  const categories = (page: import('@playwright/test').Page) => new URL(page.url()).searchParams.get('categories');
+
+  test('follows the checkboxes and keeps the rest of the address', async ({ page }) => {
+    await page.goto('/?time=2026-12-24T10:00#central-library');
+    const entries = await page.evaluate(() => history.length);
+
+    await box(page, 'Sports').uncheck();
+
+    await expect.poll(() => categories(page)).toContain('academic');
+    expect(categories(page)).not.toContain('sports');
+    expect(new URL(page.url()).searchParams.get('time')).toBe('2026-12-24T10:00');
+    expect(new URL(page.url()).hash).toBe('#central-library');
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+  });
+
+  test('opens a shared choice without saving it over your own', async ({ page }) => {
+    await page.goto('/?categories=food');
+    await expect(box(page, 'Food')).toBeChecked();
+    await expect(box(page, 'Academic')).not.toBeChecked();
+
+    await page.goto('/');
+    await expect(box(page, 'Academic')).toBeChecked();
+    expect(categories(page)).toBeNull();
+  });
+
+  test('writes its own values for "Clear" and "Show all"', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.poll(() => categories(page)).toBe('none');
+    await page.getByRole('button', { name: 'Show all' }).click();
+    await expect.poll(() => categories(page)).toBe('all');
+  });
+});
+
+test('search results say whether a place is open without WebGL2', async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) =>
+        args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+  await page.clock.setFixedTime(new Date('2026-12-21T12:00:00+05:30'));
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+
+  await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
+    .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });

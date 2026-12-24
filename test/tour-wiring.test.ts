@@ -36,6 +36,13 @@ test('newer ways to open a place stop the tour: rooms, mapped and starred buildi
   assert.match(main, /\{ all: events, choose\(event\) \{\s*cancelTourOnMap\(\);/);
 });
 
+test('room links (#378), My rooms (#379) and search results or lists shown on the map stop the tour', () => {
+  assert.match(body(main, 'openLinkedRoom'), /if \(!place\) return false;\s*stopCampusTour\(\);\s*openRoomPanel\(/);
+  const myRooms = main.slice(main.indexOf('const myRooms'), main.indexOf('const createAddToListButton'));
+  assert.match(myRooms, /open\(room, returnFocusTo, options\) \{\s*stopCampusTour\(\);\s*openRoomPanel\(room, returnFocusTo, options\);/);
+  assert.match(body(main, 'showHighlight'), /\): void \{\s*(\/\/[^\n]*\n\s*)*cancelTourOnMap\(\);/);
+});
+
 test('the tour camera uses an offset, which the map doesn\'t keep, and never padding', () => {
   const tour = main.slice(main.indexOf('function tourOffset'), main.indexOf('function stopTour'));
   assert.match(tour, /offset: tourOffset\(\)/);

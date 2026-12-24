@@ -29,6 +29,7 @@
   </head>
   <body>
     <div id="map"></div>
+    <div id="map-crosshair" aria-hidden="true" hidden></div>
     <div id="map-loading" class="map-loading" role="status" hidden>
       <span class="map-loading-spinner" aria-hidden="true"></span>
       <span>Loading map…</span>
@@ -107,6 +108,13 @@
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
+      <div
+        id="map-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
       <section id="campus-tour" class="campus-tour" aria-label="Campus tour" hidden>
         <div aria-live="polite" aria-atomic="true">
@@ -145,11 +153,14 @@
     </section>
     <dialog id="print-picker" aria-labelledby="print-heading">
       <h2 id="print-heading">Print campus map</h2>
-      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-toolbar">
+        <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+        <button type="button" class="print-match-filters" hidden>Match current filters</button>
+      </div>
       <div class="print-options"></div>
       <div class="print-actions">
         <output></output>
-        <button type="button">Cancel</button>
+        <button type="button" class="print-cancel">Cancel</button>
         <button type="button" class="print-confirm">Print</button>
       </div>
     </dialog>
@@ -177,5 +188,19 @@
     <dialog id="today-list" class="place-list today-list"></dialog>
     <dialog id="closed-list" class="place-list today-list"></dialog>
     <script type="module" src="/src/main.ts"></script>
+    <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+      <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
+      <ul>
+        <li><kbd>Arrow keys</kbd> — Move the map</li>
+        <li><kbd>+</kbd> / <kbd>-</kbd> — Zoom in / out</li>
+        <li><kbd>Enter</kbd> — Select nearest place</li>
+        <li><kbd>/</kbd> or <kbd>Ctrl + K</kbd> — Search places</li>
+        <li><kbd>?</kbd> — Show keyboard shortcuts</li>
+        <li><kbd>Escape</kbd> — Close dialog</li>
+      </ul>
+      <form method="dialog">
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
   </body>
 </html>
