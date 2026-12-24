@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  countByCategory,
   formatPlaces,
   groupPlaces,
   placeImportance,
@@ -119,6 +120,39 @@ test('accepts, preserves and validates optional aliases', () => {
   }
 });
 
+test('accepts and preserves an optional list of buildings', () => {
+  const data = collection(place({ ...library, osm: 'way/1', buildings: ['way/1', 'relation/2'] }));
+  assert.deepEqual(validatePlaces(data), []);
+  assert.deepEqual(JSON.parse(formatPlaces(data as never)).features[0].properties.buildings, ['way/1', 'relation/2']);
+});
+
+test('rejects badly formed and repeated buildings', () => {
+  for (const buildings of ['way/1', [], {}]) {
+    assert.match(validatePlaces(collection(place({ ...library, buildings })))[0]!, /"buildings" must be a list/);
+  }
+  for (const osm of [1, 'way/0', 'node/1', '1', 'https://osm.org/way/1']) {
+    assert.match(validatePlaces(collection(place({ ...library, buildings: [osm] })))[0]!, /in "buildings" must look like/);
+  }
+  const repeated = validatePlaces(collection(place({ ...library, buildings: ['way/1', 'way/2', 'way/1'] })));
+  assert.equal(repeated.length, 1);
+  assert.match(repeated[0]!, /lists "way\/1" more than once/);
+});
+
+test('rejects a building claimed by two places, through "buildings" or "osm"', () => {
+  const far = [77.899, 29.866] as [number, number];
+  const annex = { ...library, id: 'annex', name: 'Annex' };
+  const both = validatePlaces(collection(
+    place({ ...library, buildings: ['way/1', 'way/2'] }), place({ ...annex, buildings: ['way/2'] }, far)));
+  assert.equal(both.length, 1);
+  assert.match(both[0]!, /"annex": "central-library" already lists the building "way\/2"/);
+  // Either order.
+  for (const [first, second] of [[{ buildings: ['way/2'] }, { osm: 'way/2' }], [{ osm: 'way/2' }, { buildings: ['way/2'] }]]) {
+    const errors = validatePlaces(collection(place({ ...library, ...first }), place({ ...annex, ...second }, far)));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0]!, /its "osm" is "way\/2", which .* lists as one of its buildings/);
+  }
+});
+
 test('rejects aliases shared by different places after normalizing them', () => {
   const data = collection(
     place({ ...library, aliases: ['MGCL'] }),
@@ -178,6 +212,30 @@ test('uses the campus outline for nearby places and gate tolerance', () => {
   // The inward bend leaves a false-positive pocket inside the old rectangle.
   const inwardBend = validatePlaces(collection(place(library, [77.901, 29.862])));
   assert.match(inwardBend[0]!, /outside the IITR campus/);
+});
+
+test('allows allow-listed neighbouring places inside MAP_BOUNDS while rejecting other ids at the same spot', () => {
+  const cbriSpot: [number, number] = [77.902434, 29.865075];
+  const cbri = place(
+    {
+      id: 'central-building-research-institute',
+      name: 'Central Building Research Institute',
+      category: 'academic',
+      osm: 'way/1221691528',
+      aliases: ['CSIR-CBRI', 'CBRI'],
+    },
+    cbriSpot,
+  );
+  assert.deepEqual(validatePlaces(collection(cbri)), []);
+
+  const otherAtSameSpot = place({ id: 'other-institute', name: 'Other Institute', category: 'academic' }, cbriSpot);
+  assert.match(validatePlaces(collection(otherAtSameSpot))[0]!, /outside the IITR campus/);
+
+  const outsideMapBounds = place(
+    { id: 'central-building-research-institute', name: 'Central Building Research Institute', category: 'academic' },
+    [77.209, 28.6139],
+  );
+  assert.match(validatePlaces(collection(outsideMapBounds))[0]!, /outside the map bounds/);
 });
 
 test('formats one place per line, with rounded coordinates and a fixed key order', () => {
@@ -299,4 +357,21 @@ test('skips the duplicate checks for a place with broken coordinates', () => {
   ));
   assert.equal(errors.length, 1);
   assert.match(errors[0]!, /"coordinates" must be/);
+});
+
+test('counts places per category and keeps zero for empty categories', () => {
+  const counts = countByCategory([
+    { properties: { id: 'library', name: 'Library', category: 'academic' } },
+    { properties: { id: 'lhc', name: 'LHC', category: 'academic' } },
+    { properties: { id: 'hospital', name: 'Hospital', category: 'health' } },
+  ]);
+  assert.equal(counts.academic, 2);
+  assert.equal(counts.health, 1);
+  assert.equal(counts.food, 0);
+  assert.equal(counts.bhawan, 0);
+
+  const real = JSON.parse(readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8')) as PlaceCollection;
+  const realCounts = countByCategory(real.features);
+  const total = Object.values(realCounts).reduce((sum, n) => sum + n, 0);
+  assert.equal(total, real.features.length);
 });

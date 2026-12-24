@@ -1,10 +1,14 @@
-// Checks data/places.geojson, retired place IDs, data/events.json and data/holidays.json. Run with `npm run check-data`.
-// With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
+import { indoorFiles } from './indoor.ts';
+// Checks data/places.geojson, retired place IDs, data/events.json, data/closures.json and data/holidays.json. Run with `npm run check-data`.
+// With --fix it also formats places and events (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { checkEvents } from '../src/events.ts';
+import { checkClosures, venueClosedWarnings, type Closure } from '../src/closures.ts';
+import { checkEvents, type CampusEvent } from '../src/events.ts';
+import { formatEvents } from './event-data.ts';
 import { checkHolidays } from '../src/holidays.ts';
+import { checkPhotos } from '../src/photos.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
@@ -42,6 +46,7 @@ function git(...args: string[]) {
 const data = parseJson(text, placesPath);
 reportErrors(placesPath, validatePlaces(data));
 const collection = data as PlaceCollection;
+indoorFiles(collection);
 const active = placeIds(collection);
 const retired = parseJson(readFileSync(new URL(retiredPath, root), 'utf8'), retiredPath);
 reportErrors(retiredPath, validateRetiredPlaceIds(retired, active));
@@ -75,9 +80,38 @@ const count = collection.features.length;
 console.log(`data/places.geojson is fine: ${count} places.`);
 
 const eventsPath = 'data/events.json';
-const events = parseJson(readFileSync(new URL(eventsPath, root), 'utf8'), eventsPath);
+const eventsFile = new URL(eventsPath, root);
+const eventsText = readFileSync(eventsFile, 'utf8');
+const events = parseJson(eventsText, eventsPath);
 reportErrors(eventsPath, checkEvents(events, active));
+const formattedEvents = formatEvents(events as CampusEvent[]);
+if (formattedEvents !== eventsText) {
+  if (!fix) {
+    console.error('data/events.json is valid but not in the standard layout. Run `npm run fix-data` to fix formatting, field order and sorting, then commit the result.');
+    process.exit(1);
+  }
+  writeFileSync(eventsFile, formattedEvents);
+  console.log('Rewrote data/events.json in the standard layout.');
+}
 console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);
+
+const photoFolder = new URL('public/photos/', root);
+const photoFiles = new Map(
+  (existsSync(photoFolder) ? readdirSync(photoFolder) : [])
+    .filter((name) => !name.startsWith('.'))
+    .map((name) => [name, readFileSync(new URL(name, photoFolder))] as const),
+);
+const photosPath = 'data/photos.json';
+const photos = parseJson(readFileSync(new URL(photosPath, root), 'utf8'), photosPath);
+reportErrors(photosPath, checkPhotos(photos, active, photoFiles));
+console.log(`data/photos.json is fine: ${(photos as unknown[]).length} photos.`);
+
+const closuresPath = 'data/closures.json';
+const closures = parseJson(readFileSync(new URL(closuresPath, root), 'utf8'), closuresPath);
+reportErrors(closuresPath, checkClosures(closures, active));
+console.log(`data/closures.json is fine: ${(closures as unknown[]).length} closures.`);
+// Not an error, because the event may have moved or been cancelled.
+for (const warning of venueClosedWarnings(events as CampusEvent[], closures as Closure[])) console.warn(`Warning: ${warning}`);
 
 const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);

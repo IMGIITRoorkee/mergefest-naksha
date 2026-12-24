@@ -16,7 +16,10 @@ export async function checkOsm(places: Place[], accepted: AcceptedNames, request
   const targets = places.flatMap(({ properties, geometry }) => properties.osm
     ? [{ ref: parseOsmRef(properties.osm), name: properties.name, point: geometry.coordinates }]
     : []);
-  const { elements, requests } = await lookup(targets.map(t => t.ref), request);
+  // The place's own feature is checked above, so leave it out here.
+  const buildings = places.flatMap(({ properties: { name, osm, buildings = [] } }) =>
+    buildings.filter(building => building !== osm).map(building => ({ ref: parseOsmRef(building), name })));
+  const { elements, requests } = await lookup([...targets, ...buildings].map(t => t.ref), request);
   const findings: string[] = [];
   let known = 0;
   for (const { ref, name, point } of targets) {
@@ -38,6 +41,11 @@ export async function checkOsm(places: Place[], accepted: AcceptedNames, request
       known++;
     } else {
       findings.push(`- ${link} has a different name on OSM: ${remote === null ? 'no name' : quote(remote)}.`);
+    }
+  }
+  for (const { ref: { canonical: key }, name } of buildings) {
+    if (elements.get(key) === null) {
+      findings.push(`- A building of ${quote(name)} ([${key}](https://www.openstreetmap.org/${key})) was deleted.`);
     }
   }
   const report = [

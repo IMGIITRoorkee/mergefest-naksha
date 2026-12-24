@@ -38,6 +38,25 @@ npm run build
 
 CI runs the same ones on your pull request.
 
+### Browser tests
+
+`npm test` skips the place page tests that need a browser if Chromium isn't installed, and
+`npm run build` leaves out the place pages' preview pictures. To install it and run the map checks:
+
+```sh
+npx playwright install chromium --only-shell
+npm run test:browser
+```
+
+On Linux, add `--with-deps` to the install command if you need the system libraries.
+Playwright builds the site and serves it at `127.0.0.1:4173`. Empty local tile responses
+keep the map on its small built-in style. Requests to other sites fail the test.
+To check stability, run `npm run test:browser -- --repeat-each=20 --workers=1`.
+
+On failure, download `browser-failure` from the Actions run and unzip it. Each failed
+test has a screenshot and a trace, just as in `test-results/` locally.
+Open a trace with `npx playwright show-trace path/to/trace.zip`.
+
 ## Picking an issue
 
 Issues are labelled by difficulty: [easy](https://github.com/IMGIITRoorkee/mergefest-naksha/labels/easy), [medium](https://github.com/IMGIITRoorkee/mergefest-naksha/labels/medium) and [hard](https://github.com/IMGIITRoorkee/mergefest-naksha/labels/hard).
@@ -73,6 +92,11 @@ Reviewers may ask for changes. Push new commits to the same branch instead of op
 For data, trust only OpenStreetMap and your own eyes.
 An AI tool can't tell you where the library's entrance is.
 Never copy places from Google Maps or another map.
+
+### Adding an event
+
+Use `npm run add-event` with an existing place id and Roorkee local times.
+See [Events](data/README.md#events) for an example, the fields and what belongs on the map.
 
 ### Adding or fixing a place
 

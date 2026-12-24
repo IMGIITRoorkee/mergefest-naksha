@@ -1,12 +1,16 @@
 // Events that show on places for a limited time: see data/events.json.
 
 export interface CampusEvent {
+  id: string;
   title: string;
   place: string;
   start: string;
   end: string;
   url?: string;
 }
+
+/** Closures share event timing but may refer to a stretch instead of a place. */
+export type Schedule = Pick<CampusEvent, 'start' | 'end'>;
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,18 +40,18 @@ function endForDay(start: number, end: number): number {
 }
 
 /** Whether an event is on during a day in Roorkee. Events can last several days. */
-export function belongsToDay(event: CampusEvent, day: string): boolean {
+export function belongsToDay(event: Schedule, day: string): boolean {
   const start = Date.parse(event.start);
   const end = endForDay(start, Date.parse(event.end));
   return start < istMidnight(nextDay(day)) && end > istMidnight(day);
 }
 
-function byTime(a: CampusEvent, b: CampusEvent): number {
+export function byTime(a: Schedule, b: Schedule): number {
   return Date.parse(a.start) - Date.parse(b.start) || Date.parse(a.end) - Date.parse(b.end);
 }
 
 /** What's on now and later today, sorted by time. */
-export function eventsToShow(events: CampusEvent[], now: number): CampusEvent[] {
+export function eventsToShow<T extends Schedule>(events: T[], now: number): T[] {
   const today = istDay(now);
   return events
     .filter((event) => {
@@ -58,14 +62,28 @@ export function eventsToShow(events: CampusEvent[], now: number): CampusEvent[] 
 }
 
 /** Everything on during a day, for previewing it. */
-export function eventsOnDay(events: CampusEvent[], day: string): CampusEvent[] {
+export function eventsOnDay<T extends Schedule>(events: T[], day: string): T[] {
   return events.filter((event) => belongsToDay(event, day)).sort(byTime);
 }
 
-/** Events by place id, keeping their order. */
-export function groupByPlace(events: CampusEvent[]): Map<string, CampusEvent[]> {
-  const groups = new Map<string, CampusEvent[]>();
+/** The earliest day in Roorkee strictly after `afterDay` that has an event, or null if none. */
+export function nextEventDay(events: readonly Schedule[], afterDay: string): string | null {
+  const earliest = nextDay(afterDay);
+  let best: string | null = null;
   for (const event of events) {
+    const startDay = istDay(Date.parse(event.start));
+    const candidate = startDay > earliest ? startDay : earliest;
+    if (best !== null && candidate >= best) continue;
+    if (belongsToDay(event, candidate)) best = candidate;
+  }
+  return best;
+}
+
+/** Events by place id, keeping their order. */
+export function groupByPlace<T extends { place?: string }>(events: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const event of events) {
+    if (!event.place) continue;
     const list = groups.get(event.place);
     if (list) list.push(event);
     else groups.set(event.place, [event]);
@@ -74,7 +92,7 @@ export function groupByPlace(events: CampusEvent[]): Map<string, CampusEvent[]> 
 }
 
 /** The next start, end or midnight after `now`: the next time what's shown can change. */
-export function nextChange(events: CampusEvent[], now: number): number {
+export function nextChange(events: Schedule[], now: number): number {
   let next = istMidnight(nextDay(istDay(now)));
   for (const event of events) {
     for (const time of [Date.parse(event.start), Date.parse(event.end)]) {
@@ -84,7 +102,7 @@ export function nextChange(events: CampusEvent[], now: number): number {
   return next;
 }
 
-export function isOnNow(event: CampusEvent, now: number): boolean {
+export function isOnNow(event: Schedule, now: number): boolean {
   return Date.parse(event.start) <= now && now < Date.parse(event.end);
 }
 
@@ -107,15 +125,18 @@ export function formatDay(day: string): string {
   return DATE.format(istMidnight(day));
 }
 
-/** "6:00 pm – 8:00 pm", with dates when it runs over several days: "Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm". */
-export function formatEventTime(event: CampusEvent): string {
+/** Roorkee times, with dates for multi-day events or when showing a shared event. */
+export function formatEventTime(event: Schedule, includeDate = false): string {
   const start = Date.parse(event.start);
   const end = Date.parse(event.end);
   const startDay = istDay(start);
   const endDay = istDay(end);
   // A late-night event that ends by 5 am the next day still reads as one evening.
   const lateNight = endDay === nextDay(startDay) && end - istMidnight(endDay) <= LATE_NIGHT_MS;
-  if (startDay === endDay || lateNight) return `${formatTime(event.start)} – ${formatTime(event.end)}`;
+  if (startDay === endDay || (lateNight && !includeDate)) {
+    const date = includeDate ? `${formatDay(startDay)}, ` : '';
+    return `${date}${formatTime(event.start)} – ${formatTime(event.end)}`;
+  }
   return `${formatDay(startDay)}, ${formatTime(event.start)} – ${formatDay(endDay)}, ${formatTime(event.end)}`;
 }
 
@@ -140,7 +161,7 @@ export function isRealDateTime(value: unknown): value is string {
   );
 }
 
-function isHttpsLink(value: unknown): boolean {
+export function isHttpsLink(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   try {
     return new URL(value).protocol === 'https:';
@@ -149,7 +170,8 @@ function isHttpsLink(value: unknown): boolean {
   }
 }
 
-const KNOWN_PROPERTIES = new Set(['title', 'place', 'start', 'end', 'url']);
+const KNOWN_PROPERTIES = new Set(['id', 'title', 'place', 'start', 'end', 'url']);
+const EVENT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * Checks parsed events.json and returns one message per problem.
@@ -158,15 +180,25 @@ const KNOWN_PROPERTIES = new Set(['title', 'place', 'start', 'end', 'url']);
 export function checkEvents(data: unknown, placeIds: ReadonlySet<string>): string[] {
   if (!Array.isArray(data)) return ['The file must be a list of events. Use [] for no events.'];
   const errors: string[] = [];
+  const seenIds = new Map<string, number>();
+  const seen = new Map<string, number>();
   data.forEach((item: unknown, index: number) => {
     const where = `Event ${index + 1}`;
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-      errors.push(`${where}: must be an object with a title, place, start and end.`);
+      errors.push(`${where}: must be an object with an id, title, place, start and end.`);
       return;
     }
     const event = item as Record<string, unknown>;
+    const before = errors.length;
     for (const key of Object.keys(event)) {
       if (!KNOWN_PROPERTIES.has(key)) errors.push(`${where}: unknown property "${key}".`);
+    }
+    if (typeof event.id !== 'string' || !EVENT_ID.test(event.id)) {
+      errors.push(`${where}: "id" must contain lowercase letters or digits, with optional hyphens between groups.`);
+    } else {
+      const previous = seenIds.get(event.id);
+      if (previous !== undefined) errors.push(`${where}: duplicate id "${event.id}" from Event ${previous}.`);
+      else seenIds.set(event.id, index + 1);
     }
     if (typeof event.title !== 'string' || event.title.trim() === '') {
       errors.push(`${where}: "title" is missing.`);
@@ -185,6 +217,12 @@ export function checkEvents(data: unknown, placeIds: ReadonlySet<string>): strin
     if (event.url !== undefined && !isHttpsLink(event.url)) {
       errors.push(`${where}: "url" must be a link that starts with https://.`);
     }
+    if (errors.length !== before) return;
+    const { title, place, start } = item as CampusEvent;
+    const key = JSON.stringify([title.trim(), place, Date.parse(start)]);
+    const previous = seen.get(key);
+    if (previous) errors.push(`${where}: duplicate of Event ${previous} (same title, place and start).`);
+    else seen.set(key, index + 1);
   });
   return errors;
 }
