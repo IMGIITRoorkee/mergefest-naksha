@@ -132,7 +132,7 @@ test('setUpTodayList refreshes place names live via getPlaceName while preservin
     const button = new FakeEl();
     const dialog = new FakeEl();
     dialog.id = 'today-list';
-    const refresh = setUpTodayList(
+    const { setDay } = setUpTodayList(
       button as unknown as HTMLButtonElement,
       dialog as unknown as HTMLDialogElement,
       [exhibition, talk],
@@ -151,7 +151,7 @@ test('setUpTodayList refreshes place names live via getPlaceName while preservin
     const focusedKey = firstRow.dataset.key;
 
     lang = 'hi';
-    refresh('2026-12-20');
+    setDay('2026-12-20');
     const updatedRow = list.children[0]!.children[0]!;
     assert.equal(updatedRow.children[1]!.children[1]!.textContent, '· महात्मा गाँधी केन्द्रीय पुस्तकालय');
     assert.equal(updatedRow.title, 'Exhibition, Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm, महात्मा गाँधी केन्द्रीय पुस्तकालय');

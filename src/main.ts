@@ -96,7 +96,8 @@ import { setUpOffline, type OfflineController, type OfflineStatus } from './offl
 import { setUpPrint } from './print.ts';
 import './print.css';
 import { setUpTodayList } from './today-list.ts';
-import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedBuilding, type SavedPlacesUi } from './saved-places.ts';
+import type { MyRooms } from './my-rooms.ts';
+import { openNamedPlaceLists, openSavedPlaces, openSavedRooms, setUpSavedPlaces, type SavedBuilding, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
@@ -348,8 +349,12 @@ function closeActiveRoom(): void {
 
 function openRoomPanel(
   target: { building: string; name: string; id?: string },
-  trigger: HTMLElement,
-  { updateHistory = true }: { updateHistory?: boolean } = {},
+  trigger: Pick<HTMLElement, 'focus'>,
+  { updateHistory = true, onStar, onError = (message) => { searchStatus.textContent = message; } }: {
+    updateHistory?: boolean;
+    onStar?: () => void;
+    onError?: (message: string) => void;
+  } = {},
 ): void {
   if (activeRoom && activeRoom.building === target.building && target.id !== undefined && activeRoom.select?.(target.id)) {
     if (updateHistory) rememberHash(formatRoomHash(target.building, target.id));
@@ -370,6 +375,8 @@ function openRoomPanel(
       if (activeRoom !== session || abort.signal.aborted) return;
       return showRoom(target, indoorRoot, trigger, {
         signal: abort.signal,
+        savedRooms,
+        onStar,
         shareUrl: (roomId) => roomShareUrl(window.location, target.building, roomId),
         onReady: (handle) => {
           if (activeRoom === session) session.select = handle.select;
@@ -389,7 +396,7 @@ function openRoomPanel(
     .catch(() => {
       if (activeRoom !== session || abort.signal.aborted) return;
       activeRoom = undefined;
-      searchStatus.textContent = 'Room directions unavailable. Please try again.';
+      onError('Room directions unavailable. Please try again.');
     });
 }
 
@@ -520,6 +527,17 @@ let fallbackPlace: Place | undefined;
 let mappedLabels: ReadonlyMap<string, string> | undefined;
 const savedPlaces = openSavedPlaces((id) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels));
 const namedLists = openNamedPlaceLists(resolveSavedId);
+// Undefined when localStorage is blocked: then rooms have no star and there's no My rooms.
+const savedRooms = openSavedRooms(resolveSavedId);
+const myRooms: MyRooms | undefined = savedRooms && {
+  saved: savedRooms,
+  loadIndex: loadRooms,
+  buildingName({ building, name }) {
+    const place = findPlace(building);
+    return place ? displayPlaceName(place, currentLang) : name;
+  },
+  open: openRoomPanel,
+};
 const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
@@ -981,6 +999,7 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
     window.history.replaceState(window.history.state, '', url);
   }
   syncChosenTimeUi();
+  refreshClosureTime?.(chosenTime?.getTime() ?? null);
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
     refreshTextDirectory();
@@ -1136,22 +1155,26 @@ function syncEventPreviewNote(): void {
 
 function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
   const getPlaceName = (p: Place) => displayPlaceName(p, currentLang);
-  const setEventDay = setUpTodayList(
+  const eventList = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
     (place) => select(place, todayButton), eventListText(closures), chooseEventDay, getPlaceName,
   );
-  const setClosureDay = setUpTodayList(
+  const closureList = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
-    (place) => select(place, closedButton), closedText, undefined, getPlaceName,
+    (place) => select(place, closedButton), closedText, undefined, getPlaceName, chosenTime?.getTime() ?? null,
   );
   refreshEventLists = (day) => {
-    setEventDay(day);
-    setClosureDay(day);
+    eventList.setDay(day);
+    closureList.setDay(day);
+  };
+  refreshClosureTime = (time) => {
+    closureList.setTime(time);
   };
   todayButton.disabled = false;
 }
 
 let refreshEventLists: ((day: string | null) => void) | undefined;
+let refreshClosureTime: ((time: number | null) => void) | undefined;
 
 function syncEventDayFromLocation(): void {
   const day = previewDayFrom(location.search);
@@ -1212,7 +1235,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
     { available: () => false, show: () => {} },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
-    (p) => displayPlaceName(p, currentLang));
+    (p) => displayPlaceName(p, currentLang), undefined, myRooms);
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), (code) => openFallbackPin(lookUpPin(code)), (p) => displayPlaceName(p, currentLang),
@@ -2197,6 +2220,7 @@ function startMap({
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
+    myRooms,
   );
   setUpEventLists(selectPlace);
 
@@ -2465,7 +2489,11 @@ function startMap({
 
   /** The places with a red ring: closed at the effective time, or closed on the previewed day. A closure that hasn't started has none. */
   function closedPlaces(): PlaceCollection {
-    const now = effectiveTime().getTime();
+    if (chosenTime) {
+      const now = chosenTime.getTime();
+      return { ...places, features: places.features.filter((place) => isClosedNow(place.properties.id, now)) };
+    }
+    const now = Date.now();
     return { ...places, features: places.features.filter((place) => (previewDay ? closureWatch.at(place.properties.id) : isClosedNow(place.properties.id, now))) };
   }
 
@@ -3050,15 +3078,17 @@ function openPlaceIds(at: Date): string[] {
 
 /** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
 function placeClosedNote(place: Place): HTMLElement | undefined {
+  if (chosenTime) {
+    const now = chosenTime.getTime();
+    const here = eventsToShow(closures, now).filter((closure) => closure.place === place.properties.id);
+    return here.length ? closureNote(here, now) : undefined;
+  }
   if (previewDay) {
     const here = closureWatch.at(place.properties.id);
     return here && closureNote(here, null);
   }
-  const now = effectiveTime().getTime();
-  const here = chosenTime
-    ? eventsToShow(closures, now).filter((closure) => closure.place === place.properties.id)
-    : closureWatch.at(place.properties.id);
-  return here?.length ? closureNote(here, now) : undefined;
+  const here = closureWatch.at(place.properties.id);
+  return here?.length ? closureNote(here, Date.now()) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */
