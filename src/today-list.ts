@@ -1,6 +1,6 @@
 // The "What's on" button and its list of the day's events.
 import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type CampusEvent } from './events.ts';
-import { eventRows, eventsHeading, type EventRow } from './events-today.ts';
+import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
@@ -99,7 +99,7 @@ export function setUpTodayList<T extends CampusEvent>(
   places: Place[],
   previewDay: string | null,
   onChoose: (place: Place) => void,
-  text: ListText<T> = { label: 'Browse events', heading: eventsHeading, rows: eventRows },
+  text: ListText<T>,
   onChooseDay?: (day: string | null) => void,
   previewTime: number | null = null,
 ): { setDay(day: string | null): void; setTime(time: number | null): void } {
@@ -191,6 +191,14 @@ export function setUpTodayList<T extends CampusEvent>(
           badge.className = 'place-event-now';
           badge.textContent = 'On now';
           choose.append(badge);
+        }
+        if (row.note) {
+          const note = document.createElement('span');
+          note.className = 'event-venue-closed';
+          note.textContent = row.note;
+          choose.title += `. ${row.note}`;
+          // The space keeps the note apart from the place's name for a screen reader.
+          choose.append(' ', note);
         }
         choose.addEventListener('click', () => {
           dialog.close();

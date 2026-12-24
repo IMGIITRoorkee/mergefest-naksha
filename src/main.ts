@@ -33,6 +33,7 @@ import { closedText, isClosedAt, type Closure } from './closures.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
+import { eventListText } from './events-today.ts';
 import { formatEventHash, resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
 import { eventsToShow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
@@ -1111,7 +1112,7 @@ function syncEventPreviewNote(): void {
 function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
   const eventList = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
-    (place) => select(place, todayButton), undefined, chooseEventDay,
+    (place) => select(place, todayButton), eventListText(closures), chooseEventDay,
   );
   const closureList = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
@@ -2446,6 +2447,12 @@ function startMap({
 
   const GAP = 8;
 
+  /** What a popup that can't clear everything still has to stay clear of. The small map controls may overlap it. */
+  function wholeOnScreenCovers(): DOMRect[][] {
+    const card = mapTools.getBoundingClientRect();
+    return [[card, legend.getBoundingClientRect()], [card]].map((covers) => covers.filter((c) => c.width && c.height));
+  }
+
   /** How far the popup must move to be on screen and clear of the map overlays. */
   function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
     const element = popup.getElement();
@@ -2469,7 +2476,7 @@ function startMap({
     }
     return fullOnly
       ? fullPopupShift(box, covers, { width, height }, GAP)
-      : popupShift(box, essential, covers, { width, height }, GAP);
+      : popupShift(box, essential, covers, { width, height }, GAP, wholeOnScreenCovers());
   }
 
   /** Moves the map just enough to show the whole popup. */
@@ -2504,7 +2511,11 @@ function startMap({
       // On landscape phones, compact tools sit to the left of the popup rather than above it.
       // The 12 px is the popup's tip.
       const landscapePhone = window.matchMedia('(max-width: 800px) and (max-height: 500px) and (orientation: landscape)').matches;
-      const clearance = landscapePhone ? 56 : top;
+      // In portrait, stay below the closed Categories card too, or it covers the close button.
+      // An open one is too tall to make room for.
+      const categories = legend.getBoundingClientRect().bottom;
+      const belowCategories = categories < map.getContainer().clientHeight / 3 ? Math.ceil(categories) + GAP : top;
+      const clearance = landscapePhone ? 56 : Math.max(top, belowCategories);
       const room = map.getContainer().clientHeight - clearance - GAP - 12;
       content.style.maxHeight = `${Math.max(room, 100)}px`;
       shift = fit();
@@ -3027,7 +3038,7 @@ function placeEvents(place: Place): HTMLElement | undefined {
   if (!here) return undefined;
   const heading = selected ? 'Shared event' : previewDay ? formatDay(previewDay) : 'Today';
   const link = placeShareUrl(location, place.properties.id);
-  return eventList(here, heading, previewDay && !selected ? null : Date.now(), place.properties.name, link, selected !== undefined);
+  return eventList(here, heading, previewDay && !selected ? null : Date.now(), place.properties.name, link, selected !== undefined, closures);
 }
 
 /** Swaps a place's event list for an up-to-date one, so ended events go and "On now" moves on. */
