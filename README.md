@@ -315,9 +315,15 @@ The Publish site workflow pushes the built site to the `gh-pages` branch, so kee
 
 Before tiling, the build collects named campus building outlines in `map/buildings.json`. It uses the same names as the tiles, excluding houses and private buildings. Search fetches this file on first focus and skips OSM IDs already in the directory.
 
-The same step writes `map/map-search.json` for named roads, paths, gates and landmarks. It clips ways to campus and groups connected sections before tiling. Search loads this index on the first nonempty query and checks the current directory again so a new listing takes precedence between map builds.
+The same step writes `map/map-search.json` for named roads, paths, gates and landmarks. It clips ways to campus and groups connected sections before tiling. Search loads this index on the first nonempty query. The browser filters out matches in the current directory so removing an alias or renaming a place can reveal a landmark without rebuilding tiles.
 
-The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped. Place dots are kept separate so that editing a place doesn't require rebuilding the map.
+The same build generates `public/map/campus.svg` from the campus boundary and the filtered roads, paths and buildings. It must be under 100 KB gzipped.
+
+Pages and PR previews compare `map/inputs.sha256` with the current inputs before reusing a map. A missing or different fingerprint triggers a rebuild. The fingerprint covers the map builder, campus boundary, classification inputs (place coordinates, category and OSM reference) and font ranges required by place names. Hours, aliases and README edits can reuse the map. Keep [the input list](scripts/map-inputs.ts) up to date when adding a map dependency.
+
+After a fresh build passes on `main`, Pages attaches the clipped `campus.osm.pbf` and its `source.json` manifest to the basemap release. PRs have read-only access. If Geofabrik connection retries fail, previews and ordinary pushes can rebuild from that extract. Its SHA-256 and Osmium strategy must match, its bounds must cover `TILE_BOUNDS`, and its OSM replication timestamp must be within the past 14 days. That allows one missed Sunday refresh. Scheduled and manual refreshes always require a fresh download.
+
+The job summary shows the source and data date. Fallback builds run the same checks and can deploy, but they never create a release. Previews skip published maps marked as fallback. To test locally, set `OSM_SAVE_EXTRACT` to an absolute path ending in `campus.osm.pbf` outside the checkout and run `npm run build:map` with `OSM_PBF` unset. Copy `public/map/source.json` beside the extract. Run again with `OSM_REGION_URL=http://127.0.0.1:9` and `OSM_FALLBACK_URL=file:///absolute/path/to/that/directory`. The font downloads still need network access.
 
 The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map when the index is available. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map -- --allow-legacy`. Rebuild archives that lack the building index. The legacy flag allows missing `campus.svg` and `map-search.json` files in older archives.
 

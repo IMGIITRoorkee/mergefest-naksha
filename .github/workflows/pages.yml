@@ -46,29 +46,34 @@ jobs:
         run: npx playwright install-deps chromium
       # Raise the number in BASEMAP (top of this file) when check:map needs something older tiles don't have.
       # The next publish then builds new ones instead of failing on the old.
-      - name: Find the last checked basemap
+      - name: Check the last basemap against the current inputs
         id: map
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith(env.BASEMAP + "-"))][0].tagName // ""')
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [[ -z "$tag" || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "rebuild=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          set -o pipefail
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith(env.BASEMAP + "-"))][0].tagName // ""')
+          if [[ -n "$tag" ]] && gh release download "$tag" -p map.tar.gz && \
+            tar -xOzf map.tar.gz map/inputs.sha256 | node scripts/map-inputs.ts
+          then
+            mkdir -p public
+            tar -xzf map.tar.gz -C public
+            npm run check:map
+          else
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+            if [[ -n "$tag" ]]; then
+              echo "extract=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag" >> "$GITHUB_OUTPUT"
+            fi
           fi
       - if: steps.map.outputs.rebuild == 'true'
         uses: ./.github/actions/build-map
-      - if: steps.map.outputs.rebuild != 'true'
-        name: Restore checked tiles
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.map.outputs.tag }}
-        run: |
-          gh release download "$TAG" -p map.tar.gz
-          mkdir -p public
-          tar -xzf map.tar.gz -C public
-          # The last published archive may predate campus.svg. Fresh builds require it.
-          npm run check:map -- --allow-legacy
+          OSM_FALLBACK_URL: ${{ steps.map.outputs.extract }}
+          OSM_SAVE_EXTRACT: ${{ runner.temp }}/campus.osm.pbf
       - run: npm test
       - uses: actions/cache@v4
         with:
@@ -83,13 +88,19 @@ jobs:
           # address, for sharp Esri satellite photos. Without it, Sentinel-2.
           VITE_ESRI_KEY: ${{ secrets.ESRI_KEY }}
         run: npm run build -- --base "/${{ github.event.repository.name }}/"
-      - if: steps.map.outputs.rebuild == 'true'
+      - if: steps.map.outputs.rebuild == 'true' && github.ref == 'refs/heads/main'
         name: Save the checked basemap
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$(jq -r '.source' public/map/source.json)" == fallback ]]; then
+            echo "Keeping the last fresh basemap release."
+            exit 0
+          fi
+          jq -e '.source == "geofabrik"' public/map/source.json >/dev/null
           tar -czf map.tar.gz -C public map
           gh release create "$BASEMAP-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
+            "$RUNNER_TEMP/campus.osm.pbf" public/map/source.json \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4

@@ -14,6 +14,7 @@ import { join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { escapeHtml, retiredPageHtml } from './place-page-html.ts';
 import { placePreviewReadinessError } from './place-preview-readiness.ts';
+import { previewRendererFingerprint } from './preview-renderer-inputs.ts';
 import { CATEGORIES, type Category } from '../src/categories.ts';
 import { validateRetiredPlaceIds } from '../src/place-ids.ts';
 
@@ -70,27 +71,8 @@ function validPreview(path: string): boolean {
   );
 }
 
-const rendererFiles = [
-  'src/basemap.ts',
-  'src/categories.ts',
-  'src/main.ts',
-  'src/spread-dots.ts',
-  'src/building-highlight.ts',
-  'src/building-use.ts',
-  'src/i18n.ts',
-  'src/campus.ts',
-  'src/style.css',
-  'scripts/build-place-pages.ts',
-  'index.html',
-  'vite.config.ts',
-];
 const tilesHash = tileFingerprint();
-const rendererHash = createHash('sha256');
-for (const file of rendererFiles) {
-  rendererHash.update(file);
-  rendererHash.update(readFileSync(file));
-}
-const rendererDigest = rendererHash.digest('hex');
+const rendererDigest = previewRendererFingerprint();
 if (existsSync(output)) rmSync(output, { recursive: true, force: true });
 
 for (const place of places.features) {

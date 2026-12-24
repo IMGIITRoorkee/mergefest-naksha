@@ -1,14 +1,15 @@
 import { CATEGORIES } from './categories.ts';
 import { groupPlaces, type Place } from './places.ts';
 
-function addOption(parent: HTMLElement, text: string): HTMLInputElement {
+function addOption(parent: HTMLElement, text: string): { input: HTMLInputElement; labelText: Text } {
   const label = document.createElement('label');
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.className = 'category-filter-checkbox';
-  label.append(input, text);
+  const labelText = document.createTextNode(text);
+  label.append(input, labelText);
   parent.append(label);
-  return input;
+  return { input, labelText };
 }
 
 // A category and Select all both reflect the state of their individual places.
@@ -23,24 +24,30 @@ function linkGroup(toggle: HTMLInputElement, children: HTMLInputElement[]): () =
   };
 }
 
-export function createPrintPicker(places: Place[], onPrint: (ids: Set<string>) => void): () => void {
+export function createPrintPicker(
+  places: Place[],
+  onPrint: (ids: Set<string>) => void,
+  placeLabel: (place: Place) => string = (place) => place.properties.name,
+): (selectedIds?: ReadonlySet<string>) => void {
   const dialog = document.querySelector<HTMLDialogElement>('#print-picker')!;
   const all = dialog.querySelector('input')!;
   const list = dialog.querySelector<HTMLElement>('.print-options')!;
   const count = dialog.querySelector('output')!;
   const print = dialog.querySelector<HTMLButtonElement>('.print-confirm')!;
   const inputs: HTMLInputElement[] = [];
+  const optionRows: { place: Place; labelText: Text }[] = [];
   const updates = groupPlaces(places).map(({ category, places }) => {
     const { label, color, darkColor } = CATEGORIES[category];
     const group = document.createElement('div');
-    const toggle = addOption(group, label);
+    const { input: toggle } = addOption(group, label);
     const heading = toggle.parentElement!;
     heading.className = 'legend-item';
     heading.style.setProperty('--dot-light', color);
     heading.style.setProperty('--dot-dark', darkColor);
-    const children = places.map(({ properties }) => {
-      const input = addOption(group, properties.name);
-      input.value = properties.id;
+    const children = places.map((place) => {
+      const { input, labelText } = addOption(group, placeLabel(place));
+      input.value = place.properties.id;
+      optionRows.push({ place, labelText });
       return input;
     });
     list.append(group);
@@ -64,9 +71,10 @@ export function createPrintPicker(places: Place[], onPrint: (ids: Set<string>) =
     onPrint(ids);
   });
 
-  return () => {
+  return (selectedIds?: ReadonlySet<string>) => {
     if (dialog.open) return;
-    for (const input of inputs) input.checked = true;
+    for (const { place, labelText } of optionRows) labelText.data = placeLabel(place);
+    for (const input of inputs) input.checked = selectedIds ? selectedIds.has(input.value) : true;
     sync();
     dialog.showModal();
     list.scrollTop = 0;

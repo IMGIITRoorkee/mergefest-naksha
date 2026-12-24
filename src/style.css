@@ -197,11 +197,17 @@ body {
 }
 
 .campus-tour {
+  /* Raised above the map's credit on a phone. */
+  --tour-bottom: 12px;
   position: fixed;
   z-index: 3;
   left: 12px;
-  bottom: 12px;
+  bottom: var(--tour-bottom);
+  flex-direction: column;
+  box-sizing: border-box;
   max-width: min(320px, calc(100vw - 24px));
+  /* No taller than the room below the title card. The description scrolls instead. */
+  max-height: calc(100dvh - var(--below-tools, 12px) - var(--tour-bottom));
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -210,11 +216,18 @@ body {
   box-shadow: 0 2px 12px #0003;
 }
 
+/* Not on .campus-tour itself, which would override hidden. */
+.campus-tour:not([hidden]) { display: flex; }
+
 body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 
 .campus-tour h2,
 .campus-tour p { margin: 0 0 6px; }
-.campus-tour div { display: flex; flex-wrap: wrap; gap: 5px; }
+.campus-tour > div:first-child { display: flex; flex-direction: column; min-height: 0; }
+.campus-tour > div:last-child { display: flex; flex: none; flex-wrap: wrap; gap: 5px; }
+.campus-tour h2,
+#tour-position { flex: none; }
+#tour-description { min-height: 0; overflow-y: auto; }
 
 .map-status:not([hidden]) {
   display: flex;
@@ -306,6 +319,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .title-card {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
@@ -313,6 +327,14 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.map-tools:not(.compact) #more-button {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: 0.875rem;
+  padding: 3px 10px;
 }
 
 #title-panel:not([hidden]) {
@@ -337,6 +359,30 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.offline-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.offline-status[hidden] {
+  display: none;
+}
+
+.title-card .offline-status button {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
 .place-search {
@@ -464,6 +510,12 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   flex: none;
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+.place-search [id^='room-result-'] {
+  display: grid;
+  grid-template-columns: fit-content(35%) 1fr;
+  padding-block: 6px;
 }
 
 .place-search [role='option']:hover,
@@ -1015,11 +1067,28 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   display: none;
 }
 
+:root[data-desktop-compact='true'] .map-tools,
 .map-tools.compact {
   display: flex;
   flex-direction: column;
   width: 336px;
   max-height: calc(100dvh - 64px);
+}
+
+:root[data-desktop-compact='true'] .title-card {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: start;
+  padding: 8px;
+}
+
+:root[data-desktop-compact='true'] #more-button {
+  display: inline-block;
+}
+
+:root[data-desktop-compact='true'] #title-panel {
+  display: none;
 }
 
 .map-tools[hidden] {
@@ -1369,10 +1438,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 
 @media (max-width: 500px) {
   .campus-tour {
-    left: 12px;
     right: 12px;
-    bottom: 12px;
-    box-sizing: border-box;
     max-width: none;
   }
 
@@ -1555,6 +1621,15 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 @media (max-height: 500px) {
+  /* Wide enough for the controls on one row, with a smaller title: room is left for the description. */
+  .campus-tour {
+    max-width: min(400px, calc(100vw - 24px));
+  }
+
+  .campus-tour h2 {
+    font-size: 18px;
+  }
+
   .place:has(.weekly-hours[open]) {
     line-height: 16px;
   }

@@ -9,66 +9,21 @@ const placeNames = new Map((JSON.parse(readFileSync(new URL('../../data/places.g
 }).features.map(({ properties }) => [properties.id, properties.name]));
 const sizes = [[1280, 800], [740, 360], [360, 740]] as const;
 
-async function startTour(page: Page, width: number, height: number): Promise<void> {
+// Stops are framed at once and the map doesn't keep turning, which is slow to draw without a GPU.
+// One test below flies, to cover the animated camera.
+test.use({ reducedMotion: 'reduce' });
+
+const position = (page: Page) => page.locator('#tour-position');
+// A slow runner may reach the 8-second step to the next stop, so the stop number isn't checked.
+const stopped = /^Stopped\. Stop \d of 8$/;
+const playing = /^Stop \d of 8$/;
+
+async function startTour(page: Page, width: number, height: number, stop = 1): Promise<void> {
   await page.setViewportSize({ width, height });
-  await page.goto('/?tour=1');
-  await expect(page.locator('#tour-title')).toHaveText('Main Gate');
+  await page.goto(`/?tour=${stop}`);
+  await expect(page.locator('#tour-title')).toHaveText(tourStops[stop - 1]!.title);
   await expect(page.locator('#campus-tour')).toBeVisible();
 }
-
-test('tour sits at the bottom on phone sizes and keeps Main Gate above the card', async ({ page }) => {
-  for (const [width, height] of [[360, 740], [740, 360], [1280, 800]] as const) {
-    await startTour(page, width, height);
-    const card = await page.locator('#campus-tour').boundingBox();
-    expect(card).not.toBeNull();
-    expect(card!.y + card!.height).toBeLessThanOrEqual(height);
-    if (width <= 500) expect(card!.y).toBeGreaterThan(height / 2);
-    // The map's credit stays in view, above or beside the card.
-    const credit = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
-    const overlaps = credit.x < card!.x + card!.width && credit.x + credit.width > card!.x
-      && credit.y < card!.y + card!.height && credit.y + credit.height > card!.y;
-    expect(overlaps, `credit ${JSON.stringify(credit)} under the card ${JSON.stringify(card)}`).toBe(false);
-    await page.screenshot({ path: `test-results/tour-${width}x${height}.png` });
-  }
-});
-
-test('tour button is in title card and hidden in the no-WebGL view', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('.title-card #tour-open')).toBeVisible();
-  await page.addInitScript(() => {
-    const canvas = HTMLCanvasElement.prototype;
-    canvas.getContext = new Proxy(canvas.getContext, {
-      apply: (get, el, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, el, args),
-    });
-  });
-  await page.reload();
-  await expect(page.locator('#no-webgl')).toBeVisible();
-  await expect(page.locator('#tour-open')).toBeHidden();
-});
-
-test('stopping the tour by Escape or wheel updates the live stop text', async ({ page }) => {
-  await startTour(page, 360, 740);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#tour-position')).toHaveText('Stopped. Stop 1 of 8');
-  await page.getByRole('button', { name: 'Play campus tour' }).click();
-  await page.locator('#map canvas').dispatchEvent('wheel', { deltaY: 100 });
-  await expect(page.locator('#tour-position')).toHaveText('Stopped. Stop 1 of 8');
-});
-
-test('the place list stops the tour', async ({ page }) => {
-  await startTour(page, 1280, 800);
-  await page.getByRole('button', { name: 'List of places' }).click();
-  await page.getByRole('dialog', { name: 'List of places' }).getByRole('button', { name: 'Main Gate', exact: true }).click();
-  await expect(page.locator('#tour-position')).toHaveText('Stopped. Stop 1 of 8');
-});
-
-test('drag stops the tour', async ({ page }) => {
-  await startTour(page, 1280, 800);
-  await page.locator('#map canvas').dispatchEvent('mousedown', { button: 0, clientX: 600, clientY: 500 });
-  await page.locator('#map canvas').dispatchEvent('mousemove', { buttons: 1, clientX: 640, clientY: 520 });
-  await page.locator('#map canvas').dispatchEvent('mouseup', { button: 0, clientX: 640, clientY: 520 });
-  await expect(page.locator('#tour-position')).toHaveText('Stopped. Stop 1 of 8');
-});
 
 /** Where a place's dot is on screen: its label is anchored there, even while the label itself is hidden. */
 async function dotOf(page: Page, name: string): Promise<{ x: number; y: number }> {
@@ -99,69 +54,179 @@ async function stopPlacement(page: Page, name: string) {
   };
 }
 
-test.describe('the tour camera', () => {
-  test.use({ reducedMotion: 'reduce' });
+const centredStop = { inFreeArea: true, centred: true, underCards: [] };
 
-  for (const [width, height] of sizes) {
-    test(`centres every stop in the map that the cards leave free at ${width}×${height}`, async ({ page }) => {
-      await startTour(page, width, height);
-      await page.getByRole('button', { name: 'Pause campus tour' }).click();
-      for (const stop of tourStops) {
-        await expect(page.locator('#tour-title')).toHaveText(stop.title);
-        const name = placeNames.get(stop.placeId)!;
-        await expect.poll(() => stopPlacement(page, name), { message: stop.title })
-          .toMatchObject({ inFreeArea: true, centred: true, underCards: [] });
-        if (stop.placeId === 'main-building' || stop.placeId === 'lecture-hall-complex') {
-          await page.screenshot({ path: `test-results/tour-${stop.placeId}-${width}x${height}.png` });
-        }
-        await page.getByRole('button', { name: 'Next tour stop' }).click();
-      }
+/**
+ * Since #339 there is a More button on a laptop too, where it folds the toolbar away. Only press it when
+ * the button needed is hidden: then it is a phone's More menu.
+ */
+async function showToolbarButton(page: Page, name: string): Promise<void> {
+  if (!await page.getByRole('button', { name, exact: true }).isVisible()) await page.getByRole('button', { name: 'More', exact: true }).click();
+}
+
+/** Whether the card, its title and its controls are whole on screen and below the title card. */
+async function cardFits(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const card = box('#campus-tour');
+    const inCard = (part: DOMRect) => part.top >= card.top && part.bottom <= card.bottom;
+    return {
+      onScreen: card.top >= 0 && card.bottom <= innerHeight,
+      belowTitleCard: card.top >= box('.map-tools').bottom,
+      titleShown: inCard(box('#tour-title')),
+      controlsShown: inCard(box('#campus-tour > div:last-child')),
+      someDescriptionShown: box('#tour-description').height >= 16,
+    };
+  });
+}
+const fittingCard = { onScreen: true, belowTitleCard: true, titleShown: true, controlsShown: true, someDescriptionShown: true };
+
+for (const [width, height] of sizes) {
+  test(`at ${width}×${height} the card sits at the bottom clear of the credit and fits on screen, and every stop is centred in the free map`, async ({ page }) => {
+    await startTour(page, width, height);
+    await page.getByRole('button', { name: 'Pause campus tour' }).click();
+
+    const card = (await page.locator('#campus-tour').boundingBox())!;
+    // Held at the bottom, however long the description: just above the credit on a phone.
+    expect(card.y + card.height).toBeLessThanOrEqual(height);
+    expect(card.y + card.height).toBeGreaterThan(height - 60);
+    const credit = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
+    const overlaps = credit.x < card.x + card.width && credit.x + credit.width > card.x
+      && credit.y < card.y + card.height && credit.y + credit.height > card.y;
+    expect(overlaps, `credit ${JSON.stringify(credit)} under the card ${JSON.stringify(card)}`).toBe(false);
+
+    for (const stop of tourStops) {
+      await expect(page.locator('#tour-title')).toHaveText(stop.title);
+      // A long description scrolls inside the card, so its top isn't cut off on a low screen like 740×360.
+      expect(await cardFits(page), stop.title).toEqual(fittingCard);
+      await expect.poll(() => stopPlacement(page, placeNames.get(stop.placeId)!), { message: stop.title }).toMatchObject(centredStop);
+      await page.getByRole('button', { name: 'Next tour stop' }).click();
+    }
+  });
+}
+
+test.describe('with motion', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('flies to a stop, aims again when a card grows on the way, and turns around the stop', async ({ page }) => {
+    // Here the stop is far from the middle of the map, so turning around the middle would carry it off.
+    await startTour(page, 1024, 600);
+    await page.getByRole('button', { name: 'Pause campus tour' }).click();
+    await page.getByRole('button', { name: 'Next tour stop' }).click();
+    // While the map flies, a notice makes the title card taller.
+    await page.evaluate(() => {
+      const notice = document.querySelector<HTMLElement>('#place-notice')!;
+      notice.textContent = 'A notice that arrives while the map is flying to the next stop.';
+      notice.hidden = false;
     });
-  }
+    const name = placeNames.get(tourStops[1]!.placeId)!;
+    await expect(page.locator('#tour-title')).toHaveText(tourStops[1]!.title);
+    await expect.poll(() => stopPlacement(page, name)).toMatchObject(centredStop);
 
-  test('leaves nothing on the map: after the tour, Post Office opens where it does without one', async ({ page }) => {
-    async function openPostOffice(): Promise<{ x: number; y: number }> {
-      const more = page.getByRole('button', { name: 'More' });
-      if (await more.isVisible()) await more.click();
-      await page.getByRole('button', { name: 'List of places' }).click();
-      await page.getByRole('dialog', { name: 'List of places' }).getByRole('button', { name: 'Post Office', exact: true }).click();
-      await expect(page.locator('.maplibregl-popup')).toBeVisible();
-      // Once the popup has moved the map clear of the cards, the dot stays put.
-      let last = '';
-      await expect.poll(async () => {
-        const now = JSON.stringify(await dotOf(page, 'Post Office'));
-        const settled = now === last;
-        last = now;
-        return settled;
-      }, { intervals: [250] }).toBe(true);
-      const { x, y } = JSON.parse(last) as { x: number; y: number };
-      return { x: Math.round(x), y: Math.round(y) };
-    }
-    for (const [width, height] of [[1280, 800], [360, 740]] as const) {
-      await page.setViewportSize({ width, height });
-      await page.goto('/');
-      const withoutTour = await openPostOffice();
-      await page.goto('/?tour=2');
-      await expect(page.locator('#tour-title')).toHaveText(tourStops[1]!.title);
-      await page.getByRole('button', { name: 'Stop campus tour' }).click();
-      await expect(page.locator('#campus-tour')).toBeHidden();
-      expect(await openPostOffice(), `${width}×${height}`).toEqual(withoutTour);
-    }
+    // The map turning shows in the other dots, which move around the stop.
+    const otherDots = () => page.locator('.fallback-label').evaluateAll((labels: HTMLElement[], stop) =>
+      labels.filter((label) => label.textContent !== stop).map((label) => ({ x: parseFloat(label.style.left), y: parseFloat(label.style.top) })), name);
+    const facing = await otherDots();
+    await page.getByRole('button', { name: 'Play campus tour' }).click();
+    await expect.poll(async () => Math.max(...(await otherDots()).map(({ x, y }, i) => Math.hypot(x - facing[i]!.x, y - facing[i]!.y))),
+      { message: 'the map turns a few degrees' }).toBeGreaterThan(20);
+    expect(await stopPlacement(page, name)).toMatchObject(centredStop);
   });
 });
 
-test('Stop pressed with the keyboard gives the focus back to the Campus tour button', async ({ page }) => {
+test('tour button is in title card and hidden in the no-WebGL view', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.title-card #tour-open')).toBeVisible();
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (get, el, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, el, args),
+    });
+  });
+  await page.reload();
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await expect(page.locator('#tour-open')).toBeHidden();
+});
+
+test('Escape, the wheel, a drag and the place list each stop the tour, and Stop from the keyboard gives the focus back', async ({ page }) => {
   await startTour(page, 1280, 800);
-  await page.locator('#tour-stop').focus();
-  await page.keyboard.press('Enter');
+  const play = page.getByRole('button', { name: 'Play campus tour' });
+  const canvas = page.locator('#map canvas');
+
+  await page.keyboard.press('Escape');
+  await expect(position(page)).toHaveText(stopped);
+
+  await play.click();
+  await expect(position(page)).toHaveText(playing);
+  await canvas.dispatchEvent('wheel', { deltaY: 100 });
+  await expect(position(page)).toHaveText(stopped);
+
+  await play.click();
+  await expect(position(page)).toHaveText(playing);
+  await canvas.dispatchEvent('mousedown', { button: 0, clientX: 600, clientY: 500 });
+  await canvas.dispatchEvent('mousemove', { buttons: 1, clientX: 640, clientY: 520 });
+  await canvas.dispatchEvent('mouseup', { button: 0, clientX: 640, clientY: 520 });
+  await expect(position(page)).toHaveText(stopped);
+
+  await play.click();
+  await expect(position(page)).toHaveText(playing);
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await page.getByRole('dialog', { name: 'List of places' }).getByRole('button', { name: 'Main Gate', exact: true }).click();
+  await expect(position(page)).toHaveText(stopped);
+
+  await page.locator('#tour-stop').press('Enter');
   await expect(page.locator('#campus-tour')).toBeHidden();
   await expect(page.locator('#tour-open')).toBeFocused();
+});
 
-  // On a phone the button is in the More menu, which closes while the tour runs and opens again for the focus.
+test('leaves nothing on the map: after the tour, Post Office opens where it did before', async ({ page }) => {
+  async function openPostOffice(): Promise<{ x: number; y: number }> {
+    await showToolbarButton(page, 'List of places');
+    await page.getByRole('button', { name: 'List of places' }).click();
+    await page.getByRole('dialog', { name: 'List of places' }).getByRole('button', { name: 'Post Office', exact: true }).click();
+    await expect(page.locator('.maplibregl-popup')).toBeVisible();
+    // Once the popup has moved the map clear of the cards, the dot stays put. Each reading waits for two
+    // drawn frames, so a busy machine that draws nothing between readings can't pass for a still map.
+    let last = '';
+    await expect.poll(async () => {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const now = JSON.stringify(await dotOf(page, 'Post Office'));
+      const settled = now === last;
+      last = now;
+      return settled;
+    }, { intervals: [250] }).toBe(true);
+    return JSON.parse(last) as { x: number; y: number };
+  }
+  for (const [width, height] of [[1280, 800], [360, 740]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    // The test server has no background map tiles. The notice saying so makes the title card taller,
+    // and the popup moves the map to stay clear of it. Measure both times with it there.
+    await expect(page.locator('#map-status')).toBeVisible();
+    const before = await openPostOffice();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
+
+    await showToolbarButton(page, 'Campus tour');
+    await page.getByRole('button', { name: 'Campus tour', exact: true }).click();
+    await page.getByRole('button', { name: 'Next tour stop' }).click();
+    await expect.poll(() => stopPlacement(page, placeNames.get(tourStops[1]!.placeId)!)).toMatchObject(centredStop);
+    await page.getByRole('button', { name: 'Stop campus tour' }).click();
+    await expect(page.locator('#campus-tour')).toBeHidden();
+
+    // Padding left behind would put it 100 px or more off.
+    const after = await openPostOffice();
+    expect(Math.abs(after.x - before.x), `${width}×${height} x`).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.y - before.y), `${width}×${height} y`).toBeLessThanOrEqual(1);
+  }
+});
+
+test('on a phone, Stop pressed with the keyboard gives the focus back to Campus tour in the More menu', async ({ page }) => {
+  // The menu closes while the tour runs and opens again for the focus.
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('button', { name: 'Campus tour' }).press('Enter');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Campus tour', exact: true }).press('Enter');
   await expect(page.locator('#title-panel')).toBeHidden();
   await expect(page.locator('#tour-pause')).toBeFocused();
   await page.locator('#tour-stop').press('Enter');
@@ -175,33 +240,34 @@ test.describe('on a touch screen', () => {
 
   test('a tap or the start of a pinch on the map stops the tour', async ({ page }) => {
     await startTour(page, 360, 740);
-    const position = page.locator('#tour-position');
-    // A spot on the bare map, away from dots, so the tap can't open a place instead.
+    // A spot on the bare map, away from dots, so the tap can't open a place instead. It is just above the
+    // tour card, which stays put, and not by the title card, where notices can still appear and cover it.
     const spot = await page.locator('#map canvas').evaluate((canvas) => {
       const dots = Array.from(document.querySelectorAll<HTMLElement>('.fallback-label'), (label) => ({
         x: parseFloat(label.style.left), y: parseFloat(label.style.top),
       }));
-      for (let y = 200; y < 440; y += 20) {
-        for (let x = 40; x < 320; x += 20) {
+      const card = document.querySelector('#campus-tour')!.getBoundingClientRect();
+      for (let y = card.top - 24; y > card.top - 160; y -= 8) {
+        for (let x = 40; x < innerWidth - 40; x += 8) {
           if (document.elementFromPoint(x, y) !== canvas) continue;
-          if (dots.every((dot) => Math.hypot(dot.x - x, dot.y - y) > 60)) return { x, y };
+          if (dots.every((dot) => Math.hypot(dot.x - x, dot.y - y) > 48)) return { x, y };
         }
       }
       throw new Error('No bare map to tap');
     });
 
     await page.touchscreen.tap(spot.x, spot.y);
-    await expect(position).toHaveText('Stopped. Stop 1 of 8');
+    await expect(position(page)).toHaveText(stopped);
     await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Play campus tour' }).click();
-    await expect(position).toHaveText('Stop 1 of 8');
+    await expect(position(page)).toHaveText(playing);
     // Playwright taps with one finger. A pinch starts with two, through the DevTools protocol.
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart', touchPoints: [{ x: spot.x - 30, y: spot.y }, { x: spot.x + 30, y: spot.y }],
     });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(position).toHaveText('Stopped. Stop 1 of 8');
+    await expect(position(page)).toHaveText(stopped);
   });
 });

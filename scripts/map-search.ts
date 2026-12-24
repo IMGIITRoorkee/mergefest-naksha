@@ -2,8 +2,7 @@ import { POI_RADIUS_METRES } from '../src/place-filter.ts';
 import { CAMPUS_BOUNDARY, distanceMeters, isInsideCampus, type LngLat } from '../src/campus.ts';
 import { polygons, type MappedBuilding } from '../src/buildings.ts';
 import { isInRing } from '../src/building-highlight.ts';
-import { parseMapSearch, unlistedResults, type MapResult } from '../src/map-search.ts';
-import type { Place } from '../src/places.ts';
+import { parseMapSearch, type MapResult } from '../src/map-search.ts';
 import type { toTileFeatures } from './map-data.ts';
 
 // Split at every crossing before testing the midpoint. A way can leave and
@@ -52,7 +51,7 @@ function labelsBuilding(point: LngLat, name: string, building: MappedBuilding): 
   });
 }
 
-export function mapSearchIndex(features: ReturnType<typeof toTileFeatures>, buildings: MappedBuilding[], places: Place[]) {
+export function mapSearchIndex(features: ReturnType<typeof toTileFeatures>, buildings: MappedBuilding[]) {
   const results: MapResult[] = [];
   for (const { properties, geometry, tippecanoe: { layer } } of features) {
     if (!('kind' in properties)) continue;
@@ -81,5 +80,5 @@ export function mapSearchIndex(features: ReturnType<typeof toTileFeatures>, buil
     }
     results.push({ name, kind, osm, ...(otherWays.length ? { otherWays } : {}), geometry: { type: 'MultiLineString', coordinates } });
   }
-  return unlistedResults(parseMapSearch(results), places);
+  return parseMapSearch(results);
 }

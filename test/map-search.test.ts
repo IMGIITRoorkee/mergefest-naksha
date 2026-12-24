@@ -27,7 +27,7 @@ test('a reversed connecting way joins both halves but leaves a separate namesake
   const rows = mapSearchIndex(toTileFeatures([
     road(1, 77.895, 77.896), road(2, 77.897, 77.898), road(3, 77.897, 77.896),
     road(4, 77.894, 77.8945), road(5, 77.896, 77.897, 'footway'),
-  ]), [], []);
+  ]), []);
   assert.deepEqual(rows.map(r => r.kind), ['Road', 'Road', 'Path']);
   assert.equal(rows[0]!.geometry.coordinates.length, 3);
   const listed = { ...place, properties: { ...place.properties, osm: 'way/2' } };
@@ -37,7 +37,7 @@ test('a reversed connecting way joins both halves but leaves a separate namesake
 test('clips a crossing with both ends outside and drops wholly off-campus features', () => {
   const rows = mapSearchIndex(toTileFeatures([
     road(1, 77.85, 77.95), road(2, 77.84, 77.85), node(3, 'Outside', [77.85, 29.866]),
-  ]), [], []);
+  ]), []);
   assert.equal(rows.length, 1);
   const { geometry } = rows[0]!;
   assert.equal(geometry.type, 'MultiLineString');
@@ -52,12 +52,22 @@ test('uses tile privacy filters and excludes generic labels and building duplica
   ]);
   const rows = mapSearchIndex(features, [{ name: 'Office', osm: 'way/9', geometry: {
     type: 'Polygon', coordinates: [[point, [77.8961, 29.866], [77.896, 29.8661], point]],
-  } }], [place]);
-  assert.deepEqual(rows.map(r => r.name), ['North Gate', 'Shop inside the office']);
+  } }]);
+  assert.deepEqual(rows.map(r => r.name), ['North Gate', 'Campus Shop', 'Shop inside the office']);
+  assert.deepEqual(unlistedResults(rows, [place]).map(r => r.name), ['North Gate', 'Shop inside the office']);
+});
+
+test('a reused index reveals a landmark after a rename or alias removal', () => {
+  const rows = mapSearchIndex(toTileFeatures([node(1, 'Campus Shop')]), []);
+  const renamed = { ...place, properties: { ...place.properties, name: 'Book Centre' } };
+  const aliased = { ...renamed, properties: { ...renamed.properties, aliases: ['Campus Shop'] } };
+  assert.deepEqual(unlistedResults(rows, [place]), []);
+  assert.deepEqual(unlistedResults(rows, [aliased]), []);
+  assert.deepEqual(unlistedResults(rows, [renamed]).map(r => r.osm), ['node/1']);
 });
 
 test('a directory entry takes precedence over only its own node even when two names match nearby', () => {
-  const rows = mapSearchIndex(toTileFeatures([node(1, 'Campus Shop'), node(2, 'Campus Shop', [77.8961, 29.866])]), [], []);
+  const rows = mapSearchIndex(toTileFeatures([node(1, 'Campus Shop'), node(2, 'Campus Shop', [77.8961, 29.866])]), []);
   assert.equal(rows.length, 2);
   const listed = { ...place, properties: { ...place.properties, osm: 'node/1' } };
   assert.deepEqual(unlistedResults(rows, [listed]).map(r => r.osm), ['node/2']);
