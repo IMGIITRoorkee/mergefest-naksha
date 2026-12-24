@@ -22,14 +22,15 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-390/assets/index-DaEGj2FC.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-390/assets/offline-DG6kcAa7.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-390/assets/index-BJxB81qU.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-390/assets/index-DKt5DJmf.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-390/assets/i18n-DZoSenUY.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-390/assets/index-50xsxBLN.css">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-390/assets/maplibre-BXbO6MP-.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-390/assets/maplibre-gl-dIyVrIMD.js">
   <link rel="manifest" href="/mergefest-naksha/pr-390/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-390/place/mac-barber-shop/"><meta property="og:type" content="website"><meta property="og:title" content="Barber Shop · Shops | Naksha"><meta property="og:description" content="Find Barber Shop (Shops) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-390/place/mac-barber-shop/"><meta name="twitter:title" content="Barber Shop · Shops | Naksha"><meta name="twitter:description" content="Find Barber Shop (Shops) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-390/place/mac-barber-shop/preview.png?v=1d8cb51a2dcf8ef9"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-390/place/mac-barber-shop/preview.png?v=1d8cb51a2dcf8ef9"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Barber Shop</h1><p>Shops</p><p>Find Barber Shop (Shops) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
+    <div id="map-crosshair" aria-hidden="true" hidden></div>
     <div id="map-loading" class="map-loading" role="status" hidden>
       <span class="map-loading-spinner" aria-hidden="true"></span>
       <span>Loading map…</span>
@@ -107,6 +108,13 @@
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
+      <div
+        id="map-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
@@ -165,5 +173,19 @@
     </dialog>
     <dialog id="today-list" class="place-list today-list"></dialog>
     <dialog id="closed-list" class="place-list today-list"></dialog>
+    <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+      <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
+      <ul>
+        <li><kbd>Arrow keys</kbd> — Move the map</li>
+        <li><kbd>+</kbd> / <kbd>-</kbd> — Zoom in / out</li>
+        <li><kbd>Enter</kbd> — Select nearest place</li>
+        <li><kbd>/</kbd> or <kbd>Ctrl + K</kbd> — Search places</li>
+        <li><kbd>?</kbd> — Show keyboard shortcuts</li>
+        <li><kbd>Escape</kbd> — Close dialog</li>
+      </ul>
+      <form method="dialog">
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
   <a class="place-page-map-link" href="/mergefest-naksha/pr-390/" style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;padding:8px 12px;border-radius:6px">Back to the map</a></body>
 </html>
