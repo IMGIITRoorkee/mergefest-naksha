@@ -2110,3 +2110,33 @@ body {
   border-color: transparent;
   font-size: 18px;
 }
+#keyboard-help {
+  box-sizing: border-box;
+  width: min(26rem, 94vw);
+  max-height: 88dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+#keyboard-help::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#keyboard-help h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+#keyboard-help ul {
+  padding-left: 24px;
+  line-height: 1.8;
+}
+
+#keyboard-help form {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -1104,6 +1104,15 @@ function startMap({
   let lastAnnouncementTime = 0;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
   let mapHasKeyboardFocus = false;
+  function getVisibleMapPlaces(): Place[] {
+    const openIds = openNowOnly
+      ? new Set(openPlaceIds(effectiveTime()))
+      : undefined;
+
+    return places.features.filter((place) =>
+      passesFilters(place, openIds),
+    );
+  }
 
   function announceNearestPlace(): void {
     if (!mapHasKeyboardFocus) return;
@@ -1118,11 +1127,14 @@ function startMap({
       const center = map.getCenter();
       const nearest = nearestPlace(
         [center.lng, center.lat],
-        places.features,
+        getVisibleMapPlaces(),
       );
 
       const message = nearest
-        ? displayPlaceName(nearest.place, currentLang)
+        ? describeMapPlace(
+            nearest,
+            displayPlaceName(nearest.place, currentLang),
+          )
         : 'No place nearby.';
 
       if (message !== lastAnnouncement) {
@@ -1135,9 +1147,12 @@ function startMap({
   }
 
   mapCanvas.addEventListener('focus', () => {
-    mapHasKeyboardFocus = true;
-    mapCrosshair.hidden = false;
-    announceNearestPlace();
+    mapHasKeyboardFocus = mapCanvas.matches(':focus-visible');
+    mapCrosshair.hidden = !mapHasKeyboardFocus;
+
+    if (mapHasKeyboardFocus) {
+      announceNearestPlace();
+    }
   });
 
   mapCanvas.addEventListener('blur', () => {
@@ -1156,18 +1171,9 @@ function startMap({
     event.preventDefault();
 
     const center = map.getCenter();
-
-    const openIds = openNowOnly
-      ? new Set(openPlaceIds(effectiveTime()))
-      : undefined;
-
-    const visiblePlaces = places.features.filter((place) =>
-      passesFilters(place, openIds),
-    );
-
     const nearest = nearestPlace(
       [center.lng, center.lat],
-      visiblePlaces,
+      getVisibleMapPlaces(),
     );
 
     if (nearest) {

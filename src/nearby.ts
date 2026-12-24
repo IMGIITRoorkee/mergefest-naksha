@@ -96,10 +96,9 @@ export function nearestPlace(
 export function describeNearby({ meters, direction }: NearbyPlace): string {
   return `about ${roundDistance(meters)} m ${direction}`;
 }
-export function describeMapPlace({
-  place,
-  meters,
-  direction,
-}: NearbyPlace): string {
-  return `${place.properties.name}, ${roundDistance(meters)} m ${direction}`;
+export function describeMapPlace(
+  { place, meters, direction }: NearbyPlace,
+  name = place.properties.name,
+): string {
+  return `${name}, ${roundDistance(meters)} m ${direction}`;
 }

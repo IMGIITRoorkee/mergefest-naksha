@@ -4,7 +4,6 @@ const baseURL = 'http://127.0.0.1:4173';
 
 export default defineConfig({
   testDir: '.',
-  workers: 1,
   outputDir: '../../test-results',
   forbidOnly: !!process.env.CI,
   use: {
