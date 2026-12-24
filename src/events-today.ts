@@ -5,7 +5,8 @@ export interface EventRow {
   title: string;
   url?: string;
   time: string; // "6:00 pm – 8:00 pm"
-  placeId: string;
+  placeId?: string;
+  choose?: () => void;
   placeName: string | undefined; // undefined if the place is no longer on the map
   onNow: boolean;
 }
@@ -30,3 +31,5 @@ export function eventRows(events: CampusEvent[], places: Place[], now: number | 
 export function eventsHeading(previewDay: string | null): string {
   return previewDay ? `What's on ${formatDay(previewDay)}` : "What's on today";
 }
+
+export const eventText = { label: 'Browse events', heading: eventsHeading, rows: eventRows };

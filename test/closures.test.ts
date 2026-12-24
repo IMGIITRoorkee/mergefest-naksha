@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkClosures, closedHeading, closedNote, closureRows, isClosedAt, type Closure } from '../src/closures.ts';
+import { checkClosures, closedHeading, closedNote, closureRows, closuresOnDay, isClosedAt, type Closure, type RoadClosure } from '../src/closures.ts';
+import { roadFeatures } from '../src/closed-roads.ts';
+import { isInsideCampus, type LngLat } from '../src/campus.ts';
 import { eventsOnDay, eventsToShow, groupByPlace, nextChange } from '../src/events.ts';
 import type { Place } from '../src/places.ts';
 
@@ -15,7 +17,7 @@ const gate = {
   start: '2026-12-20T08:00+05:30',
   end: '2026-12-20T20:00+05:30',
   reason: 'Made-up reason',
-} as Closure;
+} satisfies Closure;
 const fest = {
   title: 'Made-up fest closure',
   place: 'century-gate',
@@ -23,7 +25,7 @@ const fest = {
   end: '2026-12-21T18:00+05:30',
   reason: 'Made-up fest',
   url: 'https://example.com/notice',
-} as Closure;
+} satisfies Closure;
 
 function place(id: string, name: string): Place {
   return { type: 'Feature', properties: { id, name, category: 'landmark' }, geometry: { type: 'Point', coordinates: [77.89, 29.866] } };
@@ -115,4 +117,57 @@ test('a place is closed only while a closure is on, so not before it starts or a
   assert.equal(isClosedAt([gate, fest], at('2026-12-20T20:00+05:30')), true);
   assert.equal(isClosedAt([gate], at('2026-12-20T20:00+05:30')), false);
   assert.equal(isClosedAt([], at('2026-12-20T12:00+05:30')), false);
+});
+
+const stretch: RoadClosure = {
+  title: 'Thomson Marg, first bend',
+  line: [[77.8934776, 29.8659968], [77.8943896, 29.8659352]],
+  start: '2026-12-20T23:30+05:30',
+  end: '2026-12-21T01:00+05:30',
+  reason: 'Example resurfacing',
+};
+
+test('a closure targets either a named place or an ordered line of campus points', () => {
+  assert.deepEqual(checkClosures([gate, stretch], IDS), []);
+  const { line, ...notice } = stretch;
+  for (const invalid of [notice, { ...stretch, place: 'main-gate' }]) {
+    assert.match(checkClosures([invalid], IDS)[0]!, /exactly one/);
+  }
+  for (const invalid of [null, [], [line[0]], [line[0], line[0]], [null, line[1]], [[1, 2, 3], line[1]],
+    [[NaN, 29.866], line[1]], [[1e308, 29.866], line[1]], [[29.866, 77.89], line[1]], [line[0], [77.85, 29.866]]]) {
+    assert.match(checkClosures([{ ...notice, line: invalid }], IDS)[0]!, /"line"/);
+  }
+});
+
+test('two on-campus points can cross a corner outside the actual boundary', () => {
+  const line: LngLat[] = [[77.8905, 29.8686], [77.8921, 29.8686]];
+  assert.ok(line.every(isInsideCampus));
+  assert.match(checkClosures([{ ...stretch, line }], IDS)[0]!, /segment 1 leaves campus/);
+});
+
+test('road notices span both dates until the exclusive end, without closing a place', () => {
+  const second = { ...stretch, end: '2026-12-21T00:00+05:30', reason: 'Example parade' };
+  assert.deepEqual(closuresOnDay([stretch, second], '2026-12-20'), [second, stretch]);
+  assert.deepEqual(closuresOnDay([stretch, second], '2026-12-21'), [stretch]);
+  assert.deepEqual(eventsToShow([stretch, second], at(second.end)), [stretch]);
+  assert.deepEqual(eventsToShow([stretch], at(stretch.end)), []);
+  const mixed: Closure[] = [stretch, gate, second];
+  assert.deepEqual([...groupByPlace(mixed)], [['main-gate', [gate]]]);
+  let selected: RoadClosure | undefined;
+  const rows = closureRows(mixed, PLACES, null, road => { selected = road; });
+  rows[2]!.choose!();
+  assert.equal(selected, second);
+  assert.equal(rows[1]!.choose, undefined);
+});
+
+test('draw only the supplied stretch and its two ends, preserving bends and selection', () => {
+  const longer: RoadClosure = { ...stretch, line: [...stretch.line, [77.8944214, 29.8655362]] };
+  const { features } = roadFeatures([stretch, longer], longer);
+  assert.deepEqual(features.map(f => f.geometry), [
+    { type: 'MultiLineString', coordinates: [stretch.line] },
+    { type: 'MultiPoint', coordinates: stretch.line },
+    { type: 'MultiLineString', coordinates: [longer.line] },
+    { type: 'MultiPoint', coordinates: [longer.line[0], longer.line[2]] },
+  ]);
+  assert.deepEqual(features.map(f => f.properties?.selected), [false, false, true, true]);
 });

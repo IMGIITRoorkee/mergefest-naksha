@@ -29,13 +29,15 @@ import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
-import { closedText, isClosedAt, type Closure } from './closures.ts';
+import { drawClosedRoads, roadGeometry } from './closed-roads.ts';
+import { eventText } from './events-today.ts';
+import { closedText, closureRows, isClosedAt, type Closure, type RoadClosure } from './closures.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
 import { formatEventHash, resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
-import { eventsToShow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { isOnNow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
@@ -227,7 +229,17 @@ const redrawEvents = () => {
   refreshFallbackEvents();
 };
 const eventWatch = watchEvents(events, previewDay, redrawEvents);
-const closureWatch = watchEvents(closures, previewDay, redrawEvents);
+let shownClosures: Closure[] = [];
+let openRoad: { road: RoadClosure; close: () => void } | undefined;
+let renderRoads: OverviewControls['roads'] | undefined;
+
+function refreshRoads(): void {
+  const selected = openRoad?.road;
+  const now = effectiveTime().getTime();
+  const roads = shownClosures.filter((c): c is RoadClosure =>
+    !!c.line && (previewDay !== null || c === selected || isOnNow(c, now)));
+  renderRoads?.(roads, selected);
+}
 
 const resolveSavedId = (id: string) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds);
 
@@ -675,7 +687,7 @@ async function openLinkedBuilding(osm: string, open: (building: MappedBuilding) 
   open(building);
 }
 
-function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLElement {
+function mappedContent(feature: MappedBuilding | MapResult | PathDetails | RoadClosure): HTMLElement {
   const name = 'name' in feature ? feature.name : feature.title;
   const root = document.createElement('div');
   root.className = 'place';
@@ -685,6 +697,10 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLE
   const title = document.createElement('h2');
   title.textContent = name;
   root.append(title);
+  if ('line' in feature) {
+    root.append(closureNote([feature], null));
+    return root;
+  }
   if ('steps' in feature) {
     const details = document.createElement('dl');
     details.className = 'path-details';
@@ -717,16 +733,20 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLE
   return root;
 }
 
-function openFallbackFeature(feature: MappedBuilding | MapResult): void {
+function openFallbackFeature(feature: MappedBuilding | MapResult | RoadClosure): void {
   hidePlaceNotFound();
-  clearFallbackPlace(feature);
   clearFallbackPin();
-  if (!('kind' in feature)) {
+  clearFallbackPlace(feature);
+  if (!('kind' in feature) && !('line' in feature)) {
     rememberHash(buildingHash(feature.osm));
     savedPlacesUi?.opened(savedBuilding(feature));
   } else if (location.hash) rememberHash(clearedPlaceUrl(location));
   const content = mappedContent(feature);
-  if ('kind' in feature) {
+  if ('line' in feature) {
+    openRoad = { road: feature, close: () => { clearFallbackPin(); syncOverview?.(); } };
+    refreshRoads();
+  }
+  if ('kind' in feature || 'line' in feature) {
     const close = fallbackCloseButton();
     close.className = 'place-share-button';
     content.append(close);
@@ -737,7 +757,7 @@ function openFallbackFeature(feature: MappedBuilding | MapResult): void {
   content.focus({ preventScroll: true });
 }
 
-function clearFallbackPlace(next?: MappedBuilding | MapResult): void {
+function clearFallbackPlace(next?: MappedBuilding | MapResult | RoadClosure): void {
   fallbackDetailsToken++;
   syncOverview?.(next);
   window.clearInterval(fallbackHours?.timer);
@@ -817,6 +837,10 @@ function openFallbackList(list: SharedList): void {
 
 function clearFallbackPin(): void {
   buildingRequest++;
+  if (openRoad && !fallbackPin.hidden) {
+    openRoad = undefined;
+    refreshRoads();
+  }
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
 }
@@ -864,6 +888,7 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
     window.history.replaceState(window.history.state, '', url);
   }
   syncChosenTimeUi();
+  refreshClosureList?.(previewDay);
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
     refreshTextDirectory();
@@ -988,7 +1013,6 @@ function syncFallbackFromLocation(): void {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     eventWatch.refresh();
-    closureWatch.refresh();
   }
 });
 
@@ -1012,18 +1036,30 @@ function syncEventPreviewNote(): void {
   previewNote.hidden = previewDay === null;
 }
 
-function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
+let refreshClosureList: ((day: string | null) => void) | undefined;
+
+function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, selectRoad: (road: RoadClosure) => void): void {
   const setEventDay = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
-    (place) => select(place, todayButton), undefined, chooseEventDay,
+    (place) => select(place, todayButton), eventText, chooseEventDay,
   );
-  const setClosureDay = setUpTodayList(
+  refreshClosureList = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
-    (place) => select(place, closedButton), closedText,
+    (place) => select(place, closedButton), {
+      ...closedText,
+      rows: (shown, places, now) => closureRows(shown, places, now, selectRoad),
+      previewTime: () => chosenTime?.getTime(),
+      onRefresh(shown) {
+        shownClosures = shown;
+        if (openRoad && !shown.includes(openRoad.road)) openRoad.close();
+        refreshRoads();
+        redrawEvents();
+      },
+    },
   );
   refreshEventLists = (day) => {
     setEventDay(day);
-    setClosureDay(day);
+    refreshClosureList?.(day);
   };
   todayButton.disabled = false;
 }
@@ -1035,7 +1071,6 @@ function syncEventDayFromLocation(): void {
   if (day === previewDay) return;
   previewDay = day;
   eventWatch.setPreviewDay(day);
-  closureWatch.setPreviewDay(day);
   // The list is initialized with the current date once the map has loaded.
   refreshEventLists?.(day);
   syncEventPreviewNote();
@@ -1074,7 +1109,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   const visited = new Map<string, MapResult>();
   syncOverview = next => {
     selection = next;
-    searchInput.value = next && 'properties' in next ? next.properties.name : next?.name ?? '';
+    searchInput.value = !next ? '' : 'properties' in next ? next.properties.name : 'line' in next ? next.title : next.name;
     searchClear.hidden = !next;
     highlight?.(next);
   };
@@ -1110,7 +1145,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     clearFallbackPin();
     rememberHash(clearedPlaceUrl(location));
   });
-  setUpEventLists((place) => openFallbackPlace(place));
+  setUpEventLists((place) => openFallbackPlace(place), road => {
+    showActions(false);
+    openFallbackFeature(road);
+  });
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
     savedContainer,
@@ -1136,6 +1174,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       // Re-apply current filters in case categories changed while campus.svg was loading.
       overview.filter(categoryFilters);
       overview.select(selection);
+      renderRoads = overview.roads;
+      refreshRoads();
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {
@@ -1695,6 +1735,7 @@ function startMap({
 
     // A red ring, a little bigger, around each closed place.
     map.addSource('closed-places', { type: 'geojson', data: closedPlaces() });
+    refreshRoads();
     map.addLayer(
       {
         id: 'closed-rings',
@@ -2054,7 +2095,8 @@ function startMap({
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
   );
-  setUpEventLists(selectPlace);
+  renderRoads = (roads, selected) => drawClosedRoads(map, roads, selected, isDark);
+  setUpEventLists(selectPlace, road => selectMapped(road, closedButton));
 
   const addButton = document.querySelector<HTMLButtonElement>('#add-place-button')!;
   const contextStatus = document.querySelector<HTMLElement>('#context-status')!;
@@ -2188,21 +2230,21 @@ function startMap({
     { capture: true },
   );
 
-  function selectMapped(feature: MappedBuilding | MapResult, returnFocusTo: HTMLElement = searchInput): void {
+  function selectMapped(feature: MappedBuilding | MapResult | RoadClosure, returnFocusTo: HTMLElement = searchInput): void {
     showActions(false);
     if (!noWebgl.hidden) return openFallbackFeature(feature);
     cancelMove?.();
     hidePlaceNotFound();
     closePopupWithoutHistory();
     removePin({ updateHistory: false });
-    if (!('kind' in feature)) {
+    if (!('kind' in feature) && !('line' in feature)) {
       rememberHash(buildingHash(feature.osm));
       // Before the map moves, as the chips can make the title card taller.
       savedPlacesUi?.opened(savedBuilding(feature));
     } else if (location.hash) rememberHash(closedUrl());
 
     const bounds = new LngLatBounds();
-    const { geometry } = feature;
+    const geometry = 'line' in feature ? roadGeometry(feature) : feature.geometry;
     if (geometry.type === 'Point') {
       map.jumpTo({ center: geometry.coordinates, zoom: 18 });
       showPopup(feature, geometry.coordinates, returnFocusTo);
@@ -2309,6 +2351,7 @@ function startMap({
       map.setPaintProperty('closed-rings', 'circle-stroke-color', isDark ? '#f87171' : '#b91c1c');
       map.setPaintProperty('closed-rings', 'circle-color', isDark ? '#f87171' : '#b91c1c');
     }
+    refreshRoads();
     updateBuildingHighlightTheme(map, isDark);
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
@@ -2323,7 +2366,8 @@ function startMap({
   /** The places with a red ring: closed at the effective time, or closed on the previewed day. A closure that hasn't started has none. */
   function closedPlaces(): PlaceCollection {
     const now = effectiveTime().getTime();
-    return { ...places, features: places.features.filter((place) => (previewDay ? closureWatch.at(place.properties.id) : isClosedNow(place.properties.id, now))) };
+    const ids = new Set(shownClosures.filter(c => previewDay || isOnNow(c, now)).map(c => c.place));
+    return { ...places, features: places.features.filter(place => ids.has(place.properties.id)) };
   }
 
   redrawMapEvents = () => {
@@ -2456,7 +2500,7 @@ function startMap({
   }
 
   function showPopup(
-    target: Place | MappedBuilding | MapResult | PathDetails,
+    target: Place | MappedBuilding | MapResult | PathDetails | RoadClosure,
     point: Coordinates,
     returnFocusTo: HTMLElement,
     focus = true,
@@ -2468,7 +2512,7 @@ function startMap({
     // MapLibre would focus the close button, skipping the place details for screen readers.
     const popup = new Popup({
       offset: 12, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false,
-      anchor: 'name' in target ? 'bottom' : undefined,
+      anchor: 'name' in target || 'line' in target ? 'bottom' : undefined,
     })
       .setLngLat(point)
       .setDOMContent(content)
@@ -2518,6 +2562,14 @@ function startMap({
     // The local fallback style has no building tiles to highlight; wait for it if still loading.
     let clearHighlight = 'kind' in target ? highlightResult(map, target)
       : 'name' in target ? highlightOutline(map, target) : undefined;
+    if ('line' in target) {
+      openRoad = { road: target, close: () => popup.remove() };
+      refreshRoads();
+      clearHighlight = () => {
+        openRoad = undefined;
+        refreshRoads();
+      };
+    }
     if ('steps' in target) {
       map.setGlobalStateProperty('selectedPath', target.osm);
       clearHighlight = () => {
@@ -2549,7 +2601,7 @@ function startMap({
       if (document.activeElement !== document.body) return;
       // Refocusing the search input after a tap can cover the map with the on-screen keyboard.
       const target = lastInputWasTouch && returnFocusTo === searchInput ? map.getCanvas() : returnFocusTo;
-      if ((target === listButton || target === pathButton) && titlePanel.hidden) moreButton.focus();
+      if ((target === listButton || target === pathButton || target === closedButton) && titlePanel.hidden) moreButton.focus();
       // A chip can be gone by now, cleared or pushed out by newer places.
       else if (!target.isConnected) focusWhenNoChips().focus();
       else target.focus();
@@ -2879,15 +2931,8 @@ function openPlaceIds(at: Date): string[] {
 
 /** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
 function placeClosedNote(place: Place): HTMLElement | undefined {
-  if (previewDay) {
-    const here = closureWatch.at(place.properties.id);
-    return here && closureNote(here, null);
-  }
-  const now = effectiveTime().getTime();
-  const here = chosenTime
-    ? eventsToShow(closures, now).filter((closure) => closure.place === place.properties.id)
-    : closureWatch.at(place.properties.id);
-  return here?.length ? closureNote(here, now) : undefined;
+  const here = shownClosures.filter(c => c.place === place.properties.id);
+  return here.length ? closureNote(here, previewDay ? null : effectiveTime().getTime()) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */

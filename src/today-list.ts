@@ -1,6 +1,6 @@
 // The "What's on" button and its list of the day's events.
-import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type CampusEvent } from './events.ts';
-import { eventRows, eventsHeading, type EventRow } from './events-today.ts';
+import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type Schedule } from './events.ts';
+import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
@@ -9,6 +9,9 @@ export interface ListText<T> {
   label: string;
   heading(previewDay: string | null): string;
   rows(shown: T[], places: Place[], now: number | null): EventRow[];
+  onDay?(events: T[], day: string): T[];
+  onRefresh?(shown: T[]): void;
+  previewTime?(): number | undefined;
 }
 
 function eventDatePicker(onChoose: (day: string | null) => void) {
@@ -69,14 +72,14 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
 }
 
 /** Keeps the list up to date. A list with a date picker is available even on quiet days. */
-export function setUpTodayList<T extends CampusEvent>(
+export function setUpTodayList<T extends Schedule>(
   button: HTMLButtonElement,
   dialog: HTMLDialogElement,
   events: T[],
   places: Place[],
   previewDay: string | null,
   onChoose: (place: Place) => void,
-  text: ListText<T> = { label: 'Browse events', heading: eventsHeading, rows: eventRows },
+  text: ListText<T>,
   onChooseDay?: (day: string | null) => void,
 ): (day: string | null) => void {
   const title = document.createElement('h2');
@@ -128,14 +131,15 @@ export function setUpTodayList<T extends CampusEvent>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastShownCount = 0;
   function refresh(): void {
-    const now = Date.now();
-    const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
-    const upcoming = nextEventDay(events, previewDay ?? istDay(now));
+    const fixed = text.previewTime?.();
+    const now = fixed ?? Date.now();
+    const shown = previewDay ? (text.onDay ?? eventsOnDay)(events, previewDay) : eventsToShow(events, now);
+    const upcoming = picker ? nextEventDay(events, previewDay ?? istDay(now)) : null;
     lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
-    title.textContent = text.heading(previewDay);
+    title.textContent = text.heading(previewDay ?? (fixed === undefined ? null : istDay(now)));
     button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
@@ -143,11 +147,11 @@ export function setUpTodayList<T extends CampusEvent>(
       empty.hidden = shown.length > 0;
     }
     list.replaceChildren(
-      ...text.rows(shown, places, previewDay ? null : now).map((row) => {
+      ...text.rows(shown, places, previewDay ? null : now).map((row, index) => {
         const choose = document.createElement('button');
         choose.type = 'button';
-        choose.dataset.key = `${row.placeId} ${row.time} ${row.title}`;
-        choose.disabled = !row.placeName;
+        choose.dataset.key = String(events.indexOf(shown[index]!));
+        choose.disabled = !row.choose && !row.placeName;
         const name = document.createElement('strong');
         name.textContent = row.title;
         // The place name is the part that gives way when the line is too long.
@@ -170,7 +174,8 @@ export function setUpTodayList<T extends CampusEvent>(
         }
         choose.addEventListener('click', () => {
           dialog.close();
-          onChoose(places.find((place) => place.properties.id === row.placeId)!);
+          if (row.choose) row.choose();
+          else onChoose(places.find((place) => place.properties.id === row.placeId)!);
         });
         const item = document.createElement('li');
         item.append(choose);
@@ -184,7 +189,8 @@ export function setUpTodayList<T extends CampusEvent>(
 
     clearTimeout(timer);
     // A preview shows a whole day, so it never changes.
-    if (!previewDay) timer = setTimeout(refresh, nextChange(events, now) - now);
+    if (!previewDay && fixed === undefined) timer = setTimeout(refresh, nextChange(events, now) - now);
+    text.onRefresh?.(shown);
   }
 
   refresh();
