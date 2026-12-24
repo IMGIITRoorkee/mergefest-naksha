@@ -43,7 +43,7 @@ export function belongsToDay(event: CampusEvent, day: string): boolean {
   return start < istMidnight(nextDay(day)) && end > istMidnight(day);
 }
 
-function byTime(a: CampusEvent, b: CampusEvent): number {
+export function byTime(a: CampusEvent, b: CampusEvent): number {
   return Date.parse(a.start) - Date.parse(b.start) || Date.parse(a.end) - Date.parse(b.end);
 }
 
@@ -61,6 +61,19 @@ export function eventsToShow<T extends CampusEvent>(events: T[], now: number): T
 /** Everything on during a day, for previewing it. */
 export function eventsOnDay<T extends CampusEvent>(events: T[], day: string): T[] {
   return events.filter((event) => belongsToDay(event, day)).sort(byTime);
+}
+
+/** The earliest day in Roorkee strictly after `afterDay` that has an event, or null if none. */
+export function nextEventDay(events: readonly CampusEvent[], afterDay: string): string | null {
+  const earliest = nextDay(afterDay);
+  let best: string | null = null;
+  for (const event of events) {
+    const startDay = istDay(Date.parse(event.start));
+    const candidate = startDay > earliest ? startDay : earliest;
+    if (best !== null && candidate >= best) continue;
+    if (belongsToDay(event, candidate)) best = candidate;
+  }
+  return best;
 }
 
 /** Events by place id, keeping their order. */

@@ -7,7 +7,7 @@ export interface Floor {
   corridors: Point[][];
   /** Confirmed absent during the survey, rather than left unchecked. */
   absent?: ('lift' | 'toilet')[];
-  facilities: { kind: 'stairs' | 'lift' | 'toilet' | 'entrance'; label: string; at: Point }[];
+  facilities: { kind: 'stairs' | 'lift' | 'toilet' | 'entrance' | 'courtyard'; label: string; at: Point }[];
 }
 export interface Room {
   id: string;
@@ -15,6 +15,7 @@ export interface Room {
   aliases: string[];
   floor: string;
   at: Point;
+  labelAt?: Point;
   entrance: string;
   directions: string;
 }
@@ -34,6 +35,10 @@ export interface RoomMatch extends Pick<Room, 'id' | 'label' | 'aliases'> {
 
 export function roomQuery(text: string): boolean {
   return /\d/.test(text) || /\broom\b/i.test(text);
+}
+
+export function hasIndoorRooms(index: RoomMatch[], buildingId: string): boolean {
+  return index.some(room => room.building === buildingId);
 }
 
 export function findRooms(index: RoomMatch[], text: string): RoomMatch[] {

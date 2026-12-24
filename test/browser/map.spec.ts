@@ -95,6 +95,80 @@ test.describe('mapped building links', () => {
     await expect(page.locator('.maplibregl-popup')).toContainText('State Bank of India');
   });
 
+  test('search finds mapped buildings after the first load fails', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
+    await page.goto('/?date=2026-12-20');
+    // Search is set up together with the map.
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+    const search = page.locator('#place-search');
+    const failed = page.waitForResponse('**/buildings.json');
+    await search.focus();
+    await failed;
+    await search.fill('Lab Block');
+    await expect(page.locator('#building-result-relation-12')).toBeVisible();
+    await search.fill('Lab');
+    await expect(page.locator('#building-result-relation-12')).toBeVisible();
+    expect(requests).toBe(2);
+  });
+
+  for (const view of ['map', 'text view']) {
+    test(`a starred building survives a reload and a failed building list in the ${view}`, async ({ page }) => {
+      let response: unknown = blocks;
+      let requests = 0;
+      await page.route('**/buildings.json', route => {
+        requests++;
+        return route.fulfill({ json: response });
+      });
+      if (view === 'text view') {
+        await page.addInitScript(() => {
+          const canvas = HTMLCanvasElement.prototype;
+          canvas.getContext = new Proxy(canvas.getContext, {
+            apply: (get, element, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, element, args),
+          });
+        });
+      }
+      const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-pin');
+      const starred = page.getByRole('list', { name: 'Starred places' });
+      const recent = page.getByRole('list', { name: 'Recent places' });
+      await page.goto('/?date=2026-12-20#sbi');
+      await expect(recent.getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+      expect(requests).toBe(0);
+
+      await page.locator('#place-search').fill('Lab Block');
+      await page.locator('#building-result-way-12').click();
+      const chip = /^Lab Block, (West|East) building$/;
+      await expect(recent.getByRole('button', { name: chip })).toBeVisible();
+      await details.getByRole('button', { name: /^Add Lab Block, .* to starred$/ }).press('Enter');
+      await expect(starred.getByRole('button', { name: chip })).toBeVisible();
+
+      // An empty list counts as a failed load.
+      response = [];
+      await page.goto('/?date=2026-12-21');
+      await starred.getByRole('button', { name: chip }).click();
+      await expect(page.locator('#place-notice')).toContainText('Could not load the building list');
+      await expect(starred.getByRole('button', { name: chip })).toBeVisible();
+
+      response = [{ ...blocks[0], name: 'New Lab' }];
+      await page.goto('/?date=2026-12-20');
+      const renamed = starred.getByRole('button', { name: 'New Lab', exact: true });
+      await renamed.focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL('/?date=2026-12-20#building/way/12');
+      await expect(details).toContainText('New Lab');
+      await expect(details.getByRole('button', { name: 'Remove New Lab from starred' })).toBeVisible();
+      if (view === 'map') {
+        await page.keyboard.press('Escape');
+        await expect(renamed).toBeFocused();
+      }
+
+      response = [blocks[1]];
+      await page.goto('/?date=2026-12-21');
+      await expect(starred).toBeHidden();
+      await expect(recent.getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+    });
+  }
+
   test('directory entries work without the index and missing buildings leave search usable', async ({ page }) => {
     let requests = 0;
     await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
@@ -347,6 +421,23 @@ for (const width of [1280, 360]) {
 
 test.describe('room directions on a phone', () => {
   test.use({ startOnMap: false, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+
+  test('shows the full New LHC result and opens the APJ ground floor', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#place-search').fill('New LHC 005');
+    const result = page.getByRole('option', { name: /005.*A\.P\.J\. Abdul Kalam Block/ });
+    await expect(result).toBeVisible();
+    expect(await result.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await result.tap();
+    const panel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
+    await expect(panel.locator('h3')).toHaveText('005 · Ground floor (0)');
+    await expect(panel.locator('svg .selected')).toHaveText('005');
+    await expect(panel.locator('svg .courtyard')).toBeVisible();
+    await expect(panel.locator('svg .room-pointer')).toBeVisible();
+    await expect(panel).toContainText('Nearest entrance: APJ gate');
+    await expect(panel).toContainText('Room 005 is at the start');
+  });
+
   for (const textOnly of [false, true]) {
     test(`loads only the requested room data in ${textOnly ? 'text' : 'map'} view`, async ({ page }) => {
       if (textOnly) await page.addInitScript(() => {
@@ -367,7 +458,9 @@ test.describe('room directions on a phone', () => {
       await page.goto('/');
       const input = page.locator('#place-search');
       await input.fill('LHC');
-      await expect(page.locator('#place-search-results')).toContainText('New Lecture Hall Complex');
+      await expect(page.locator('#place-search-results')).toContainText('Gargi Block');
+      await input.fill('New LHC');
+      await expect(page.locator('#place-search-results')).toContainText('A.P.J. Abdul Kalam Block');
       expect(requests).toEqual([]);
       await input.fill(textOnly ? 'Sample Hall 101' : 'SH 101');
       const room = page.getByRole('option', { name: /Sample Hall/ });
@@ -639,4 +732,227 @@ test('desktop toolbar collapses into compact search bar, persists across reloads
   await page.reload();
   await expect(titlePanel).toBeVisible();
   await expect(moreButton).toHaveAttribute('aria-expanded', 'true');
+});
+
+test.describe('browse rooms and floors from popup and details card', () => {
+  test.use({ startOnMap: false });
+
+  for (const textOnly of [false, true]) {
+    test(`lazy-loads index on open and browses floors in ${textOnly ? 'text' : 'map'} view`, async ({ page }) => {
+      if (textOnly) await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (get, el, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, el, args),
+        });
+      });
+      const requests: string[] = [];
+      await page.route('**/indoor/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        requests.push(path);
+        if (path === '/indoor/rooms.json') {
+          return route.fulfill({ json: [
+            { building: 'apj-abdul-kalam-block', name: 'A.P.J. Abdul Kalam Block', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+          ] });
+        }
+        return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+      });
+
+      await page.goto('/');
+      await expect(page.locator('#place-search')).toBeVisible();
+      expect(requests).toEqual([]);
+
+      const container = textOnly ? page.locator('#no-webgl-place-details') : page.locator('.maplibregl-popup');
+
+      // Place without indoor data loads rooms.json once and shows no button.
+      await page.locator('#place-search').fill('State Bank');
+      await page.locator('#place-result-sbi').click();
+      await expect(container).toContainText('State Bank of India');
+      await expect.poll(() => requests).toEqual(['/indoor/rooms.json']);
+      await expect(container.getByRole('button', { name: 'Rooms & floors' })).toHaveCount(0);
+
+      // Place with indoor data shows the button without fetching its building file yet.
+      await page.locator('#place-search').fill('A.P.J. Abdul Kalam Block');
+      await page.locator('#place-result-apj-abdul-kalam-block').click();
+      const roomsButton = container.getByRole('button', { name: 'Rooms & floors' });
+      await expect(roomsButton).toBeVisible();
+      expect(requests).toEqual(['/indoor/rooms.json']);
+
+      // Keyboard activation opens the first floor unselected and Escape restores focus.
+      await roomsButton.focus();
+      await page.keyboard.press('Enter');
+      const panel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
+      await expect(panel.locator('h3')).toHaveText('Ground floor');
+      await expect(panel).toContainText('Choose a room for directions.');
+      await expect(panel.getByRole('button', { name: 'Ground floor' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'G01' })).toHaveAttribute('aria-pressed', 'false');
+      expect(requests).toEqual(['/indoor/rooms.json', '/indoor/apj-abdul-kalam-block.json']);
+
+      await panel.getByRole('button', { name: 'G01' }).click();
+      await expect(panel.locator('h3')).toHaveText('G01 · Ground floor');
+      await panel.getByRole('button', { name: 'First floor' }).click();
+      await expect(panel.locator('h3')).toHaveText('First floor');
+      await expect(panel).toContainText('No toilet on this floor');
+
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(container).toBeVisible();
+      await expect(roomsButton).toBeFocused();
+    });
+  }
+
+  test('hides the button when rooms.json fails and retries on the next open', async ({ page }) => {
+    let attempts = 0;
+    await page.route('**/indoor/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/indoor/rooms.json') {
+        attempts++;
+        if (attempts === 1) return route.fulfill({ body: 'invalid json' });
+        return route.fulfill({ json: [
+          { building: 'apj-abdul-kalam-block', name: 'A.P.J. Abdul Kalam Block', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+        ] });
+      }
+      return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+    });
+
+    await page.goto('/#apj-abdul-kalam-block');
+    const popup = page.locator('.maplibregl-popup');
+    await expect(popup).toContainText('A.P.J. Abdul Kalam Block');
+    await expect.poll(() => attempts).toBe(1);
+    await expect(popup.getByRole('button', { name: 'Rooms & floors' })).toHaveCount(0);
+
+    await popup.locator('.maplibregl-popup-close-button').click();
+    await page.locator('#place-search').fill('A.P.J. Abdul Kalam Block');
+    await page.locator('#place-result-apj-abdul-kalam-block').click();
+    await expect.poll(() => attempts).toBe(2);
+    await expect(popup.getByRole('button', { name: 'Rooms & floors' })).toBeVisible();
+  });
+
+  for (const viewport of [{ width: 360, height: 740 }, { width: 740, height: 360 }]) {
+    test(`keeps popup usable at ${viewport.width}x${viewport.height} with Rooms & floors and Weekly hours open`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.route('**/indoor/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/indoor/rooms.json') {
+          return route.fulfill({ json: [
+            { building: 'sbi', name: 'State Bank of India', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+          ] });
+        }
+        return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+      });
+
+      await page.goto('/#sbi');
+      const popup = page.locator('.maplibregl-popup');
+      const content = popup.locator('.maplibregl-popup-content');
+      const roomsButton = popup.getByRole('button', { name: 'Rooms & floors' });
+      await expect(roomsButton).toBeVisible();
+      await popup.getByText('Weekly hours', { exact: true }).click();
+      await expect(popup.locator('.weekly-hours')).toHaveAttribute('open', '');
+
+      // Opening Weekly hours triggers keepPopupClear in requestAnimationFrame; poll until it settles.
+      await expect.poll(() => content.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const btn = el.querySelector('.place-rooms-button')!.getBoundingClientRect();
+        return {
+          fitsX: el.scrollWidth <= el.clientWidth + 1 && rect.left >= -1 && rect.right <= window.innerWidth + 1,
+          fitsY: rect.top >= -1 && rect.bottom <= window.innerHeight + 1,
+          buttonVisible: btn.width > 0 && btn.height > 0,
+        };
+      })).toEqual({ fitsX: true, fitsY: true, buttonVisible: true });
+
+      await roomsButton.scrollIntoViewIfNeeded();
+      await roomsButton.click();
+      const panel = page.getByRole('dialog', { name: 'State Bank of India' });
+      await expect(panel.locator('h3')).toHaveText('Ground floor');
+      await panel.getByRole('button', { name: 'Close' }).click();
+      await expect(roomsButton).toBeFocused();
+    });
+  }
+});
+
+test('wheel scrolling inside a tall popup scrolls to the bottom without zooming the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#central-library');
+
+  const popup = page.locator('.maplibregl-popup');
+  const content = popup.locator('.maplibregl-popup-content');
+  const closeButton = popup.locator('.maplibregl-popup-close-button');
+  const scaleBar = page.locator('.maplibregl-ctrl-scale');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+
+  // Only one scroll container (.maplibregl-popup-content) should scroll, not a nested .place box
+  const placeOverflow = await popup.locator('.place').evaluate((el) => getComputedStyle(el).overflowY);
+  expect(placeOverflow).toBe('visible');
+
+  const initialScale = (await scaleBar.textContent()) ?? '';
+  expect(initialScale.length).toBeGreaterThan(0);
+
+  const box = (await content.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 240);
+  }
+
+  const scrolled = await content.evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+
+  const reportLink = popup.locator('.place-report');
+  const reportBox = (await reportLink.boundingBox())!;
+  const contentBox = (await content.boundingBox())!;
+  expect(reportBox.y + reportBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height + 2);
+
+  // Close button remains sticky at the top of the scrolled popup
+  await expect(closeButton).toBeVisible();
+  const closeBox = (await closeButton.boundingBox())!;
+  expect(closeBox.y).toBeGreaterThanOrEqual(contentBox.y - 1);
+  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height);
+
+  // Scale bar text did not change while wheel-scrolling inside the popup
+  expect((await scaleBar.textContent()) ?? '').toBe(initialScale);
+
+  // Portrait phones (360x740 and 320x568): no horizontal overflow with Nearby open, and close button stays sticky when scrolled
+  await page.evaluate(() => localStorage.clear());
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect.poll(() => content.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  await expect(closeButton).toBeVisible();
+  const portraitContentBox = (await content.boundingBox())!;
+  const portraitCloseBox = (await closeButton.boundingBox())!;
+  expect(portraitCloseBox.y).toBeGreaterThanOrEqual(portraitContentBox.y - 1);
+  expect(portraitCloseBox.y + portraitCloseBox.height).toBeLessThanOrEqual(
+    portraitContentBox.y + portraitContentBox.height,
+  );
+
+  // Landscape phone (740x360): bottom of popup stays inside the 360px screen and scrolling reaches the bottom link
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.getBoundingClientRect().bottom <= 360)).toBe(true);
+  const landscapeBox = (await content.boundingBox())!;
+  await expect.poll(() => content.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  const landscapeReportBox = (await reportLink.boundingBox())!;
+  expect(landscapeReportBox.y + landscapeReportBox.height).toBeLessThanOrEqual(360);
+  await expect(closeButton).toBeVisible();
+  const landscapeCloseBox = (await closeButton.boundingBox())!;
+  expect(landscapeCloseBox.y).toBeGreaterThanOrEqual(landscapeBox.y - 1);
 });

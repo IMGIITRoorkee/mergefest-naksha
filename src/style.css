@@ -391,6 +391,30 @@ body {
   margin-top: 8px;
 }
 
+.offline-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.offline-status[hidden] {
+  display: none;
+}
+
+.title-card .offline-status button {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
 .place-search {
   grid-row: 3;
   position: relative;
@@ -516,6 +540,20 @@ body {
   flex: none;
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+.place-search [id^='room-result-'] {
+  display: grid;
+  grid-template-columns: fit-content(35%) 1fr;
+  padding-block: 6px;
+}
+
+.place-search [id^='event-result-'] {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding-block: 6px;
 }
 
 .place-search [role='option']:hover,
@@ -1545,7 +1583,7 @@ body {
 
 .place-nearby-distance {
   color: var(--muted);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .weekly-hours {
@@ -1603,15 +1641,9 @@ body {
   font-size: 11px;
 }
 
-.place:has(.weekly-hours[open], .place-nearby[open]) {
-  max-height: calc(100dvh - 96px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 @media (max-width: 640px) and (orientation: portrait) {
-  .place:has(.weekly-hours[open], .place-nearby[open]) {
-    max-height: max(120px, calc(100dvh - var(--below-tools) - 126px));
+  .maplibregl-popup-content:has(.weekly-hours[open], .place-nearby[open]) {
+    max-height: max(140px, calc(100dvh - var(--below-tools) - 106px));
   }
 }
 
@@ -1768,9 +1800,29 @@ body {
 
 /* If a popup is taller than the screen, it scrolls instead of being cut off. */
 .maplibregl-popup-content {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   max-height: calc(100dvh - 26px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.maplibregl-popup-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.maplibregl-popup-content .maplibregl-popup-close-button {
+  order: -1;
+  align-self: flex-end;
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  margin: -10px 0 -18px auto;
+  border-radius: 0 3px 0 4px;
+  background: var(--surface);
 }
 
 /* A short screen has little height, so the photo is a strip. */
@@ -1803,6 +1855,19 @@ body {
 
 .event-list-empty {
   margin: 8px 12px;
+}
+
+.event-no-later {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .today-list li + li {
