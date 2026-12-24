@@ -22,14 +22,17 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-387/assets/index-sz7pcm8K.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/offline-b9lv46TH.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-387/assets/index-B1B51ssQ.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/maplibre-C93r70ou.js">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-387/assets/index-dFL50F-W.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/i18n-DpFoMD2o.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-387/assets/index-O05fBa9t.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/maplibre-CJnBesPv.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/maplibre-gl-dIyVrIMD.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/closed-roads-dKuZMdm1.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-387/assets/index-dFL50F-W.js">
   <link rel="manifest" href="/mergefest-naksha/pr-387/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-387/place/institute-hospital/"><meta property="og:type" content="website"><meta property="og:title" content="Institute Hospital · Health | Naksha"><meta property="og:description" content="Find Institute Hospital (Health) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-387/place/institute-hospital/"><meta name="twitter:title" content="Institute Hospital · Health | Naksha"><meta name="twitter:description" content="Find Institute Hospital (Health) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-387/place/institute-hospital/preview.png?v=051c636f16c96d42"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-387/place/institute-hospital/preview.png?v=051c636f16c96d42"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Institute Hospital</h1><p>Health</p><p>Find Institute Hospital (Health) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
+    <div id="map-crosshair" aria-hidden="true" hidden></div>
     <div id="map-loading" class="map-loading" role="status" hidden>
       <span class="map-loading-spinner" aria-hidden="true"></span>
       <span>Loading map…</span>
@@ -107,6 +110,13 @@
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
+      <div
+        id="map-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
@@ -131,11 +141,14 @@
     </section>
     <dialog id="print-picker" aria-labelledby="print-heading">
       <h2 id="print-heading">Print campus map</h2>
-      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-toolbar">
+        <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+        <button type="button" class="print-match-filters" hidden>Match current filters</button>
+      </div>
       <div class="print-options"></div>
       <div class="print-actions">
         <output></output>
-        <button type="button">Cancel</button>
+        <button type="button" class="print-cancel">Cancel</button>
         <button type="button" class="print-confirm">Print</button>
       </div>
     </dialog>
@@ -162,5 +175,19 @@
     </dialog>
     <dialog id="today-list" class="place-list today-list"></dialog>
     <dialog id="closed-list" class="place-list today-list"></dialog>
+    <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+      <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
+      <ul>
+        <li><kbd>Arrow keys</kbd> — Move the map</li>
+        <li><kbd>+</kbd> / <kbd>-</kbd> — Zoom in / out</li>
+        <li><kbd>Enter</kbd> — Select nearest place</li>
+        <li><kbd>/</kbd> or <kbd>Ctrl + K</kbd> — Search places</li>
+        <li><kbd>?</kbd> — Show keyboard shortcuts</li>
+        <li><kbd>Escape</kbd> — Close dialog</li>
+      </ul>
+      <form method="dialog">
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
   <a class="place-page-map-link" href="/mergefest-naksha/pr-387/" style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;padding:8px 12px;border-radius:6px">Back to the map</a></body>
 </html>
