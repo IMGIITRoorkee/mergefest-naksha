@@ -22,14 +22,17 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-262/assets/index-ClW-o4aW.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/offline-D8cw0Nha.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-262/assets/index-D1NpXjX8.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/maplibre-fmmzlSGd.js">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-262/assets/index-C2asd0UN.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/i18n-MoUX8PjQ.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-262/assets/index-ytRoGv2E.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/maplibre-tiekF2CM.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/maplibre-gl-dIyVrIMD.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/closed-roads-dKuZMdm1.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-262/assets/index-C2asd0UN.js">
   <link rel="manifest" href="/mergefest-naksha/pr-262/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-262/place/hydrology/"><meta property="og:type" content="website"><meta property="og:title" content="Department of Hydrology · Academic | Naksha"><meta property="og:description" content="Find Department of Hydrology (Academic) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-262/place/hydrology/"><meta name="twitter:title" content="Department of Hydrology · Academic | Naksha"><meta name="twitter:description" content="Find Department of Hydrology (Academic) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-262/place/hydrology/preview.png?v=c890e69faed6363d"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-262/place/hydrology/preview.png?v=c890e69faed6363d"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Department of Hydrology</h1><p>Academic</p><p>Find Department of Hydrology (Academic) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
+    <div id="map-crosshair" aria-hidden="true" hidden></div>
     <div id="map-loading" class="map-loading" role="status" hidden>
       <span class="map-loading-spinner" aria-hidden="true"></span>
       <span>Loading map…</span>
@@ -108,6 +111,13 @@
         <div id="place-notice" class="place-notice" role="status" hidden></div>
       </header>
       <div id="context-status" class="map-status" role="status"></div>
+      <div
+        id="map-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
       <section id="campus-tour" class="campus-tour" aria-label="Campus tour" hidden>
         <div aria-live="polite" aria-atomic="true">
@@ -146,11 +156,14 @@
     </section>
     <dialog id="print-picker" aria-labelledby="print-heading">
       <h2 id="print-heading">Print campus map</h2>
-      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-toolbar">
+        <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+        <button type="button" class="print-match-filters" hidden>Match current filters</button>
+      </div>
       <div class="print-options"></div>
       <div class="print-actions">
         <output></output>
-        <button type="button">Cancel</button>
+        <button type="button" class="print-cancel">Cancel</button>
         <button type="button" class="print-confirm">Print</button>
       </div>
     </dialog>
@@ -177,5 +190,19 @@
     </dialog>
     <dialog id="today-list" class="place-list today-list"></dialog>
     <dialog id="closed-list" class="place-list today-list"></dialog>
+    <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+      <h2 id="keyboard-help-title">Keyboard shortcuts</h2>
+      <ul>
+        <li><kbd>Arrow keys</kbd> — Move the map</li>
+        <li><kbd>+</kbd> / <kbd>-</kbd> — Zoom in / out</li>
+        <li><kbd>Enter</kbd> — Select nearest place</li>
+        <li><kbd>/</kbd> or <kbd>Ctrl + K</kbd> — Search places</li>
+        <li><kbd>?</kbd> — Show keyboard shortcuts</li>
+        <li><kbd>Escape</kbd> — Close dialog</li>
+      </ul>
+      <form method="dialog">
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
   <a class="place-page-map-link" href="/mergefest-naksha/pr-262/" style="position:fixed;z-index:20;left:12px;bottom:44px;background:white;padding:8px 12px;border-radius:6px">Back to the map</a></body>
 </html>
