@@ -26,9 +26,9 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/assets/index-BkM6hBVE.js"></script>
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-CRSY8oWd.js"></script>
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/i18n-DsWYUB4C.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-Dq5nvYS0.css">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-50xsxBLN.css">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-CoH8Szfo.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-gl-dIyVrIMD.js">
   <link rel="manifest" href="/mergefest-naksha/manifest.webmanifest"></head>
@@ -143,11 +143,14 @@
     </section>
     <dialog id="print-picker" aria-labelledby="print-heading">
       <h2 id="print-heading">Print campus map</h2>
-      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-toolbar">
+        <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+        <button type="button" class="print-match-filters" hidden>Match current filters</button>
+      </div>
       <div class="print-options"></div>
       <div class="print-actions">
         <output></output>
-        <button type="button">Cancel</button>
+        <button type="button" class="print-cancel">Cancel</button>
         <button type="button" class="print-confirm">Print</button>
       </div>
     </dialog>
