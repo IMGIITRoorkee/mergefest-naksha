@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { CAMPUS_CENTER } from '../src/campus.ts';
 import { formatDigipin } from '../src/digipin.ts';
-import { pinAt } from '../src/dropped-pin.ts';
+import { pinAt, type DroppedPin } from '../src/dropped-pin.ts';
 import { displayPlaceName } from '../src/i18n.ts';
 import { pinCardContent } from '../src/pin-card.ts';
 import type { Place } from '../src/places.ts';
@@ -48,9 +48,9 @@ afterEach(() => {
 
 const pin = pinAt(CAMPUS_CENTER)!;
 
-function card(places: Place[], onRemove = () => {}, getPlaceName?: (place: Place) => string) {
+function card(places: Place[], onRemove = () => {}, shown: DroppedPin = pin, getPlaceName?: (place: Place) => string) {
   const link = new FakeElement('div');
-  const content = pinCardContent(pin, places, link as unknown as HTMLElement, onRemove, getPlaceName);
+  const content = pinCardContent(shown, places, link as unknown as HTMLElement, { onRename() {}, onRemove }, getPlaceName);
   return { link, parts: (content as unknown as FakeElement).all() };
 }
 
@@ -76,6 +76,15 @@ test('"Remove pin" removes it', () => {
   assert.equal(removed, 1);
 });
 
+test('a named pin has its name as the title, and still its DIGIPIN', () => {
+  const { parts } = card([], () => {}, { ...pin, name: '<b>Picnic spot</b>' });
+  const text = parts.map((part) => part.textContent);
+  assert.equal(parts.find((part) => part.tag === 'h2')!.textContent, '<b>Picnic spot</b>');
+  assert.ok(!text.includes('Dropped pin'));
+  assert.ok(text.includes(formatDigipin(pin.code)));
+  assert.ok(text.includes('Change name'));
+});
+
 test('the card renders Hindi nearest-place text via getPlaceName and falls back to English', () => {
   const withHindi = {
     type: 'Feature',
@@ -88,6 +97,6 @@ test('the card renders Hindi nearest-place text via getPlaceName and falls back 
     properties: { id: 'cafe-coffee-day', name: 'Cafe Coffee Day' },
   } as unknown as Place;
   const hi = (p: Place) => displayPlaceName(p, 'hi');
-  assert.ok(card([withHindi], () => {}, hi).parts.map((part) => part.textContent).includes('At दीक्षान्त भवन'));
-  assert.ok(card([withoutHindi], () => {}, hi).parts.map((part) => part.textContent).includes('At Cafe Coffee Day'));
+  assert.ok(card([withHindi], () => {}, pin, hi).parts.map((part) => part.textContent).includes('At दीक्षान्त भवन'));
+  assert.ok(card([withoutHindi], () => {}, pin, hi).parts.map((part) => part.textContent).includes('At Cafe Coffee Day'));
 });
