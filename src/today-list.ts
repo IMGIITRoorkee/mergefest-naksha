@@ -8,10 +8,9 @@ export interface ListText<T> {
   /** The button's words, before the count. */
   label: string;
   heading(previewDay: string | null): string;
-  rows(shown: T[], places: Place[], now: number | null): EventRow[];
+  rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
   onDay?(events: T[], day: string): T[];
   onRefresh?(shown: T[]): void;
-  previewTime?(): number | undefined;
 }
 
 function eventDatePicker(onChoose: (day: string | null) => void) {
@@ -71,6 +70,30 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
   };
 }
 
+export interface ResolvedTodayList<T> {
+  shown: T[];
+  headingDay: string | null;
+  noteNow: number | null;
+  isLive: boolean;
+}
+
+/** Chooses which items, heading day, and note timestamp a list should display. */
+export function resolveTodayList<T extends Schedule>(
+  events: T[],
+  previewDay: string | null,
+  previewTime: number | null,
+  liveNow: number,
+  onDay: (events: T[], day: string) => T[] = eventsOnDay,
+): ResolvedTodayList<T> {
+  if (previewTime !== null) {
+    return { shown: eventsToShow(events, previewTime), headingDay: istDay(previewTime), noteNow: previewTime, isLive: false };
+  }
+  if (previewDay !== null) {
+    return { shown: onDay(events, previewDay), headingDay: previewDay, noteNow: null, isLive: false };
+  }
+  return { shown: eventsToShow(events, liveNow), headingDay: null, noteNow: liveNow, isLive: true };
+}
+
 /** Keeps the list up to date. A list with a date picker is available even on quiet days. */
 export function setUpTodayList<T extends Schedule>(
   button: HTMLButtonElement,
@@ -81,7 +104,9 @@ export function setUpTodayList<T extends Schedule>(
   onChoose: (place: Place) => void,
   text: ListText<T>,
   onChooseDay?: (day: string | null) => void,
-): (day: string | null) => void {
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  previewTime: number | null = null,
+): { setDay(day: string | null): void; setTime(time: number | null): void } {
   const title = document.createElement('h2');
   title.id = `${dialog.id}-title`;
   title.tabIndex = -1;
@@ -131,15 +156,14 @@ export function setUpTodayList<T extends Schedule>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastShownCount = 0;
   function refresh(): void {
-    const fixed = text.previewTime?.();
-    const now = fixed ?? Date.now();
-    const shown = previewDay ? (text.onDay ?? eventsOnDay)(events, previewDay) : eventsToShow(events, now);
+    const now = Date.now();
+    const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now, text.onDay);
     const upcoming = picker ? nextEventDay(events, previewDay ?? istDay(now)) : null;
     lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
-    title.textContent = text.heading(previewDay ?? (fixed === undefined ? null : istDay(now)));
+    title.textContent = text.heading(headingDay);
     button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
@@ -147,7 +171,7 @@ export function setUpTodayList<T extends Schedule>(
       empty.hidden = shown.length > 0;
     }
     list.replaceChildren(
-      ...text.rows(shown, places, previewDay ? null : now).map((row, index) => {
+      ...text.rows(shown, places, noteNow, getPlaceName).map((row, index) => {
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.key = String(events.indexOf(shown[index]!));
@@ -172,6 +196,14 @@ export function setUpTodayList<T extends Schedule>(
           badge.textContent = 'On now';
           choose.append(badge);
         }
+        if (row.note) {
+          const note = document.createElement('span');
+          note.className = 'event-venue-closed';
+          note.textContent = row.note;
+          choose.title += `. ${row.note}`;
+          // The space keeps the note apart from the place's name for a screen reader.
+          choose.append(' ', note);
+        }
         choose.addEventListener('click', () => {
           dialog.close();
           if (row.choose) row.choose();
@@ -188,8 +220,8 @@ export function setUpTodayList<T extends Schedule>(
     else if (focused) ([...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.dataset.key === focused) ?? title).focus();
 
     clearTimeout(timer);
-    // A preview shows a whole day, so it never changes.
-    if (!previewDay && fixed === undefined) timer = setTimeout(refresh, nextChange(events, now) - now);
+    // Only live lists change on their own as time passes.
+    if (isLive) timer = setTimeout(refresh, nextChange(events, now) - now);
     text.onRefresh?.(shown);
   }
 
@@ -198,13 +230,19 @@ export function setUpTodayList<T extends Schedule>(
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refresh();
   });
-  return (day) => {
-    previewDay = day;
-    picker?.sync(day);
-    refresh();
-    if (picker && dialog.open) {
-      status.textContent =
-        lastShownCount > 0 ? `${title.textContent}. ${lastShownCount} ${lastShownCount === 1 ? 'event' : 'events'}.` : '';
-    }
+  return {
+    setDay(day) {
+      previewDay = day;
+      picker?.sync(day);
+      refresh();
+      if (picker && dialog.open) {
+        status.textContent =
+          lastShownCount > 0 ? `${title.textContent}. ${lastShownCount} ${lastShownCount === 1 ? 'event' : 'events'}.` : '';
+      }
+    },
+    setTime(time) {
+      previewTime = time;
+      refresh();
+    },
   };
 }

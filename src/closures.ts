@@ -98,8 +98,14 @@ export function closuresOnDay(closures: Closure[], day: string): Closure[] {
   return closures.filter(c => Date.parse(c.start) < start + 86_400_000 && Date.parse(c.end) > start).sort(byTime);
 }
 
-export function closureRows(closures: Closure[], places: Place[], now: number | null, openRoad?: (road: RoadClosure) => void) {
-  const names = new Map(places.map((place) => [place.properties.id, place.properties.name]));
+export function closureRows(
+  closures: Closure[],
+  places: Place[],
+  now: number | null,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  openRoad?: (road: RoadClosure) => void,
+) {
+  const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return closures.map((closure) => ({
     title: closure.title,
     url: closure.url,
@@ -114,6 +120,61 @@ export function closureRows(closures: Closure[], places: Place[], now: number | 
 /** Whether one of these closures is on at this time, so the place is closed. */
 export function isClosedAt(closures: Closure[], now: number): boolean {
   return closures.some((closure) => Date.parse(closure.start) <= now && now < Date.parse(closure.end));
+}
+
+/** A time when an event's venue is closed. Closures that overlap or follow on from each other are one. */
+export interface VenueClosure {
+  start: string;
+  end: string;
+  closures: Closure[];
+}
+
+/** When an event's venue is closed during the event, in order. A closure that only touches it doesn't count. */
+export function closedDuring(event: CampusEvent, closures: readonly Closure[]): VenueClosure[] {
+  const found: VenueClosure[] = [];
+  for (const closure of closures.filter((item) => item.place === event.place).sort(byTime)) {
+    const last = found.at(-1);
+    if (last && Date.parse(closure.start) <= Date.parse(last.end)) {
+      if (Date.parse(closure.end) > Date.parse(last.end)) last.end = closure.end;
+      last.closures.push(closure);
+    } else {
+      found.push({ start: closure.start, end: closure.end, closures: [closure] });
+    }
+  }
+  return found.filter(({ start, end }) =>
+    Date.parse(start) < Date.parse(event.end) && Date.parse(end) > Date.parse(event.start));
+}
+
+/** "Venue closed until 8:00 pm. Check with the organisers.", or which part of the event is affected. */
+export function venueClosedNote(event: CampusEvent, closures: readonly Closure[]): string | undefined {
+  const during = closedDuring(event, closures);
+  const [first] = during;
+  if (!first) return undefined;
+  const eventStart = Date.parse(event.start);
+  const eventEnd = Date.parse(event.end);
+  if (Date.parse(first.start) <= eventStart && Date.parse(first.end) >= eventEnd) {
+    return `Venue closed until ${timeOnDay(first.end, istDay(eventStart))}. Check with the organisers.`;
+  }
+  // A time alone could be on more than one day of a longer event.
+  const includeDate = eventEnd - eventStart > 24 * 60 * 60 * 1000;
+  const parts = during.map(({ start, end }) => formatEventTime({
+    ...event,
+    start: Date.parse(start) > eventStart ? start : event.start,
+    end: Date.parse(end) < eventEnd ? end : event.end,
+  }, includeDate));
+  return `Venue closed for part of this event: ${parts.join(' and ')}. Check with the organisers.`;
+}
+
+/** One warning for each event with a closed venue, for `npm run check-data`. */
+export function venueClosedWarnings(events: readonly CampusEvent[], closures: readonly Closure[]): string[] {
+  return events.flatMap((event) => {
+    const during = closedDuring(event, closures).flatMap((time) => time.closures)
+      // Joined closures can include one that is over before the event.
+      .filter((closure) => closedDuring(event, [closure]).length);
+    if (!during.length) return [];
+    const names = during.map((closure) => `"${closure.title}" (${formatEventTime(closure, true)})`).join(' and ');
+    return `Event "${event.title}" (${formatEventTime(event, true)}) is at ${event.place} during the closure ${names}.`;
+  });
 }
 
 /** What the list of closures says: see `ListText` in today-list.ts. */

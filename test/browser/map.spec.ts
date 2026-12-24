@@ -264,7 +264,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(firstDay).toHaveText(/Tue/);
 
     await page.getByRole('button', { name: 'Reset to now' }).click();
-    await expect(page).toHaveURL(/\/#sbi$/);
+    // Changing a category above put the choice in the link.
+    await expect(page).toHaveURL(/\/\?categories=all#sbi$/);
     await expect(page.locator('#open-at-banner')).toBeHidden();
     await expect(bankRow).toBeVisible();
     await expect(hours).toHaveAttribute('data-state', 'closed');
@@ -570,6 +571,8 @@ for (const view of ['search', 'list']) {
 test('Open now adds newly open matches without retyping', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
   await page.reload();
+  // Until the map is there, the search box isn't listening.
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   await page.locator('#open-now-toggle').click();
   await page.locator('#place-search').fill('State Bank');
   const results = page.locator('#place-search-results');
@@ -643,9 +646,14 @@ test.describe('recent places', () => {
   });
 });
 
-test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
+test.describe('dismissed search results', () => {
+  test.use({ startOnMap: false });
+
+  test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
-  await page.reload();
+  await page.goto('/');
+  // Until the map is there, the search box isn't listening.
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   const input = page.locator('#place-search');
   const results = page.locator('#place-search-results');
   const toggle = page.locator('#open-now-toggle');
@@ -664,6 +672,8 @@ test('Open now keeps dismissed search results closed across filter and timer upd
   await input.press('ArrowDown');
   await expect(results).toBeVisible();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
+});
+
 });
 
 test('desktop toolbar collapses into compact search bar, persists across reloads, and keeps popups clear', async ({ page }) => {
@@ -950,4 +960,61 @@ test('wheel scrolling inside a tall popup scrolls to the bottom without zooming 
   await expect(closeButton).toBeVisible();
   const landscapeCloseBox = (await closeButton.boundingBox())!;
   expect(landscapeCloseBox.y).toBeGreaterThanOrEqual(landscapeBox.y - 1);
+});
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 740, height: 360 }]) {
+  test.describe(`popup on a ${viewport.width}x${viewport.height} phone`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    for (const id of ['central-library', 'govind-bhawan', 'convocation-hall', 'main-building']) {
+      test(`${id} opens with its whole popup on screen`, async ({ page }) => {
+        await page.goto(`/#${id}`);
+        const content = page.locator('.maplibregl-popup-content');
+        await expect(content).toBeVisible();
+        await expect.poll(() => content.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+        })).toBe(true);
+        // Nothing may sit on top of the close button.
+        await page.locator('.maplibregl-popup-close-button').click({ trial: true });
+      });
+    }
+  });
+}
+
+test.describe('category choice in the link', () => {
+  const box = (page: import('@playwright/test').Page, name: string) =>
+    page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
+  const categories = (page: import('@playwright/test').Page) => new URL(page.url()).searchParams.get('categories');
+
+  test('follows the checkboxes and keeps the rest of the address', async ({ page }) => {
+    await page.goto('/?time=2026-12-24T10:00#central-library');
+    const entries = await page.evaluate(() => history.length);
+
+    await box(page, 'Sports').uncheck();
+
+    await expect.poll(() => categories(page)).toContain('academic');
+    expect(categories(page)).not.toContain('sports');
+    expect(new URL(page.url()).searchParams.get('time')).toBe('2026-12-24T10:00');
+    expect(new URL(page.url()).hash).toBe('#central-library');
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+  });
+
+  test('opens a shared choice without saving it over your own', async ({ page }) => {
+    await page.goto('/?categories=food');
+    await expect(box(page, 'Food')).toBeChecked();
+    await expect(box(page, 'Academic')).not.toBeChecked();
+
+    await page.goto('/');
+    await expect(box(page, 'Academic')).toBeChecked();
+    expect(categories(page)).toBeNull();
+  });
+
+  test('writes its own values for "Clear" and "Show all"', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.poll(() => categories(page)).toBe('none');
+    await page.getByRole('button', { name: 'Show all' }).click();
+    await expect.poll(() => categories(page)).toBe('all');
+  });
 });

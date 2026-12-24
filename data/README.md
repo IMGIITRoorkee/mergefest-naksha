@@ -99,7 +99,11 @@ Run `npm run check-data` to catch mistakes, including segments that cut across t
 Open **Closed** to select a notice. A place gets a red ring. A road gets a dashed line with
 two end markers. Upcoming stretches appear when selected. Active stretches stay visible
 until they end. Use `?date=2027-01-04` to review a whole day or `?time=2027-01-04T12:00`
-to preview a moment. The date takes precedence for notices if both are present.
+to preview a moment. The time takes precedence for notices if both are present.
+
+An event at a closed place gets a note like "Venue closed until 8:00 pm. Check with the organisers."
+`npm run check-data` also prints a warning with the event and the closure. It still passes, as the
+event may have been moved or cancelled, so check with the organisers and update the event.
 
 ## Retiring a place id
 
