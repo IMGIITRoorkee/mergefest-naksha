@@ -3,16 +3,19 @@ import {
   activeOverviewSelection,
   campusHeight,
   campusWidth,
-  nearestDot,
+  isInOverview,
   overviewView,
   projectCampusPoint,
+  resolveOverviewTap,
   syncOverviewList,
   syncOverviewMarkers,
   type OverviewMarker,
 } from './campus-projection.ts';
+import type { LngLat } from './campus.ts';
 import type { CategoryFilters } from './category-filters.ts';
 import { CATEGORIES } from './categories.ts';
 import type { MappedBuilding } from './buildings.ts';
+import type { DroppedPin } from './dropped-pin.ts';
 import type { MapResult } from './map-search.ts';
 import type { RoadClosure } from './closures.ts';
 import { roadGeometry } from './closed-roads.ts';
@@ -22,7 +25,7 @@ import './campus-overview.css';
 
 const ns = 'http://www.w3.org/2000/svg';
 
-export type OverviewSelection = Place | MappedBuilding | MapResult | RoadClosure;
+export type OverviewSelection = Place | MappedBuilding | MapResult | RoadClosure | DroppedPin;
 
 export interface OverviewControls {
   select: (selection?: OverviewSelection) => void;
@@ -30,6 +33,7 @@ export interface OverviewControls {
   highlight: (placeIds?: readonly string[]) => void;
   filter: (filters: CategoryFilters) => void;
   refreshLabels: () => void;
+  setDropMode: (active: boolean) => void;
 }
 
 export async function mountOverview(
@@ -38,6 +42,7 @@ export async function mountOverview(
   choose: (place: Place) => void,
   initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  onDropPin?: (point: LngLat) => void,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
   if (!svg) return;
@@ -75,13 +80,17 @@ export async function mountOverview(
   ring.setAttribute('class', 'selection-ring');
   const overlay = document.createElementNS(ns, 'g');
   overlay.setAttribute('class', 'overview-feature');
+  const pinGroup = document.createElementNS(ns, 'g');
+  pinGroup.setAttribute('class', 'overview-pin');
   const point = document.createElementNS(ns, 'circle');
   const halo = document.createElementNS(ns, 'circle');
   halo.setAttribute('class', 'halo');
   let feature: ReturnType<typeof projectFeature> | undefined;
+  let pinPos: { x: number; y: number } | undefined;
   let frame: OverviewFrame | undefined;
   let listIds: Set<string> | undefined;
   let autoFit = false;
+  let dropMode = false;
   let selected: typeof dots[number] | undefined;
   let zoom = 1;
   let centerX = campusWidth / 2;
@@ -104,6 +113,9 @@ export async function mountOverview(
       point.setAttribute('r', String(8 / scale));
       halo.setAttribute('r', String(13 / scale));
       for (const end of stretches.querySelectorAll('circle')) end.setAttribute('r', String(5 / scale));
+    }
+    if (pinPos && scale > 0) {
+      pinGroup.setAttribute('transform', `translate(${pinPos.x} ${pinPos.y}) scale(${1 / scale})`);
     }
     centerX = view.x;
     centerY = view.y;
@@ -201,8 +213,9 @@ export async function mountOverview(
     if (!drag || drag.id !== event.pointerId || drag.moved) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
     const visibleDots = dots.filter(marker => marker.visible);
-    const nearest = nearestDot(visibleDots, point, scale);
-    if (nearest) choose(nearest.place);
+    const tap = resolveOverviewTap(visibleDots, point, scale, dropMode);
+    if (tap?.type === 'drop') onDropPin?.(tap.point);
+    else if (tap?.type === 'place') choose(tap.dot.place);
   });
 
   document.querySelector('#no-webgl')!.before(panel);
@@ -231,12 +244,36 @@ export async function mountOverview(
     select(selection) {
       overlay.remove();
       overlay.replaceChildren();
+      pinGroup.remove();
+      pinGroup.replaceChildren();
+      pinPos = undefined;
       selected = dots.find(marker => marker.place === selection);
       renderSelection();
       feature = undefined;
       frame = undefined;
       autoFit = false;
-      if (selection && 'line' in selection) {
+      if (selection && 'code' in selection) {
+        const [x, y] = projectCampusPoint(...selection.point);
+        if (isInOverview(x, y)) {
+          pinPos = { x, y };
+          frame = { x, y, width: 0, height: 0 };
+          autoFit = true;
+          const shape = document.createElementNS(ns, 'path');
+          shape.setAttribute('d', 'M0 0 C-7 -9 -11 -14 -11 -20 a11 11 0 1 1 22 0 c0 6 -4 11 -11 20 Z');
+          const core = document.createElementNS(ns, 'circle');
+          core.setAttribute('class', 'pin-core');
+          core.setAttribute('cx', '0');
+          core.setAttribute('cy', '-20');
+          core.setAttribute('r', '4');
+          const title = document.createElementNS(ns, 'title');
+          title.textContent = selection.name ?? 'Dropped pin';
+          pinGroup.append(title, shape, core);
+          if (scale > 0) {
+            pinGroup.setAttribute('transform', `translate(${x} ${y}) scale(${1 / scale})`);
+          }
+          svg.append(pinGroup);
+        }
+      } else if (selection && 'line' in selection) {
         feature = projectFeature(roadGeometry(selection));
         frame = feature;
         autoFit = true;
@@ -289,6 +326,10 @@ export async function mountOverview(
       for (const { place, title } of dotTitles) {
         title.textContent = getPlaceName(place);
       }
+    },
+    setDropMode(active) {
+      dropMode = active;
+      svg.classList.toggle('drop-pin-mode', active);
     },
   };
 }

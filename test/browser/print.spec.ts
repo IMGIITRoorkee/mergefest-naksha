@@ -363,6 +363,54 @@ test('prints "Show all" search results in WebGL, tracks filters, hides at 0 matc
   await expectCheckedPlaces(page, ['Institute Hospital']);
 });
 
+test('prints "Show all" search results on the 2D overview, tracks filters, hides at 0 matches, and restores focus', async ({ page }) => {
+  await startWithoutWebgl(page);
+  await expect(page.locator('.campus-overview > svg')).toBeVisible();
+
+  await page.locator('#place-search').fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).click();
+
+  const note = page.locator('#search-note');
+  const printResults = note.getByRole('button', { name: 'Print results' });
+  await expect(note).toContainText('Showing 2 places for "institute"');
+  await expect(printResults).toBeVisible();
+
+  await printResults.click();
+  await expectCheckedPlaces(page, ['Central Building Research Institute', 'Institute Hospital']);
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toBeHidden();
+  await expect(printResults).toBeFocused();
+  await expect(note).toBeVisible();
+
+  // Hide Health so only Academic match remains visible.
+  const filters = page.locator('#text-category-filters');
+  const healthCheckbox = filters.getByRole('checkbox', { name: /Health/ });
+  const academicCheckbox = filters.getByRole('checkbox', { name: /Academic/ });
+  await healthCheckbox.uncheck();
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+  await expect(printResults).toBeVisible();
+
+  await printResults.click();
+  await expectCheckedPlaces(page, ['Central Building Research Institute']);
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['Central Building Research Institute']);
+  await expect(page.locator('.print-map .campus-buildings path')).toHaveCount(1);
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+
+  // Hide Academic too -> 0 visible matches, Print results is hidden.
+  await academicCheckbox.uncheck();
+  await expect(note).toContainText('Showing 0 of 2, 2 are hidden by your filters');
+  await expect(printResults).toBeHidden();
+
+  // Re-enabling Health restores Print results with Institute Hospital.
+  await healthCheckbox.check();
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+  await expect(printResults).toBeVisible();
+  await printResults.click();
+  await expectCheckedPlaces(page, ['Institute Hospital']);
+});
+
 test('matches current category and Open now / Open at filters in WebGL print picker', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-21T11:00:00+05:30'));
   await page.goto('/');
