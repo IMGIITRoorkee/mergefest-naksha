@@ -2291,3 +2291,31 @@ body {
   display: flex;
   justify-content: flex-end;
 }
+.fit-campus-button {
+  position: absolute;
+  right: 12px;
+  top: var(--below-tools, 140px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  font: inherit;
+}
+
+.fit-campus-button:hover {
+  background: var(--surface);
+  filter: brightness(0.96);
+}
+
+.fit-campus-button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}

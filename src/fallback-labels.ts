@@ -30,10 +30,19 @@ export function placeLabels(
     const below = y + radius, above = y - radius - height;
     const before = x - radius - width, after = x + radius;
     const midX = x - width / 2, midY = y - height / 2;
-    for (const [left, top] of [
+    const candidates: [number, number][] = [
       [midX, below], [midX, above], [after, midY], [before, midY],
       [x, below], [x - width, below], [x, above], [x - width, above],
-    ] as const) {
+    ];
+    for (const offset of [radius + 8, radius + 16, radius + 24]) {
+      candidates.push(
+        [midX, y + offset],
+        [midX, y - offset - height],
+        [x + offset, midY],
+        [x - offset - width, midY],
+      );
+    }
+    for (const [left, top] of candidates) {
       const right = left + width, bottom = top + height;
       if (left < viewport.left || top < viewport.top || right > viewport.right || bottom > viewport.bottom) continue;
       if (occupied.some(b => left < b.right && right > b.left && top < b.bottom && bottom > b.top)) continue;

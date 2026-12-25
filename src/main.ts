@@ -23,7 +23,7 @@ import { BUILDING_USES } from './building-use.ts';
 import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
 import { basemap, campusTileUrls } from './basemap.ts';
-import { CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
+import { CAMPUS_BOUNDS, CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat as Coordinates } from './campus.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
@@ -1678,7 +1678,7 @@ function startMap({
     center: (initialPlace ?? initialRoomPlace) ? (initialPlace ?? initialRoomPlace)!.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
     zoom: (initialPlace ?? initialRoomPlace) ? 17 : savedView?.zoom ?? 15.5,
     bearing: savedView?.bearing ?? 0,
-    minZoom: 14,
+    minZoom: 11,
     // At higher pitches MapLibre can show the horizon and its sky.
     maxPitch: 80,
     maxBounds: MAP_BOUNDS,
@@ -1686,6 +1686,60 @@ function startMap({
   mapStarted = true;
 
   const mapCanvas = map.getCanvas();
+  const fitCampusButton = document.querySelector<HTMLButtonElement>('#fit-campus-button')!;
+
+let userHasMovedMap = false;
+let fittingCampus = false;
+
+function fitCampus(animate: boolean): void {
+  const titleCard = document.querySelector<HTMLElement>('.title-card');
+  const topPadding = Math.max(24, (titleCard?.getBoundingClientRect().bottom ?? 0) + 24);
+
+  fittingCampus = true;
+
+  map.fitBounds(
+    [
+      [CAMPUS_BOUNDS.west, CAMPUS_BOUNDS.south],
+      [CAMPUS_BOUNDS.east, CAMPUS_BOUNDS.north],
+    ],
+    {
+      padding: { top: topPadding, right: 36, bottom: 48, left: 36 },
+      maxZoom: 16,
+      duration: animate && !prefersReducedMotion() ? 500 : 0,
+      pitch: 0,
+    },
+  );
+
+  map.once('moveend', () => {
+    fittingCampus = false;
+  });
+}
+
+fitCampusButton.addEventListener('click', () => {
+  userHasMovedMap = false;
+  fitCampus(true);
+});
+
+map.on('dragstart', () => {
+  if (!fittingCampus) userHasMovedMap = true;
+});
+
+map.on('zoomstart', () => {
+  if (!fittingCampus) userHasMovedMap = true;
+});
+  let initialCampusFitDone = false;
+
+map.once('load', () => {
+  if (initialPlace || initialRoomPlace || savedView) return;
+
+  fitCampus(false);
+  initialCampusFitDone = true;
+});
+
+map.on('resize', () => {
+  if (!initialCampusFitDone || userHasMovedMap) return;
+  fitCampus(false);
+});
   let lastAnnouncement = '';
   let lastAnnouncementTime = 0;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3005,8 +3059,10 @@ function startMap({
       const categories = legend.getBoundingClientRect().bottom;
       const belowCategories = categories < map.getContainer().clientHeight / 3 ? Math.ceil(categories) + GAP : top;
       const clearance = landscapePhone ? 56 : Math.max(top, belowCategories);
-      const room = map.getContainer().clientHeight - clearance - GAP - 12;
-      content.style.maxHeight = `${Math.max(room, 100)}px`;
+      const mapBottom = window.innerHeight;
+      const contentTop = content.getBoundingClientRect().top;
+      const room = mapBottom - Math.max(contentTop, clearance) - GAP - 12;
+      content.style.maxHeight = `${Math.max(room, 0)}px`;
       shift = fit();
     }
     if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
