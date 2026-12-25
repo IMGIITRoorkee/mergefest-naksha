@@ -7,6 +7,7 @@ import { categoriesJson, checkedPlaces, eventFiles } from './src/public-data.ts'
 
 const PLACES_FILE = new URL('./data/places.geojson', import.meta.url);
 const EVENTS_FILE = new URL('./data/events.json', import.meta.url);
+const WALKWAYS_FILE = new URL('./data/walkways.json', import.meta.url);
 
 // Links in the event files are read outside the site, so they need its full address.
 const publishedSite = 'https://imgiitroorkee.github.io/mergefest-naksha/';
@@ -39,6 +40,12 @@ function publicData(): Plugin {
         const name = new URL(req.url ?? '/', 'http://localhost').pathname.slice(1);
         let files: Record<string, string>;
         try {
+          if (name === 'walkways.json') {
+            res.setHeader('Content-Type', 'application/json');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.end(readFileSync(WALKWAYS_FILE, 'utf8'));
+            return;
+          }
           files = publicFiles();
         } catch (error) {
           return next(error);
@@ -56,6 +63,7 @@ function publicData(): Plugin {
       for (const [fileName, source] of Object.entries(publicFiles())) {
         this.emitFile({ type: 'asset', fileName, source });
       }
+      this.emitFile({ type: 'asset', fileName: 'walkways.json', source: readFileSync(WALKWAYS_FILE, 'utf8') });
     },
   };
 }
@@ -127,11 +135,19 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}', 'assets/*.json', 'indoor/*.json'],
-        globIgnores: ['map/**'],
+        globIgnores: ['map/**', 'walkways.json'],
         clientsClaim: true,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/\/pr-\d+(\/|$)/, /\.\w+$/],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.origin === self.location.origin && /(?:^|\/)walkways\.json$/.test(url.pathname),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'naksha-walkways-v1',
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: ({ url }) => (url.origin === self.location.origin || url.hostname.endsWith('.github.io')) && url.pathname.includes('/map/'),
             handler: 'StaleWhileRevalidate',

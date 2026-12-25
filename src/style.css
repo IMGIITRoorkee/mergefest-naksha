@@ -289,7 +289,7 @@ body {
   list-style: none;
 }
 
-.no-webgl li button {
+.no-webgl li button:not(.place-share-button) {
   width: 100%;
   min-height: 44px;
   padding: 8px;
@@ -304,11 +304,11 @@ body {
   cursor: pointer;
 }
 
-.no-webgl li button:hover {
+.no-webgl li button:not(.place-share-button):hover {
   background: var(--hover);
 }
 
-.no-webgl li button:focus-visible {
+.no-webgl li button:not(.place-share-button):focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
 }
@@ -562,6 +562,202 @@ body {
 
 .place-search p:not(:empty) {
   margin-top: 4px;
+}
+
+.walk-panel {
+  position: fixed;
+  z-index: 4;
+  top: var(--below-tools, 12px);
+  left: 12px;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--below-tools, 12px) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.has-overview .walk-panel {
+  right: 12px;
+  left: auto;
+}
+
+.walk-panel[hidden] {
+  display: none;
+}
+
+.walk-panel-header,
+.walk-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.walk-panel-header {
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.walk-panel-header h2 {
+  flex: none;
+  margin: 0;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.walk-panel .walk-panel-toggle {
+  flex: none;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.walk-panel button {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.walk-panel button:hover {
+  background: var(--hover);
+}
+
+.walk-panel button:focus-visible,
+.walk-panel input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.walk-panel .walk-panel-close {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 22px;
+}
+
+.walk-panel-fields {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.walk-panel .walk-search {
+  grid-row: auto;
+  margin: 0;
+}
+
+.walk-panel .walk-search label {
+  font-size: 12px;
+}
+
+.walk-panel .walk-search input {
+  min-height: 42px;
+  font-size: 16px;
+}
+
+.walk-panel .walk-search ul {
+  z-index: 2;
+}
+
+.walk-panel .walk-search .place-search-clear {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+}
+
+.walk-panel .walk-search .place-search-clear[hidden] {
+  display: none;
+}
+
+.walk-panel .walk-panel-actions {
+  justify-content: space-between;
+}
+
+.walk-panel .walk-load-status,
+.walk-panel .walk-result {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.walk-panel .walk-result {
+  font-weight: 600;
+}
+
+.walk-panel .walk-attribution {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.walking-start-marker {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 4px solid #5f6368;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+
+.walking-destination-marker {
+  pointer-events: none;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .walk-panel {
+    right: 12px;
+    width: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .has-overview .walk-panel {
+    width: min(360px, calc(100vw - 24px));
+  }
+}
+
+@media (max-width: 800px) and (max-height: 500px) and (orientation: landscape) {
+  .walk-panel {
+    right: 12px;
+    left: auto;
+    width: min(360px, calc(100vw - 24px));
+  }
 }
 
 .saved-places {

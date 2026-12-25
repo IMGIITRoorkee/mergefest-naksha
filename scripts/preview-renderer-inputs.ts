@@ -40,6 +40,10 @@ export const NON_PREVIEW_IMPORTS: ReadonlySet<string> = new Set([
   'src/room-panel.ts',
   'src/campus-overview.ts',
   'src/place-editor.ts',
+  'src/walk-panel.ts',
+  'src/walk-layer.ts',
+  'src/walk-graph.ts',
+  'src/walk-route.ts',
 
   // Non-drawn interactive, popup, sidebar, and helper modules.
   'src/osm.ts',
