@@ -321,3 +321,174 @@ test('Drop a pin works on campus.svg, overrides dot taps, ignores drags, exits o
   await page.getByRole('button', { name: 'More', exact: true }).tap();
   await expect(page.locator('#drop-pin-button')).toBeHidden();
 });
+
+test('Show all search results works on campus.svg, syncs with filters, selections, Escape, Clear, and Back/Forward', async ({ page }) => {
+  await page.goto('/');
+  const map = page.locator('.campus-overview > svg');
+  const input = page.locator('#place-search');
+  const note = page.locator('#search-note');
+  const printResults = note.getByRole('button', { name: 'Print results' });
+  const clearNote = note.getByRole('button', { name: 'Clear' });
+  await expect(map).toBeVisible();
+
+  // Search "institute" (Central Building Research Institute [Academic] and Institute Hospital [Health]).
+  await input.focus();
+  await input.fill('institute');
+  const showAll = page.getByRole('option', { name: 'Show all 2 on the map' });
+  await expect(showAll).toBeVisible();
+  await showAll.tap();
+
+  await expect(map.locator('circle.list-member')).toHaveCount(2);
+  expect(await map.locator('circle.dimmed').count()).toBeGreaterThan(0);
+  const fittedViewBox = await map.getAttribute('viewBox');
+  expect(fittedViewBox).toBeTruthy();
+  const [, , fittedW] = fittedViewBox!.split(' ').map(Number);
+  expect(fittedW!).toBeLessThan(campusWidth);
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('Showing 2 places for "institute"');
+  await expect(printResults).toBeVisible();
+  await expect(clearNote).toBeVisible();
+
+  // Category filter updates hidden count and hides Print results at 0 visible matches.
+  const filters = page.locator('#text-category-filters');
+  await filters.getByRole('button', { name: 'Categories' }).tap();
+  const health = filters.getByRole('checkbox', { name: /Health/ });
+  const academic = filters.getByRole('checkbox', { name: /Academic/ });
+  await health.uncheck();
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+  await expect(map.locator('circle.list-member:visible')).toHaveCount(1);
+  await expect(printResults).toBeVisible();
+
+  await academic.uncheck();
+  await expect(note).toContainText('Showing 0 of 2, 2 are hidden by your filters');
+  await expect(map.locator('circle.list-member:visible')).toHaveCount(0);
+  await expect(printResults).toBeHidden();
+
+  await health.check();
+  await academic.check();
+  await expect(note).toContainText('Showing 2 places for "institute"');
+  await expect(printResults).toBeVisible();
+
+  // Clear button on #search-note resets highlight.
+  await clearNote.tap();
+  await expect(note).toBeHidden();
+  await expect(map.locator('circle.list-member')).toHaveCount(0);
+  await expect(map.locator('circle.dimmed')).toHaveCount(0);
+
+  // Opening a place from the search replaces an active highlight, and Back restores the place.
+  await choose(page, 'Mahatma Gandhi Central Library');
+  await expect(map.locator('.selection-ring')).toBeVisible();
+  await input.focus();
+  await input.fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).tap();
+  await expect(map.locator('.selection-ring')).toHaveCount(0);
+  await expect(map.locator('circle.list-member')).toHaveCount(2);
+  await expect(note).toBeVisible();
+
+  await page.goBack();
+  await expect(note).toBeHidden();
+  await expect(map.locator('circle.list-member')).toHaveCount(0);
+  await expect(map.locator('.selection-ring')).toBeVisible();
+
+  // Escape from outside the search box undoes one thing at a time: drop mode first, then highlight.
+  await input.focus();
+  await input.fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).tap();
+  await expect(note).toBeVisible();
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await page.locator('#drop-pin-button').tap();
+  await expect(page.locator('#drop-pin-button')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#drop-pin-button')).toHaveAttribute('aria-pressed', 'false');
+  await expect(note).toBeVisible();
+  await expect(map.locator('circle.list-member')).toHaveCount(2);
+
+  await page.keyboard.press('Escape');
+  await expect(note).toBeHidden();
+  await expect(map.locator('circle.list-member')).toHaveCount(0);
+
+  // With the search dropdown open, first Escape closes dropdown only; second clears highlight.
+  await input.focus();
+  await input.fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).tap();
+  await input.focus();
+  await input.dispatchEvent('keydown', { key: 'ArrowDown' });
+  await expect(page.locator('#place-search-results')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#place-search-results')).toBeHidden();
+  await expect(note).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(note).toBeHidden();
+  await expect(map.locator('circle.list-member')).toHaveCount(0);
+
+  // Opening a shared list replaces an active search highlight.
+  await input.focus();
+  await input.fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).tap();
+  await expect(note).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = '#list=Campus%20walk/main-building,sbi';
+  });
+  await expect(note).toBeHidden();
+  await expect(page.locator('#no-webgl-pin').getByRole('heading', { name: 'Campus walk' })).toBeVisible();
+  await expect(map.locator('circle.list-member')).toHaveCount(2);
+
+  // Typing a new query or clearing the search box resets an active highlight.
+  await input.focus();
+  await input.fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).tap();
+  await expect(note).toBeVisible();
+  await page.locator('#place-search-clear').tap();
+  await expect(note).toBeHidden();
+  await expect(map.locator('circle.list-member')).toHaveCount(0);
+
+  // Searching a query with a missing SVG hides "Show all".
+  await page.route('**/campus.svg', route => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  await input.focus();
+  await input.fill('institute');
+  await expect(page.getByRole('option', { name: /Institute Hospital/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Show all/ })).toHaveCount(0);
+});
+
+test('Show all appears once a delayed campus.svg finishes loading', async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/campus.svg', async route => {
+    await pending;
+    await route.fulfill({ body: svg });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const input = page.locator('#place-search');
+  await input.focus();
+  await input.fill('institute');
+  await expect(page.getByRole('option', { name: /Institute Hospital/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Show all/ })).toHaveCount(0);
+
+  release();
+  await expect(page.getByRole('option', { name: 'Show all 2 on the map' })).toBeVisible();
+});
+
+test('dropping a pin replaces an active search highlight on the 2D overview', async ({ page }) => {
+  await page.goto('/');
+  const map = page.locator('.campus-overview > svg');
+  const note = page.locator('#search-note');
+  await expect(map).toBeVisible();
+
+  await page.locator('#place-search').focus();
+  await page.locator('#place-search').fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).tap();
+  await expect(note).toBeVisible();
+  await expect(map.locator('circle.list-member')).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await page.locator('#drop-pin-button').tap();
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+
+  await expect(map.locator('.overview-pin')).toBeVisible();
+  await expect(note).toBeHidden();
+  await expect(map.locator('circle.list-member')).toHaveCount(0);
+  await expect(map.locator('circle.dimmed')).toHaveCount(0);
+});
