@@ -544,6 +544,12 @@ export interface SavedBackup {
   exportedAt: string;
   starred: string[];
   lists: SavedBackupList[];
+  names?: Record<string, string>;
+}
+
+export interface BackupResolvers {
+  resolveStar: (id: string) => string | undefined;
+  resolveList: (id: string) => string | undefined;
 }
 
 export type BackupImportResult =
@@ -562,11 +568,20 @@ export function exportSavedBackup(
   lists: NamedPlaceLists,
   now: Date = new Date(),
 ): SavedBackup {
+  const starred = saved ? [...saved.list().starred] : [];
+  const names: Record<string, string> = {};
+  if (saved) {
+    for (const id of starred) {
+      const name = saved.nameOf(id);
+      if (name) names[id] = name;
+    }
+  }
   return {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
-    starred: saved ? [...saved.list().starred] : [],
+    starred,
     lists: lists.all().map((list) => ({ name: list.name, placeIds: [...list.placeIds] })),
+    ...(Object.keys(names).length ? { names } : {}),
   };
 }
 
@@ -576,7 +591,7 @@ function countLabel(count: number, singular: string, plural: string): string {
 
 export function importSavedBackup(
   raw: string,
-  resolve: (id: string) => string | undefined,
+  resolve: ((id: string) => string | undefined) | BackupResolvers,
   saved: SavedPlaces | undefined,
   lists: NamedPlaceLists,
 ): BackupImportResult {
@@ -597,27 +612,40 @@ export function importSavedBackup(
   if (record.version !== BACKUP_VERSION || !Array.isArray(record.starred) || !Array.isArray(record.lists)) {
     return { ok: false, error: "This file isn't a valid Naksha backup." };
   }
+  if (record.names !== undefined && (typeof record.names !== 'object' || record.names === null || Array.isArray(record.names))) {
+    return { ok: false, error: "This file isn't a valid Naksha backup." };
+  }
 
+  const resolveStar = typeof resolve === 'function' ? resolve : resolve.resolveStar;
+  const resolveList = typeof resolve === 'function' ? resolve : resolve.resolveList;
+  const backupNames = savedNames(record.names);
+
+  // Validate and resolve the whole file first before writing anything.
   let skipped = 0;
-  let importedStars = 0;
   const seenStarInputs = new Set<string>();
+  const resolvedStars: Array<{ id: string; name?: string }> = [];
+  const seenResolvedStarIds = new Set<string>();
+
   for (const entry of record.starred) {
-    if (typeof entry !== 'string' || !entry.trim()) continue;
+    if (typeof entry !== 'string') {
+      return { ok: false, error: "This file isn't a valid Naksha backup." };
+    }
     const rawId = entry.trim();
-    if (seenStarInputs.has(rawId)) continue;
+    if (!rawId || seenStarInputs.has(rawId)) continue;
     seenStarInputs.add(rawId);
-    const resolved = resolve(rawId);
+    const resolved = resolveStar(rawId);
     if (!resolved) {
       skipped += 1;
       continue;
     }
-    if (saved && !saved.isStarred(resolved)) {
-      saved.toggleStar(resolved);
-      importedStars += 1;
+    if (!seenResolvedStarIds.has(resolved)) {
+      seenResolvedStarIds.add(resolved);
+      const name = backupNames[resolved] ?? backupNames[rawId];
+      resolvedStars.push(name ? { id: resolved, name } : { id: resolved });
     }
   }
 
-  let importedLists = 0;
+  const validatedLists: Array<{ name: string; placeIds: string[]; hadEntries: boolean }> = [];
   for (const entry of record.lists) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       return { ok: false, error: "This file isn't a valid Naksha backup." };
@@ -626,25 +654,45 @@ export function importSavedBackup(
     if (typeof item.name !== 'string' || !Array.isArray(item.placeIds)) {
       return { ok: false, error: "This file isn't a valid Naksha backup." };
     }
+    for (const rawPlace of item.placeIds) {
+      if (typeof rawPlace !== 'string') {
+        return { ok: false, error: "This file isn't a valid Naksha backup." };
+      }
+    }
     const name = item.name.trim();
     if (!name) continue;
     const seenListInputs = new Set<string>();
     const resolvedIds: string[] = [];
-    for (const rawPlace of item.placeIds) {
-      if (typeof rawPlace !== 'string' || !rawPlace.trim()) continue;
+    for (const rawPlace of item.placeIds as string[]) {
       const rawId = rawPlace.trim();
-      if (seenListInputs.has(rawId)) continue;
+      if (!rawId || seenListInputs.has(rawId)) continue;
       seenListInputs.add(rawId);
-      const resolved = resolve(rawId);
+      const resolved = resolveList(rawId);
       if (!resolved) {
         skipped += 1;
       } else if (!resolvedIds.includes(resolved)) {
         resolvedIds.push(resolved);
       }
     }
-    if (item.placeIds.length > 0 && resolvedIds.length === 0) continue;
-    if (lists.findCopy(name, resolvedIds)) continue;
-    lists.saveCopy(name, resolvedIds);
+    validatedLists.push({ name, placeIds: resolvedIds, hadEntries: item.placeIds.length > 0 });
+  }
+
+  // Whole file is valid — commit changes now.
+  let importedStars = 0;
+  if (saved) {
+    for (const star of resolvedStars) {
+      if (!saved.isStarred(star.id)) {
+        saved.toggleStar(star.id, star.name);
+        importedStars += 1;
+      }
+    }
+  }
+
+  let importedLists = 0;
+  for (const list of validatedLists) {
+    if (list.hadEntries && list.placeIds.length === 0) continue;
+    if (lists.findCopy(list.name, list.placeIds)) continue;
+    lists.saveCopy(list.name, list.placeIds);
     importedLists += 1;
   }
 
@@ -653,8 +701,16 @@ export function importSavedBackup(
   if (importedStars > 0) parts.push(countLabel(importedStars, 'starred place', 'starred places'));
 
   const suffix = skipped > 0 ? ` (${countLabel(skipped, 'unknown place', 'unknown places')} skipped)` : '';
-  const message = parts.length
+  const blockedNote = !saved && resolvedStars.length > 0
+    ? " Starred places couldn't be saved in this browser."
+    : '';
+
+  const baseMessage = parts.length
     ? `Imported ${parts.join(' and ')}${suffix}.`
-    : `Everything in this backup was already saved${suffix}.`;
+    : !saved && resolvedStars.length > 0
+      ? `Starred places couldn't be saved in this browser${suffix}.`
+      : `Everything in this backup was already saved${suffix}.`;
+
+  const message = parts.length && blockedNote ? `${baseMessage}${blockedNote}` : baseMessage;
   return { ok: true, message, importedStars, importedLists, skipped };
 }

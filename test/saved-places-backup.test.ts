@@ -196,3 +196,86 @@ test('continues in session memory when storage is blocked or fills up mid-import
   assert.equal(flakyRes.ok, true);
   assert.deepEqual(flakyLists.all().map((l) => l.name), ['Session list']);
 });
+
+test('exports and restores starred mapped buildings with their building name', () => {
+  const storage = memoryStorage();
+  const resolveStar = (id: string) => (id === 'way/12345' || id === 'central-library' ? id : undefined);
+  const resolveList = (id: string) => (id === 'central-library' ? id : undefined);
+
+  const sourceSaved = openSavedPlaces(resolveStar, () => storage)!;
+  const sourceLists = openNamedPlaceLists(resolveList, () => storage);
+  sourceSaved.toggleStar('way/12345', 'International Relations');
+  sourceSaved.toggleStar('central-library');
+
+  const raw = JSON.stringify(exportSavedBackup(sourceSaved, sourceLists));
+
+  const targetStorage = memoryStorage();
+  const targetSaved = openSavedPlaces(resolveStar, () => targetStorage)!;
+  const targetLists = openNamedPlaceLists(resolveList, () => targetStorage);
+
+  const result = importSavedBackup(raw, { resolveStar, resolveList }, targetSaved, targetLists);
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Imported 2 starred places.',
+    importedStars: 2,
+    importedLists: 0,
+    skipped: 0,
+  });
+  assert.deepEqual(targetSaved.list().starred, ['way/12345', 'central-library']);
+  assert.equal(targetSaved.nameOf('way/12345'), 'International Relations');
+});
+
+test('validates the entire backup file before saving any stars or lists', () => {
+  const storage = memoryStorage();
+  const saved = openSavedPlaces(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+
+  const partiallyBroken = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '2026-12-25T10:00:00.000Z',
+    starred: ['central-library'],
+    lists: [
+      { name: 'Valid first list', placeIds: ['sbi'] },
+      { name: 'Broken second list', placeIds: 'not-an-array' },
+    ],
+  });
+
+  const result = importSavedBackup(partiallyBroken, identity, saved, lists);
+  assert.deepEqual(result, {
+    ok: false,
+    error: "This file isn't a valid Naksha backup.",
+  });
+  assert.deepEqual(saved.list().starred, []);
+  assert.deepEqual(lists.all(), []);
+});
+
+test('reports clearly when localStorage is blocked and backup contains starred places', () => {
+  const memLists = openNamedPlaceLists(identity, blocked);
+  const starsOnly = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '2026-12-25T10:00:00.000Z',
+    starred: ['central-library'],
+    lists: [],
+  });
+  assert.deepEqual(importSavedBackup(starsOnly, identity, undefined, memLists), {
+    ok: true,
+    message: "Starred places couldn't be saved in this browser.",
+    importedStars: 0,
+    importedLists: 0,
+    skipped: 0,
+  });
+
+  const starsAndList = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '2026-12-25T10:00:00.000Z',
+    starred: ['central-library'],
+    lists: [{ name: 'Session list', placeIds: ['sbi'] }],
+  });
+  assert.deepEqual(importSavedBackup(starsAndList, identity, undefined, memLists), {
+    ok: true,
+    message: "Imported 1 list. Starred places couldn't be saved in this browser.",
+    importedStars: 0,
+    importedLists: 1,
+    skipped: 0,
+  });
+});

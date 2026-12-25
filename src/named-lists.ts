@@ -1,6 +1,6 @@
 import type { Place } from './places.ts';
 import { listShareUrl } from './list-link.ts';
-import { exportSavedBackup, formatBackupFilename, importSavedBackup, MAX_BACKUP_BYTES, type NamedPlaceList, type NamedPlaceLists, type SavedPlaces } from './saved-places.ts';
+import { exportSavedBackup, formatBackupFilename, importSavedBackup, MAX_BACKUP_BYTES, type BackupResolvers, type NamedPlaceList, type NamedPlaceLists, type SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
 
 /** A field for a name. `saveName` returns a message when the name can't be used. */
@@ -128,7 +128,7 @@ export function setUpMyLists(
   getPlaceName: (place: Place) => string,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
-  backup?: { saved: SavedPlaces | undefined; resolve: (id: string) => string | undefined; onImported?: () => void },
+  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): () => void {
   const heading = document.createElement('h3');
   heading.textContent = 'My lists';
