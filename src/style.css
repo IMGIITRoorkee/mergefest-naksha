@@ -109,56 +109,6 @@ body {
   position: fixed;
   inset: 0;
 }
-/* Visible focus indicator for keyboard users. */
-#map .maplibregl-canvas:focus-visible {
-  outline: 3px solid #0878d1;
-  outline-offset: -5px;
-}
-
-:root[data-theme='dark'] #map .maplibregl-canvas:focus-visible {
-  outline-color: #ffd166;
-}
-
-/* Centre marker used during keyboard map navigation. */
-#map-crosshair:not([hidden]) {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  z-index: 3;
-  width: 32px;
-  height: 32px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-#map-crosshair::before,
-#map-crosshair::after {
-  content: '';
-  position: absolute;
-  background: #0878d1;
-  border: 1px solid white;
-  box-shadow: 0 0 2px rgb(0 0 0 / 0.8);
-}
-
-:root[data-theme='dark'] #map-crosshair::before,
-:root[data-theme='dark'] #map-crosshair::after {
-  background: #ffd166;
-  border-color: #1b222a;
-}
-
-#map-crosshair::before {
-  width: 2px;
-  height: 32px;
-  left: 15px;
-  top: 0;
-}
-
-#map-crosshair::after {
-  width: 32px;
-  height: 2px;
-  left: 0;
-  top: 15px;
-}
 
 /* The map's own ground colour, so nothing flashes when it appears. */
 #map {
@@ -535,15 +485,6 @@ body {
   padding-block: 6px;
 }
 
-.place-search [role='option']:has(em[data-state]),
-.place-search [id^='event-result-'] {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-  padding-block: 6px;
-}
-
 .place-search [role='option']:hover,
 .place-search [aria-selected='true'] {
   background: var(--hover);
@@ -757,8 +698,43 @@ body {
 }
 
 .my-lists {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup button {
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.my-lists-backup button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.my-lists-backup-status {
+  margin: 0 0 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.my-lists-backup-status:empty {
+  margin: 0;
+  padding-bottom: 12px;
 }
 
 .my-lists summary,
@@ -847,40 +823,6 @@ body {
 .list-name-form input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 2px;
-}
-
-.my-rooms li {
-  padding-bottom: 8px;
-}
-
-.my-rooms li p {
-  margin: 0;
-  padding: 0 8px;
-  font-size: 14px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.my-rooms li .my-room-title {
-  padding: 8px;
-  font-size: 15px;
-  color: inherit;
-}
-
-.my-rooms .list-management,
-.my-rooms .list-name-form {
-  margin-left: 8px;
-}
-
-/* The place list makes every button in a row fill it. */
-.my-rooms li .list-management button,
-.my-rooms li .list-name-form button {
-  width: auto;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--navy);
 }
 
 .place h2 {
@@ -1066,19 +1008,6 @@ body {
 .dropped-pin-facts dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
-}
-
-.dropped-pin-actions[hidden] {
-  display: none;
-}
-
-/* Phones zoom in on a field with smaller text. */
-.dropped-pin-card .list-name-form input {
-  font-size: 16px;
-}
-
-.dropped-pin-card .list-name-form button {
-  margin-top: 8px;
 }
 
 .dropped-pin-actions {
@@ -1538,37 +1467,27 @@ body {
   color: var(--muted);
 }
 
-.place-search em {
-  font-style: normal;
-}
-
-.place-hours[data-state='open'],
-.place-search em[data-state='open'] {
+.place-hours[data-state='open'] {
   color: #166534;
 }
 
-.place-hours[data-state='closed'],
-.place-search em[data-state='closed'] {
+.place-hours[data-state='closed'] {
   color: #991b1b;
 }
 
-.place-hours[data-state='unsure'],
-.place-search em[data-state='unsure'] {
+.place-hours[data-state='unsure'] {
   color: #92400e;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='unsure'],
-:root[data-theme='dark'] .place-search em[data-state='unsure'] {
+:root[data-theme='dark'] .place-hours[data-state='unsure'] {
   color: #fbbf24;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='open'],
-:root[data-theme='dark'] .place-search em[data-state='open'] {
+:root[data-theme='dark'] .place-hours[data-state='open'] {
   color: #4ade80;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='closed'],
-:root[data-theme='dark'] .place-search em[data-state='closed'] {
+:root[data-theme='dark'] .place-hours[data-state='closed'] {
   color: #f87171;
 }
 
@@ -1628,7 +1547,7 @@ body {
 
 .place-nearby-distance {
   color: var(--muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .weekly-hours {
@@ -1686,9 +1605,15 @@ body {
   font-size: 11px;
 }
 
+.place:has(.weekly-hours[open], .place-nearby[open]) {
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 @media (max-width: 640px) and (orientation: portrait) {
-  .maplibregl-popup-content:has(.weekly-hours[open], .place-nearby[open]) {
-    max-height: max(140px, calc(100dvh - var(--below-tools) - 106px));
+  .place:has(.weekly-hours[open], .place-nearby[open]) {
+    max-height: max(120px, calc(100dvh - var(--below-tools) - 126px));
   }
 }
 
@@ -1774,17 +1699,6 @@ body {
   cursor: pointer;
 }
 
-/* Also in the rows of the events list. */
-.event-venue-closed {
-  display: block;
-  grid-column: 1 / -1;
-  margin: 4px 0;
-  padding: 2px 8px;
-  border-left: 3px solid var(--closed);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 .place-event-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1856,29 +1770,9 @@ body {
 
 /* If a popup is taller than the screen, it scrolls instead of being cut off. */
 .maplibregl-popup-content {
-  display: flex;
-  flex-direction: column;
   box-sizing: border-box;
   max-height: calc(100dvh - 26px);
-  overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.maplibregl-popup-content > * {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.maplibregl-popup-content .maplibregl-popup-close-button {
-  order: -1;
-  align-self: flex-end;
-  position: sticky;
-  top: -10px;
-  z-index: 2;
-  margin: -10px 0 -18px auto;
-  border-radius: 0 3px 0 4px;
-  background: var(--surface);
 }
 
 /* A short screen has little height, so the photo is a strip. */
@@ -2144,35 +2038,6 @@ body {
   background: var(--hover);
 }
 
-.print-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.print-match-filters {
-  background: var(--surface);
-  color: var(--navy);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0 12px;
-  min-height: 44px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.print-match-filters:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-.print-match-filters:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .print-options {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2180,7 +2045,6 @@ body {
 }
 
 .print-options .legend-item,
-.print-toolbar label,
 #print-picker > label {
   font-weight: 600;
 }
@@ -2260,34 +2124,4 @@ body {
   color: var(--muted);
   border-color: transparent;
   font-size: 18px;
-}
-#keyboard-help {
-  box-sizing: border-box;
-  width: min(26rem, 94vw);
-  max-height: 88dvh;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-}
-
-#keyboard-help::backdrop {
-  background: rgb(0 0 0 / 0.4);
-}
-
-#keyboard-help h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-#keyboard-help ul {
-  padding-left: 24px;
-  line-height: 1.8;
-}
-
-#keyboard-help form {
-  display: flex;
-  justify-content: flex-end;
 }

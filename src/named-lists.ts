@@ -1,6 +1,6 @@
 import type { Place } from './places.ts';
 import { listShareUrl } from './list-link.ts';
-import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
+import { exportSavedBackup, formatBackupFilename, importSavedBackup, MAX_BACKUP_BYTES, type NamedPlaceList, type NamedPlaceLists, type SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
 
 /** A field for a name. `saveName` returns a message when the name can't be used. */
@@ -128,6 +128,7 @@ export function setUpMyLists(
   getPlaceName: (place: Place) => string,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
+  backup?: { saved: SavedPlaces | undefined; resolve: (id: string) => string | undefined; onImported?: () => void },
 ): () => void {
   const heading = document.createElement('h3');
   heading.textContent = 'My lists';
@@ -135,6 +136,79 @@ export function setUpMyLists(
   const content = document.createElement('div');
   content.className = 'my-lists';
   section.append(heading, content);
+
+  let syncExportButton: (() => void) | undefined;
+  if (backup) {
+    const backupRow = document.createElement('div');
+    backupRow.className = 'my-lists-backup';
+    const exportButton = document.createElement('button');
+    exportButton.type = 'button';
+    exportButton.textContent = 'Export lists';
+    const importButton = document.createElement('button');
+    importButton.type = 'button';
+    importButton.textContent = 'Import lists';
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    const status = document.createElement('p');
+    status.className = 'my-lists-backup-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+
+    const setStatus = (text: string, isError = false) => {
+      status.textContent = text;
+      status.setAttribute('role', isError ? 'alert' : 'status');
+    };
+
+    syncExportButton = () => {
+      const empty = (backup.saved?.list().starred.length ?? 0) === 0 && lists.all().length === 0;
+      exportButton.disabled = empty;
+      exportButton.title = empty ? 'Star a place or create a list first to export a backup.' : '';
+    };
+
+    exportButton.addEventListener('click', () => {
+      const payload = exportSavedBackup(backup.saved, lists);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = formatBackupFilename();
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus(`Exported ${payload.lists.length} ${payload.lists.length === 1 ? 'list' : 'lists'} and ${payload.starred.length} starred ${payload.starred.length === 1 ? 'place' : 'places'}.`);
+    });
+
+    importButton.addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (file.size > MAX_BACKUP_BYTES) {
+        setStatus('This backup file is too large.', true);
+        return;
+      }
+      try {
+        const result = importSavedBackup(await file.text(), backup.resolve, backup.saved, lists);
+        if (!result.ok) {
+          setStatus(result.error, true);
+          return;
+        }
+        renderLists();
+        backup.onImported?.();
+        setStatus(result.message, false);
+      } catch {
+        setStatus('Could not read the selected backup file.', true);
+      }
+    });
+
+    backupRow.append(exportButton, importButton, fileInput);
+    section.append(backupRow, status);
+  }
   const placesById = new Map(places.map((place) => [place.properties.id, place]));
 
   function showEmpty(): void {
@@ -143,7 +217,8 @@ export function setUpMyLists(
     content.replaceChildren(empty);
   }
 
-  return () => {
+  function renderLists(): void {
+    syncExportButton?.();
     const entries = lists.all();
     if (!entries.length) {
       showEmpty();
@@ -233,9 +308,11 @@ export function setUpMyLists(
         lists.remove(list.id);
         details.remove();
         if (!content.childElementCount) showEmpty();
+        syncExportButton?.();
         (neighbor?.querySelector('summary') ?? heading).focus();
       });
       return details;
     }));
-  };
+  }
+  return renderLists;
 }

@@ -1392,7 +1392,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       },
     },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
-    (p) => displayPlaceName(p, currentLang), undefined, myRooms);
+    (p) => displayPlaceName(p, currentLang), undefined, myRooms,
+    { saved: savedPlaces, resolve: resolveSavedId, onImported: () => savedPlacesUi?.refreshLabels() });
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), (code) => openFallbackPin(lookUpPin(code)), (p) => displayPlaceName(p, currentLang),
@@ -2527,6 +2528,7 @@ function startMap({
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
     myRooms,
+    { saved: savedPlaces, resolve: resolveSavedId, onImported: () => savedPlacesUi?.refreshLabels() },
   );
   renderRoads = (roads, selected) => drawClosedRoads(map, roads, selected, isDark);
   setUpEventLists(selectPlace, road => selectMapped(road, closedButton));
