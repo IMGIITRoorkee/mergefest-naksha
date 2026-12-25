@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CAMPUS_CENTER, MAP_BOUNDS } from '../../src/campus.ts';
 import { campusHeight, campusWidth } from '../../src/campus-projection.ts';
+import { formatDigipin } from '../../src/digipin.ts';
+import { formatPinHash, pinAt } from '../../src/dropped-pin.ts';
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${campusWidth} ${campusHeight}">
   <path class="campus-boundary" d="M0 0 1 1Z"/>
@@ -200,4 +203,121 @@ test('Show on map in My lists works when campus.svg loads and stays hidden when 
   await page.getByRole('button', { name: 'List of places' }).tap();
   await dialog.locator('summary').click();
   await expect(dialog.getByRole('button', { name: 'Show on map: My spots' })).toHaveCount(0);
+});
+
+test('a shared #pin link renders, frames, renames, removes, and follows Back/Forward (including delayed overview)', async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/campus.svg', async route => {
+    await pending;
+    await route.fulfill({ body: svg });
+  });
+  const pin = { ...pinAt(CAMPUS_CENTER)!, name: 'Meet here' };
+  await page.goto('/' + formatPinHash(pin), { waitUntil: 'domcontentloaded' });
+  const card = page.locator('#no-webgl-pin');
+  await expect(card.getByRole('heading', { name: 'Meet here' })).toBeVisible();
+  release();
+
+  const map = page.locator('.campus-overview > svg');
+  const pinMarker = map.locator('.overview-pin');
+  await expect(pinMarker).toBeVisible();
+  await expect(pinMarker.locator('title')).toHaveText('Meet here');
+  const fittedViewBox = await map.getAttribute('viewBox');
+  expect(fittedViewBox).toBeTruthy();
+  const [, , fittedW] = fittedViewBox!.split(' ').map(Number);
+  expect(fittedW!).toBeLessThan(campusWidth);
+
+  // Renaming updates both the card and the pin tooltip.
+  await card.getByRole('button', { name: 'Change name' }).tap();
+  await card.getByLabel('Pin name (optional)').fill('Gate 1');
+  await card.getByRole('button', { name: 'Save name' }).tap();
+  await expect(card.getByRole('heading', { name: 'Gate 1' })).toBeVisible();
+  await expect(pinMarker.locator('title')).toHaveText('Gate 1');
+
+  // Remove pin clears card and marker; Back restores, Forward clears.
+  await card.getByRole('button', { name: 'Remove pin' }).tap();
+  await expect(card).toBeHidden();
+  await expect(pinMarker).toHaveCount(0);
+  await page.goBack();
+  await expect(pinMarker).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Gate 1' })).toBeVisible();
+  await page.goForward();
+  await expect(pinMarker).toHaveCount(0);
+
+  // Back restores, then Escape clears both card and marker.
+  await page.goBack();
+  await expect(pinMarker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(pinMarker).toHaveCount(0);
+});
+
+test('searching a DIGIPIN frames the pin, and a pin outside campus.svg keeps only the text card', async ({ page }) => {
+  await page.goto('/');
+  const map = page.locator('.campus-overview > svg');
+  const card = page.locator('#no-webgl-pin');
+  const pinMarker = map.locator('.overview-pin');
+  await expect(map).toBeVisible();
+
+  const inside = pinAt(CAMPUS_CENTER)!;
+  const input = page.locator('#place-search');
+  await input.focus();
+  await input.fill(formatDigipin(inside.code));
+  await page.getByRole('option', { name: /DIGIPIN/i }).first().tap();
+  await expect(card).toContainText(formatDigipin(inside.code));
+  await expect(pinMarker).toBeVisible();
+
+  // Valid MAP_BOUNDS pin outside campus.svg stays text-only without an SVG pin marker.
+  const outside = pinAt([MAP_BOUNDS[0][0] + 0.001, CAMPUS_CENTER[1]])!;
+  await page.goto('/' + formatPinHash({ ...outside, name: 'Outer spot' }));
+  await expect(card.getByRole('heading', { name: 'Outer spot' })).toBeVisible();
+  await expect(pinMarker).toHaveCount(0);
+});
+
+test('Drop a pin works on campus.svg, overrides dot taps, ignores drags, exits on Escape, and hides when SVG fails', async ({ page }) => {
+  await page.goto('/');
+  const map = page.locator('.campus-overview > svg');
+  const card = page.locator('#no-webgl-pin');
+  const pinMarker = map.locator('.overview-pin');
+  await expect(map).toBeVisible();
+
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  const dropButton = page.locator('#drop-pin-button');
+  await expect(dropButton).toBeVisible();
+  await dropButton.tap();
+  await expect(dropButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(map).toHaveClass(/drop-pin-mode/);
+
+  // Escape cancels drop mode without dropping a pin.
+  await page.keyboard.press('Escape');
+  await expect(dropButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(map).not.toHaveClass(/drop-pin-mode/);
+  await expect(pinMarker).toHaveCount(0);
+
+  // Re-enter drop mode and drag across the map: must not drop a pin.
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await dropButton.tap();
+  const box = (await map.boundingBox())!;
+  const startX = box.x + box.width * 0.4;
+  const startY = box.y + box.height * 0.4;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 40, startY + 25, { steps: 4 });
+  await page.mouse.up();
+  await expect(pinMarker).toHaveCount(0);
+  await expect(dropButton).toHaveAttribute('aria-pressed', 'true');
+
+  // Tapping right on a visible place dot drops a pin instead of opening that place.
+  const dotBox = (await map.locator('circle').first().boundingBox())!;
+  await page.mouse.click(dotBox.x + dotBox.width / 2, dotBox.y + dotBox.height / 2);
+  await expect(pinMarker).toBeVisible();
+  await expect(card).toContainText('Dropped pin');
+  await expect(page.locator('#no-webgl-place-details')).toBeHidden();
+  await expect(dropButton).toHaveAttribute('aria-pressed', 'false');
+
+  // When campus.svg fails to load, Drop a pin stays hidden.
+  await page.route('**/campus.svg', route => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await expect(page.locator('#drop-pin-button')).toBeHidden();
 });

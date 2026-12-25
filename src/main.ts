@@ -935,7 +935,7 @@ function openFallbackFeature(feature: MappedBuilding | MapResult | RoadClosure):
   content.focus({ preventScroll: true });
 }
 
-function clearFallbackPlace(next?: MappedBuilding | MapResult | RoadClosure): void {
+function clearFallbackPlace(next?: OverviewSelection): void {
   fallbackDetailsToken++;
   syncOverview?.(next);
   window.clearInterval(fallbackHours?.timer);
@@ -947,9 +947,13 @@ function clearFallbackPlace(next?: MappedBuilding | MapResult | RoadClosure): vo
 
 /** Shows a pin from a link or a typed DIGIPIN above the list, or says why it can't. */
 function openFallbackPin(found: PinLookup, updateHistory = true): void {
-  clearFallbackPlace();
+  if ('error' in found) {
+    clearFallbackPlace();
+    clearFallbackPin();
+    return showNotice(found.error);
+  }
   clearFallbackPin();
-  if ('error' in found) return showNotice(found.error);
+  clearFallbackPlace(found.pin);
   hidePlaceNotFound();
   if (updateHistory) rememberHash(formatPinHash(found.pin));
   fallbackDroppedPin = found.pin;
@@ -961,6 +965,7 @@ function openFallbackPin(found: PinLookup, updateHistory = true): void {
       onRename: (name) => openFallbackPin({ pin: renamePin(found.pin, name) }, false),
       onRemove() {
         clearFallbackPin();
+        syncOverview?.();
         history.pushState(null, '', clearedPlaceUrl(window.location));
         lastHandledHash = window.location.hash;
         focusWhenNoChips().focus();
@@ -1340,13 +1345,29 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   let highlight: OverviewControls['select'] | undefined;
   let overviewHighlight: OverviewControls['highlight'] | undefined;
+  let overviewDropMode: OverviewControls['setDropMode'] | undefined;
   let highlightedList: readonly string[] | undefined;
   let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
+  let droppingPin = false;
+  const setFallbackDropMode = (active: boolean): void => {
+    droppingPin = Boolean(active && overviewDropMode);
+    overviewDropMode?.(droppingPin);
+    pinButton.setAttribute('aria-pressed', String(droppingPin));
+  };
   const visited = new Map<string, MapResult>();
   syncOverview = next => {
     selection = next;
-    searchInput.value = !next ? '' : 'properties' in next ? displayPlaceName(next, currentLang) : 'line' in next ? next.title : next.name;
+    setFallbackDropMode(false);
+    searchInput.value = !next
+      ? ''
+      : 'code' in next
+        ? next.name ?? formatDigipin(next.code)
+        : 'properties' in next
+          ? displayPlaceName(next, currentLang)
+          : 'line' in next
+            ? next.title
+            : next.name;
     searchClear.hidden = !next;
     highlight?.(next);
   };
@@ -1420,14 +1441,34 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   syncFallbackFromLocation();
 
   // Older basemap releases have no SVG. Search and the list work independently.
+  pinButton.addEventListener('click', () => {
+    if (!overviewDropMode) return;
+    showActions(false);
+    setFallbackDropMode(!droppingPin);
+  });
   void import('./campus-overview.ts')
     .then(({ mountOverview }) =>
-      mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters, (p) => displayPlaceName(p, currentLang)),
+      mountOverview(
+        mapRoot,
+        places.features,
+        openFallbackPlace,
+        categoryFilters,
+        (p) => displayPlaceName(p, currentLang),
+        (lngLat) => {
+          const next = pinAt(lngLat);
+          if (!next) return;
+          setFallbackDropMode(false);
+          openFallbackPin({ pin: next });
+        },
+      ),
     )
     .then(overview => {
       if (!overview) return;
       highlight = overview.select;
       overviewHighlight = overview.highlight;
+      overviewDropMode = overview.setDropMode;
+      pinButton.hidden = false;
+      pinButton.setAttribute('aria-pressed', 'false');
       refreshOverviewLabels = overview.refreshLabels;
       overview.refreshLabels();
       updateOverviewFilters = overview.filter;
@@ -1451,6 +1492,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
+    setFallbackDropMode(false);
     restoreTimeFromLocation();
     const feature = location.hash ? undefined : visited.get(history.state?.overviewOsm);
     const current = selection && 'kind' in selection ? selection : undefined;
@@ -1462,6 +1504,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     syncFallbackFromLocation();
   };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (document.querySelector('dialog[open]') || eventInside(event, '#place-editor') || isEditableEscapeTarget(event)) return;
+    if (droppingPin) {
+      event.preventDefault();
+      setFallbackDropMode(false);
+      pinButton.focus();
+    } else if (fallbackDroppedPin) {
+      event.preventDefault();
+      clearFallbackPin();
+      syncOverview?.();
+      rememberHash(clearedPlaceUrl(window.location));
+      focusWhenNoChips().focus();
+    }
+  });
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
   offlineController = setUpOffline(mapRoot, places.features, undefined, renderOfflineStatus);
