@@ -89,7 +89,7 @@ import { highlightResult, type MapResult } from './map-search.ts';
 import type { OverviewControls, OverviewSelection } from './campus-overview.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { unlistedBuildings } from './search.ts';
-import { eventInside, isEditableEscapeTarget, resolveGlobalEscape } from './global-escape.ts';
+import { eventInside, isEditableEscapeTarget, resolveFallbackEscape, resolveGlobalEscape } from './global-escape.ts';
 import {
   fitPadding,
   highlightOpacity,
@@ -590,9 +590,12 @@ document.addEventListener('keydown', (event) => {
 
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
+const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 let fallbackDroppedPin: DroppedPin | undefined;
 let fallbackListButtons: Array<{ place: Place; button: HTMLButtonElement }> = [];
 let activeFallbackList: { list: SharedList; note: HTMLParagraphElement; savedMessage?: string } | undefined;
+let fallbackSearchHighlight: { query: string; places: Place[] } | undefined;
+let notedFallbackHighlight: { query: string; places: Place[] } | undefined;
 let fallbackHours: ReturnType<typeof appendHours>;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
@@ -992,11 +995,72 @@ function fallbackCloseButton(): HTMLButtonElement {
   return close;
 }
 
+function filterFallbackPlaces(found: readonly Place[]): { shown: Place[]; hidden: number } {
+  return splitByFilters(found, (place) => categoryFilters.isEnabled(place.properties.category));
+}
+
+function clearFallbackSearchHighlight(): void {
+  if (!fallbackSearchHighlight) return;
+  fallbackSearchHighlight = undefined;
+  notedFallbackHighlight = undefined;
+  searchNote.hidden = true;
+  searchNote.replaceChildren();
+  syncOverviewList?.(undefined);
+  positionBelowTitleCard();
+}
+
+function syncFallbackSearchNote(): void {
+  if (!fallbackSearchHighlight) {
+    if (notedFallbackHighlight) {
+      notedFallbackHighlight = undefined;
+      searchNote.hidden = true;
+      searchNote.replaceChildren();
+      positionBelowTitleCard();
+    }
+    return;
+  }
+  const { places: found, query } = fallbackSearchHighlight;
+  const { shown } = filterFallbackPlaces(found);
+  const text = searchNoteText(query, found.length, shown.length);
+  const label = searchNote.querySelector('span');
+  if (notedFallbackHighlight !== fallbackSearchHighlight || !label) {
+    notedFallbackHighlight = fallbackSearchHighlight;
+    searchNote.hidden = false;
+    const span = document.createElement('span');
+    span.textContent = text;
+    const printResults = document.createElement('button');
+    printResults.type = 'button';
+    printResults.className = 'search-print-results';
+    printResults.textContent = 'Print results';
+    printResults.setAttribute('aria-haspopup', 'dialog');
+    printResults.setAttribute('aria-controls', 'print-picker');
+    printResults.hidden = shown.length === 0;
+    printResults.addEventListener('click', () => {
+      const { shown: visible } = filterFallbackPlaces(found);
+      if (visible.length) openListPrint(new Set(visible.map((place) => place.properties.id)), printResults);
+    });
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = 'Clear';
+    clear.setAttribute('aria-label', 'Clear the places shown on the map');
+    clear.addEventListener('click', () => {
+      clearFallbackSearchHighlight();
+      focusWhenNoChips().focus();
+    });
+    searchNote.replaceChildren(span, printResults, clear);
+  } else {
+    if (label.textContent !== text) label.textContent = text;
+    const printResults = searchNote.querySelector<HTMLButtonElement>('.search-print-results');
+    if (printResults) printResults.hidden = shown.length === 0;
+  }
+  positionBelowTitleCard();
+}
+
 function updateFallbackListNote(): void {
   if (!activeFallbackList) return;
   const { list, note, savedMessage } = activeFallbackList;
   const found = list.placeIds.map((id) => findPlace(id)!);
-  const { shown } = splitByFilters(found, (place) => categoryFilters.isEnabled(place.properties.category));
+  const { shown } = filterFallbackPlaces(found);
   const base = listNoteText(list, shown.length);
   note.textContent = savedMessage ? `${base} · ${savedMessage}` : base;
 }
@@ -1051,6 +1115,7 @@ function clearFallbackPin(): void {
   fallbackDroppedPin = undefined;
   fallbackListButtons = [];
   activeFallbackList = undefined;
+  clearFallbackSearchHighlight();
   syncOverviewList?.(undefined);
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
@@ -1203,6 +1268,7 @@ let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
 function refreshTextDirectory(): void {
   updateOverviewFilters?.(categoryFilters);
   updateFallbackListNote();
+  syncFallbackSearchNote();
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
@@ -1214,6 +1280,7 @@ function refreshTextDirectory(): void {
 
 function syncFallbackFromLocation(): void {
   if (openLinkedRoom(window.location.hash, searchInput)) {
+    clearFallbackSearchHighlight();
     hidePlaceNotFound();
     return;
   }
@@ -1350,6 +1417,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
   let droppingPin = false;
+  let fallbackLastInputWasTouch = false;
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      fallbackLastInputWasTouch = event.pointerType === 'touch';
+    },
+    { capture: true },
+  );
+  document.addEventListener(
+    'keydown',
+    () => {
+      fallbackLastInputWasTouch = false;
+    },
+    { capture: true },
+  );
   const setFallbackDropMode = (active: boolean): void => {
     droppingPin = Boolean(active && overviewDropMode);
     overviewDropMode?.(droppingPin);
@@ -1393,10 +1475,33 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
     (p) => displayPlaceName(p, currentLang), undefined, myRooms);
-  setUpPlaceSearch(
+  function showFallbackSearchResults(found: Place[], query: string): void {
+    hidePlaceNotFound();
+    setFallbackDropMode(false);
+    clearFallbackPin();
+    clearFallbackPlace();
+    searchInput.value = query;
+    searchClear.hidden = query.length === 0;
+    if (window.location.hash) {
+      rememberHash(clearedPlaceUrl(window.location));
+    } else if (history.state?.overviewOsm) {
+      history.pushState(null, '', clearedPlaceUrl(window.location));
+      lastHandledHash = window.location.hash;
+    }
+    fallbackSearchHighlight = { query, places: found };
+    syncOverviewList?.(found.map((place) => place.properties.id));
+    syncFallbackSearchNote();
+    if (fallbackLastInputWasTouch) searchInput.blur();
+  }
+  const fallbackSearch = setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), (code) => openFallbackPin(lookUpPin(code)), (p) => displayPlaceName(p, currentLang),
-    undefined, undefined, { load: loadBuildings, choose: openFallbackFeature },
+    {
+      available: () => overviewHighlight !== undefined,
+      show: showFallbackSearchResults,
+      reset: clearFallbackSearchHighlight,
+    },
+    undefined, { load: loadBuildings, choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
     {
       load: () => loadMapIndex('map-search.json'),
@@ -1466,6 +1571,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       if (!overview) return;
       highlight = overview.select;
       overviewHighlight = overview.highlight;
+      fallbackSearch.refresh();
       overviewDropMode = overview.setDropMode;
       pinButton.hidden = false;
       pinButton.setAttribute('aria-pressed', 'false');
@@ -1505,18 +1611,32 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     syncFallbackFromLocation();
   };
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-    if (document.querySelector('dialog[open]') || eventInside(event, '#place-editor') || isEditableEscapeTarget(event)) return;
-    if (droppingPin) {
-      event.preventDefault();
+    const inSearchBox = eventInside(event, '#place-search');
+    const action = resolveFallbackEscape({
+      key: event.key,
+      defaultPrevented: event.defaultPrevented,
+      isComposing: event.isComposing,
+      inSearchBox,
+      inPlaceEditor: eventInside(event, '#place-editor'),
+      inEditable: isEditableEscapeTarget(event),
+      dialogOpen: Boolean(document.querySelector('dialog[open]')),
+      droppingPin,
+      pinOpen: Boolean(fallbackDroppedPin),
+      searchHighlightOpen: Boolean(fallbackSearchHighlight),
+    });
+    if (action === 'none') return;
+    event.preventDefault();
+    if (action === 'cancel-drop-pin') {
       setFallbackDropMode(false);
       pinButton.focus();
-    } else if (fallbackDroppedPin) {
-      event.preventDefault();
+    } else if (action === 'remove-pin') {
       clearFallbackPin();
       syncOverview?.();
       rememberHash(clearedPlaceUrl(window.location));
       focusWhenNoChips().focus();
+    } else if (action === 'clear-search-highlight') {
+      clearFallbackSearchHighlight();
+      if (!inSearchBox) focusWhenNoChips().focus();
     }
   });
   window.addEventListener('popstate', onLocationChange);
@@ -1820,7 +1940,6 @@ function startMap({
   // The places from "Show all N on the map" or a list, until it's cleared.
   let searchHighlight: SearchHighlight | undefined;
   let notedHighlight: SearchHighlight | undefined;
-  const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 
   function applyMapFilters(): void {
     const enabled = categoryFilters.enabled();

@@ -5,6 +5,25 @@ export type GlobalEscapeAction =
   | 'clear-search-highlight'
   | 'remove-pin';
 
+export type FallbackEscapeAction =
+  | 'none'
+  | 'cancel-drop-pin'
+  | 'remove-pin'
+  | 'clear-search-highlight';
+
+export interface FallbackEscapeState {
+  key: string;
+  defaultPrevented: boolean;
+  isComposing: boolean;
+  inSearchBox: boolean;
+  inPlaceEditor: boolean;
+  inEditable: boolean;
+  dialogOpen: boolean;
+  droppingPin: boolean;
+  pinOpen: boolean;
+  searchHighlightOpen: boolean;
+}
+
 export interface GlobalEscapeState {
   key: string;
   defaultPrevented: boolean;
@@ -58,6 +77,37 @@ export function resolveGlobalEscape(state: GlobalEscapeState): GlobalEscapeActio
   }
   if (state.pinOpen) {
     return 'remove-pin';
+  }
+  return 'none';
+}
+
+/**
+ * Decides what a document-level Escape key press should close in the 2D fallback
+ * view so one press undoes at most one thing and never fires while typing.
+ */
+export function resolveFallbackEscape(state: FallbackEscapeState): FallbackEscapeAction {
+  if (state.key !== 'Escape' || state.defaultPrevented || state.isComposing) {
+    return 'none';
+  }
+  if (state.dialogOpen || state.inPlaceEditor) {
+    return 'none';
+  }
+  if (state.inEditable && !state.inSearchBox) {
+    return 'none';
+  }
+  if (state.inSearchBox) {
+    return !state.droppingPin && !state.pinOpen && state.searchHighlightOpen
+      ? 'clear-search-highlight'
+      : 'none';
+  }
+  if (state.droppingPin) {
+    return 'cancel-drop-pin';
+  }
+  if (state.pinOpen) {
+    return 'remove-pin';
+  }
+  if (state.searchHighlightOpen) {
+    return 'clear-search-highlight';
   }
   return 'none';
 }
