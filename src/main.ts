@@ -2602,27 +2602,33 @@ function startMap({
   }, showLocation);
 
   addButton.hidden = false;
-  addButton.addEventListener('click', async () => {
+  let editorLoading = false;
+  async function launchPlaceEditor(initialPlaceId?: string): Promise<void> {
+    if (editorLoading || document.getElementById('place-editor')) return;
+    editorLoading = true;
     addButton.disabled = true;
     try {
       const { openPlaceEditor } = await import('./place-editor.ts');
       if (!noWebgl.hidden) return;
       mapTools.hidden = true;
+      if (initialPlaceId) closePopupWithoutHistory();
       selectionHold.start();
       openPlaceEditor(map, places.features, () => {
         mapTools.hidden = false;
         showActions(true);
-        addButton.focus();
+        if (!initialPlaceId) addButton.focus();
         selectionHold.end();
-      });
+      }, initialPlaceId);
     } catch {
       selectionHold.end();
       mapTools.hidden = false;
       addButton.textContent = 'Retry loading place editor';
     } finally {
+      editorLoading = false;
       addButton.disabled = false;
     }
-  });
+  }
+  addButton.addEventListener('click', () => void launchPlaceEditor());
 
   let lastInputWasTouch = false;
   let mapGestureMoved = false;
@@ -3362,7 +3368,15 @@ function startMap({
     const hours = appendHours(root, place.properties.id, opening_hours);
     const nearby = createNearbyList(place, (next) => selectPlace(next, map.getCanvas()));
     if (nearby) root.append(nearby);
-    root.append(createReportLink(place));
+    const footer = document.createElement('div');
+    footer.className = 'place-footer';
+    const correct = document.createElement('button');
+    correct.type = 'button';
+    correct.className = 'place-correct';
+    correct.textContent = 'Correct on map';
+    correct.addEventListener('click', () => void launchPlaceEditor(place.properties.id));
+    footer.append(correct, createReportLink(place));
+    root.append(footer);
 
     return {
       element: root,

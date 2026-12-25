@@ -16,6 +16,7 @@ body:
         - It's missing
         - It's in the wrong spot
         - Its name or category is wrong
+        - Its hours, nicknames or Hindi name are wrong
     validations:
       required: true
   - type: textarea

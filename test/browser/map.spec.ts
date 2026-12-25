@@ -1053,3 +1053,23 @@ test('search results say whether a place is open without WebGL2', async ({ page 
   await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
     .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });
+
+test('popup opens the place editor pre-filled for that place', async ({ page }) => {
+  const library = places.features.find(p => p.properties.id === 'central-library')!;
+  await page.goto('/#central-library');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText(library.properties.name);
+
+  await popup.getByRole('button', { name: 'Correct on map' }).click();
+  const editor = page.locator('#place-editor');
+  await expect(editor).toBeVisible();
+  await expect(editor.locator('#original')).toHaveValue('central-library');
+  await expect(editor.locator('#name')).toHaveValue(library.properties.name);
+  await expect(editor.locator('#name_hi')).toHaveValue(library.properties.name_hi ?? '');
+  await expect(editor.locator('#aliases')).toHaveValue(library.properties.aliases?.join(', ') ?? '');
+  await expect(editor.locator('#opening_hours')).toHaveValue(library.properties.opening_hours ?? '');
+
+  await editor.getByRole('button', { name: 'Close editor' }).click();
+  await expect(editor).toBeHidden();
+  await expect(popup).toContainText(library.properties.name);
+});
