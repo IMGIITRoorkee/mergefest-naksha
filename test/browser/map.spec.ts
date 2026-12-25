@@ -1053,3 +1053,261 @@ test('search results say whether a place is open without WebGL2', async ({ page 
   await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
     .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });
+
+test('walking directions load on demand and show a route between searched places', async ({ page }) => {
+  const fetchedBeforeOpen = await page.evaluate(() =>
+    performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.endsWith('/walkways.json')),
+  );
+  expect(fetchedBeforeOpen).toBe(false);
+  let requests = 0;
+  await page.route('**/walkways.json', async route => {
+    requests++;
+    await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Directions' }).click();
+  const panel = page.locator('#walk-panel');
+  await expect(panel).toBeVisible();
+  await expect.poll(() => requests).toBe(1);
+  await page.getByLabel('Start').fill('State Bank');
+  await page.getByRole('option', { name: /State Bank of India/ }).click();
+  await page.getByLabel('Destination').fill('Central Library');
+  await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+  await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+
+  const startMarker = page.locator('.walking-start-marker');
+  const destinationMarker = page.locator('.walking-destination-marker');
+  const sbi = places.features.find(place => place.properties.id === 'sbi')!;
+  const library = places.features.find(place => place.properties.id === 'central-library')!;
+  await expect(startMarker).toHaveCount(1);
+  await expect(destinationMarker).toHaveCount(1);
+  await expect(startMarker).toHaveAttribute('data-walk-place-id', 'sbi');
+  await expect(startMarker).toHaveAttribute('data-walk-longitude', String(sbi.geometry.coordinates[0]));
+  await expect(startMarker).toHaveAttribute('data-walk-latitude', String(sbi.geometry.coordinates[1]));
+  await expect(startMarker).toHaveCSS('width', '18px');
+  await expect(startMarker).toHaveCSS('height', '18px');
+  await expect(startMarker).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(startMarker).toHaveCSS('border-color', 'rgb(95, 99, 104)');
+  await expect(startMarker).toHaveCSS('pointer-events', 'none');
+  await expect(destinationMarker).toHaveAttribute('data-walk-place-id', 'central-library');
+  await expect(destinationMarker).toHaveAttribute('data-walk-longitude', String(library.geometry.coordinates[0]));
+  await expect(destinationMarker).toHaveAttribute('data-walk-latitude', String(library.geometry.coordinates[1]));
+  await expect(destinationMarker).toHaveCSS('color', 'rgb(201, 17, 50)');
+  await expect(destinationMarker).toHaveCSS('pointer-events', 'none');
+
+  await page.getByRole('button', { name: 'Swap places' }).click();
+  await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+  await expect(startMarker).toHaveAttribute('data-walk-place-id', 'central-library');
+  await expect(destinationMarker).toHaveAttribute('data-walk-place-id', 'sbi');
+
+  await page.getByLabel('Destination').fill('Central Library');
+  await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+  await expect(panel.locator('.walk-result')).toContainText('Choose two different places.');
+  await expect(startMarker).toHaveCount(0);
+  await expect(destinationMarker).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Clear route' }).click();
+  await expect(panel.locator('.walk-result')).toContainText('Choose a start and destination');
+  await panel.locator('.walk-panel-close').getByText('×', { exact: true }).click();
+  await expect(panel).toBeHidden();
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/#sbi');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toBeVisible();
+  const directionsAction = popup.getByRole('button', { name: 'Directions to here' });
+  await expect(directionsAction).toHaveClass(/place-share-button/);
+  await expect(directionsAction).toHaveCSS('border-radius', '14px');
+  await expect(popup.locator('.place-share')).toHaveCSS('flex-wrap', 'wrap');
+  expect(await popup.locator('.place-share').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await directionsAction.hover();
+  await expect(directionsAction).toHaveCSS('background-color', 'rgb(238, 243, 246)');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await directionsAction.hover();
+  await expect(directionsAction).toHaveCSS('background-color', 'rgb(42, 52, 63)');
+  await directionsAction.evaluate(button => (button.previousElementSibling as HTMLButtonElement).focus());
+  await page.keyboard.press('Tab');
+  await expect(directionsAction).toBeFocused();
+  await expect(directionsAction).toHaveCSS('outline-style', 'solid');
+  await directionsAction.click();
+  await expect(popup).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#walk-finish-search')).toHaveValue('State Bank of India');
+});
+
+test('walking directions show distance and time without WebGL2', async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) =>
+        args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await page.getByRole('button', { name: 'Directions' }).click();
+  const panel = page.locator('#walk-panel');
+  await expect(panel).toBeVisible();
+  for (const viewport of [{ width: 390, height: 844 }, { width: 740, height: 360 }]) {
+    await page.setViewportSize(viewport);
+    const overlapsSearch = await page.evaluate(() => {
+      const search = document.querySelector('#place-search')!.getBoundingClientRect();
+      const directions = document.querySelector('#walk-panel')!.getBoundingClientRect();
+      return search.left < directions.right && search.right > directions.left
+        && search.top < directions.bottom && search.bottom > directions.top;
+    });
+    expect(overlapsSearch).toBe(false);
+  }
+  await page.getByLabel('Start').fill('State Bank');
+  await page.getByRole('option', { name: /State Bank of India/ }).click();
+  await page.getByLabel('Destination').fill('Central Library');
+  await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+  await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+});
+
+for (const noWebgl of [false, true]) {
+  test(`walking directions collapse and expand ${noWebgl ? 'without WebGL2' : 'on the map'}`, async ({ page }) => {
+    if (noWebgl) {
+      await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (getContext, element, args) =>
+            args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+        });
+      });
+    }
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Directions' }).click();
+    const panel = page.locator('#walk-panel');
+    const toggle = panel.getByRole('button', { name: 'Collapse walking directions' });
+    const assertHeaderLayout = async (width: number, isHindi: boolean, collapsed: boolean) => {
+      await page.setViewportSize({ width, height: 800 });
+      const header = await panel.evaluate(element => {
+        const heading = element.querySelector('h2')!.getBoundingClientRect();
+        const arrow = element.querySelector('.walk-panel-toggle')!.getBoundingClientRect();
+        const close = element.querySelector('.walk-panel-close')!.getBoundingClientRect();
+        const panelBounds = element.getBoundingClientRect();
+        return {
+          whiteSpace: getComputedStyle(element.querySelector('h2')!).whiteSpace,
+          headingRight: heading.right,
+          arrowLeft: arrow.left,
+          arrowRight: arrow.right,
+          closeLeft: close.left,
+          closeRight: close.right,
+          closeWidth: close.width,
+          closeHeight: close.height,
+          panelRight: panelBounds.right,
+          headingCenter: heading.top + heading.height / 2,
+          arrowCenter: arrow.top + arrow.height / 2,
+          closeCenter: close.top + close.height / 2,
+        };
+      });
+      expect(header.whiteSpace).toBe('nowrap');
+      expect(header.arrowLeft - header.headingRight).toBeGreaterThanOrEqual(0);
+      expect(header.arrowLeft - header.headingRight).toBeLessThanOrEqual(6);
+      expect(header.arrowRight).toBeLessThanOrEqual(header.closeLeft);
+      expect(header.closeRight).toBeLessThanOrEqual(header.panelRight - 10);
+      expect(header.closeWidth).toBeGreaterThanOrEqual(44);
+      expect(header.closeHeight).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(header.headingCenter - header.arrowCenter)).toBeLessThan(3);
+      expect(Math.abs(header.headingCenter - header.closeCenter)).toBeLessThan(3);
+      const close = panel.locator('.walk-panel-close');
+      await expect(close).toHaveAttribute('aria-label', isHindi ? 'रास्ता बंद करें' : 'Close directions');
+      const closeIcon = close.getByText('×', { exact: true });
+      await expect(closeIcon).toHaveText('×');
+      await expect(closeIcon).toBeVisible();
+      await panel.locator('.walk-panel-toggle').focus();
+      await page.keyboard.press('Tab');
+      await expect(close).toBeFocused();
+      await expect(close).toHaveCSS('outline-style', 'solid');
+      if (!collapsed) {
+        const actions = await panel.evaluate(element => {
+          const row = element.querySelector('.walk-panel-actions')!.getBoundingClientRect();
+          const buttons = element.querySelectorAll('.walk-panel-actions button');
+          return {
+            leftGap: buttons[0]!.getBoundingClientRect().left - row.left,
+            rightGap: row.right - buttons[1]!.getBoundingClientRect().right,
+          };
+        });
+        expect(Math.abs(actions.leftGap)).toBeLessThan(1);
+        expect(Math.abs(actions.rightGap)).toBeLessThan(1);
+      }
+      await expect(panel.locator('.walk-panel-toggle')).toHaveAttribute('aria-expanded', String(!collapsed));
+    };
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveAttribute('aria-controls', 'walk-panel-content');
+    await assertHeaderLayout(1280, false, false);
+    await assertHeaderLayout(320, false, false);
+
+    await page.getByLabel('Start').fill('State Bank');
+    await page.getByRole('option', { name: /State Bank of India/ }).click();
+    await page.getByLabel('Destination').fill('Central Library');
+    await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+    const result = panel.locator('.walk-result');
+    await expect(result).toContainText(/About .+ m · .+ min/);
+    const routeSummary = await result.textContent();
+
+    await toggle.press('Space');
+    const expand = panel.getByRole('button', { name: 'Expand walking directions' });
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel.locator('#walk-panel-content')).toBeHidden();
+    await expect(panel.getByRole('heading', { name: 'Walking directions' })).toBeVisible();
+    await expect(panel.locator('.walk-panel-close')).toBeVisible();
+    await expect(panel.locator('.walk-panel-close')).toHaveAttribute('aria-label', 'Close directions');
+    await expect(result).toBeVisible();
+    await expect(result).toHaveText(routeSummary!);
+    await assertHeaderLayout(320, false, true);
+    await assertHeaderLayout(1280, false, true);
+
+    await expand.click();
+    await expect(panel.getByRole('button', { name: 'Collapse walking directions' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByLabel('Start')).toHaveValue('State Bank of India');
+    await expect(page.getByLabel('Destination')).toHaveValue('Mahatma Gandhi Central Library');
+    await expect(result).toHaveText(routeSummary!);
+    await assertHeaderLayout(1280, false, false);
+    await assertHeaderLayout(320, false, false);
+
+    const languageToggle = page.locator('#lang-toggle');
+    if (!(await languageToggle.isVisible())) await page.locator('#more-button').click();
+    await languageToggle.click();
+    const hindiToggle = panel.getByRole('button', { name: 'पैदल रास्ते समेटें' });
+    await expect(hindiToggle).toHaveAttribute('aria-expanded', 'true');
+    await assertHeaderLayout(1280, true, false);
+    await assertHeaderLayout(320, true, false);
+    await hindiToggle.click();
+    await expect(panel.getByRole('button', { name: 'पैदल रास्ते खोलें' })).toHaveAttribute('aria-expanded', 'false');
+    await assertHeaderLayout(320, true, true);
+    await assertHeaderLayout(1280, true, true);
+    await panel.locator('.walk-panel-close').getByText('×', { exact: true }).click();
+    await expect(panel).toBeHidden();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const directionsButton = page.getByRole('button', { name: 'पैदल रास्ता' });
+    if (!(await directionsButton.isVisible())) await page.locator('#more-button').click();
+    await directionsButton.click();
+    await expect(panel.getByRole('button', { name: 'पैदल रास्ते समेटें' })).toHaveAttribute('aria-expanded', 'true');
+    if (noWebgl) {
+      await panel.locator('.walk-panel-close').getByText('×', { exact: true }).click();
+      await page.locator('#places-list').getByRole('button', { name: 'महात्मा गाँधी केन्द्रीय पुस्तकालय' }).click();
+      const fallbackAction = page.locator('#no-webgl-place-details').getByRole('button', { name: 'पैदल रास्ता यहाँ तक' });
+      await expect(fallbackAction).toHaveClass(/place-share-button/);
+      await expect(fallbackAction).toHaveCSS('border-radius', '14px');
+      await expect(fallbackAction).toHaveCSS('min-height', '28px');
+      const fallbackActions = page.locator('#no-webgl-place-details .place-share');
+      await expect(fallbackActions).toHaveCSS('flex-wrap', 'wrap');
+      await page.setViewportSize({ width: 320, height: 640 });
+      expect(await fallbackActions.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+      await fallbackAction.hover();
+      await expect(fallbackAction).toHaveCSS('background-color', 'rgb(238, 243, 246)');
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await fallbackAction.hover();
+      await expect(fallbackAction).toHaveCSS('background-color', 'rgb(42, 52, 63)');
+      await fallbackAction.evaluate(button => (button.previousElementSibling as HTMLButtonElement).focus());
+      await page.keyboard.press('Tab');
+      await expect(fallbackAction).toBeFocused();
+      await expect(fallbackAction).toHaveCSS('outline-style', 'solid');
+    }
+  });
+}

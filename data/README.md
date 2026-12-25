@@ -133,6 +133,12 @@ The map bundles the outlines and fetches the pieces as a separate file when it s
 
 Run `npm run update-landmarks` to fetch the outlines again and work out the pieces, or `npm run update-landmarks -- --offline` after changing only the list. To add a building, see [Add a 3D landmark](../README.md#add-a-3d-landmark). Don't edit either file by hand: `npm test` fails if the pieces don't match the list and the saved outlines. Both files are derived from OpenStreetMap: © OpenStreetMap contributors, [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
+## Walking network
+
+[`walkways.json`](walkways.json) is the compact walking network used by directions. It contains only pedestrian ways from the campus and a 50 m margin, indexed coordinates and edges, mapped entrances and outlines of buildings used by places. Road/path tags are discarded after filtering; edges retain whether they are steps and any `oneway:foot` direction. The map fetches this file only when directions are opened.
+
+Regenerate it from the OpenStreetMap API with `npm run update-walkways`. The updater reports the network and file sizes and warns about places outside the included campus margin. Do not edit the generated file by hand. © OpenStreetMap contributors; available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
 ## Where the data may come from
 
 - **OpenStreetMap.** Find the place on [openstreetmap.org](https://www.openstreetmap.org), click it, and the URL shows its type and id (`/way/289730185`). Right-click the building and choose "Show address" to get its latitude and longitude.

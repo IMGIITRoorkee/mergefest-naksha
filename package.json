@@ -27,6 +27,7 @@
     "add-photo": "node scripts/add-photo.ts",
     "add-event": "node scripts/add-event.ts",
     "update-campus-boundary": "node scripts/update-campus-boundary.ts",
+    "update-walkways": "node scripts/update-walkways.ts",
     "update-landmarks": "node scripts/update-landmarks.ts"
   },
   "dependencies": {
