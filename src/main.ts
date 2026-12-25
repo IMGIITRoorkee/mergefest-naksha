@@ -1687,6 +1687,9 @@ function startMap({
   map.addControl(buildingControl(), 'bottom-right');
   map.addControl(new ResetNorthControl(), 'bottom-right');
 
+  // The Near me list reuses the position reported by the existing GeolocateControl.
+  let nearMeLocation: Coordinates | undefined;
+
   // "Locate me" shows where you are. It sits in the same stack as the zoom buttons.
   const locateStatus = document.querySelector<HTMLElement>('#locate-status')!;
   let hideLocateStatus: number | undefined;
@@ -1703,11 +1706,19 @@ function startMap({
     fitBoundsOptions: { maxZoom: 17 },
   });
 
-  locate.on('error', (error) =>
-    showLocateStatus(locateErrorMessage(error.code, window.isSecureContext))
-  );
-  locate.on('outofmaxbounds', () => showLocateStatus(OFF_CAMPUS_MESSAGE));
-  locate.on('geolocate', () => {
+  locate.on('error', (error) => {
+    nearMeLocation = undefined;
+    placeListController?.refresh();
+    showLocateStatus(locateErrorMessage(error.code, window.isSecureContext));
+  });
+  locate.on('outofmaxbounds', () => {
+    nearMeLocation = undefined;
+    placeListController?.refresh();
+    showLocateStatus(OFF_CAMPUS_MESSAGE);
+  });
+  locate.on('geolocate', (position) => {
+    nearMeLocation = [position.coords.longitude, position.coords.latitude];
+    placeListController?.refresh();
     window.clearTimeout(hideLocateStatus);
     locateStatus.hidden = true;
   });
@@ -2527,6 +2538,7 @@ function startMap({
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
     myRooms,
+    () => nearMeLocation,
   );
   renderRoads = (roads, selected) => drawClosedRoads(map, roads, selected, isDark);
   setUpEventLists(selectPlace, road => selectMapped(road, closedButton));
