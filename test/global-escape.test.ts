@@ -4,7 +4,9 @@ import {
   ESCAPE_EDITABLE_SELECTOR,
   eventInside,
   isEditableEscapeTarget,
+  resolveFallbackEscape,
   resolveGlobalEscape,
+  type FallbackEscapeState,
   type GlobalEscapeState,
 } from '../src/global-escape.ts';
 
@@ -151,4 +153,60 @@ test('detects targets inside editable controls and the place editor via composed
   } finally {
     globalThis.Element = prevElement;
   }
+});
+
+function fallbackEscapeState(overrides: Partial<FallbackEscapeState> = {}): FallbackEscapeState {
+  return {
+    key: 'Escape',
+    defaultPrevented: false,
+    isComposing: false,
+    inSearchBox: false,
+    inPlaceEditor: false,
+    inEditable: false,
+    dialogOpen: false,
+    droppingPin: false,
+    pinOpen: false,
+    searchHighlightOpen: false,
+    ...overrides,
+  };
+}
+
+test('fallback Escape ignores non-Escape, prevented, composing, dialogs, editor, and other editable fields', () => {
+  assert.equal(resolveFallbackEscape(fallbackEscapeState()), 'none');
+  assert.equal(resolveFallbackEscape(fallbackEscapeState({ key: 'Enter', searchHighlightOpen: true })), 'none');
+  assert.equal(resolveFallbackEscape(fallbackEscapeState({ defaultPrevented: true, searchHighlightOpen: true })), 'none');
+  assert.equal(resolveFallbackEscape(fallbackEscapeState({ isComposing: true, searchHighlightOpen: true })), 'none');
+  assert.equal(resolveFallbackEscape(fallbackEscapeState({ dialogOpen: true, droppingPin: true, pinOpen: true, searchHighlightOpen: true })), 'none');
+  assert.equal(resolveFallbackEscape(fallbackEscapeState({ inPlaceEditor: true, droppingPin: true, pinOpen: true, searchHighlightOpen: true })), 'none');
+  assert.equal(resolveFallbackEscape(fallbackEscapeState({ inEditable: true, droppingPin: true, pinOpen: true, searchHighlightOpen: true })), 'none');
+});
+
+test('fallback Escape follows one-undo priority: drop mode, dropped pin, then search highlight', () => {
+  assert.equal(
+    resolveFallbackEscape(fallbackEscapeState({ droppingPin: true, pinOpen: true, searchHighlightOpen: true })),
+    'cancel-drop-pin',
+  );
+  assert.equal(
+    resolveFallbackEscape(fallbackEscapeState({ pinOpen: true, searchHighlightOpen: true })),
+    'remove-pin',
+  );
+  assert.equal(
+    resolveFallbackEscape(fallbackEscapeState({ searchHighlightOpen: true })),
+    'clear-search-highlight',
+  );
+});
+
+test('fallback Escape from the search box clears search highlight only when drop mode and pin are inactive', () => {
+  assert.equal(
+    resolveFallbackEscape(fallbackEscapeState({ inSearchBox: true, inEditable: true, searchHighlightOpen: true })),
+    'clear-search-highlight',
+  );
+  assert.equal(
+    resolveFallbackEscape(fallbackEscapeState({ inSearchBox: true, inEditable: true, droppingPin: true, searchHighlightOpen: true })),
+    'none',
+  );
+  assert.equal(
+    resolveFallbackEscape(fallbackEscapeState({ inSearchBox: true, inEditable: true, pinOpen: true, searchHighlightOpen: true })),
+    'none',
+  );
 });
