@@ -347,3 +347,52 @@ test('a room from My rooms (#379), a named list shown on the map and a room dire
   await expect(roomPanel).toBeVisible();
   await expect(position(page)).toHaveText(stopped);
 });
+
+test('the tour loads the first time Campus tour is pressed: busy meanwhile, and a failed load says so and can be tried again', async ({ page }) => {
+  const tourChunk = /\/assets\/tour-[\w-]+\.js$/;
+  let requests = 0;
+  let fail = true;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(tourChunk, async (route) => {
+    requests++;
+    if (fail) return route.abort();
+    await held;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('.fallback-label').first()).toBeAttached();
+  const open = page.getByRole('button', { name: 'Campus tour', exact: true });
+  const card = page.locator('#campus-tour');
+  const status = page.locator('#tour-load-status');
+  expect(requests, 'loaded with the map').toBe(0);
+
+  await open.click();
+  await expect(status).toHaveText("The campus tour couldn't load. Check your connection and press Campus tour again.");
+  await expect(status).toBeVisible();
+  await expect(open).not.toHaveAttribute('aria-busy');
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await expect(card).toBeHidden();
+
+  fail = false;
+  await open.click();
+  await expect(open).toHaveAttribute('aria-busy', 'true');
+  await expect(status).toBeHidden();
+  // A second press while it loads doesn't close the tour as soon as it opens.
+  await open.click();
+  release();
+  await expect(card).toBeVisible();
+  await expect(position(page)).toHaveText(playing);
+  await expect(open).toHaveAttribute('aria-expanded', 'true');
+  await expect(open).not.toHaveAttribute('aria-busy');
+  await expect(page.locator('#tour-title')).toHaveText(tourStops[0]!.title);
+});
+
+test('?tour=3 loads the tour with the map and starts it at stop 3, centred in the free map', async ({ page }) => {
+  await startTour(page, 1280, 800, 3);
+  await expect(page.getByRole('button', { name: 'Campus tour', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Pause campus tour' }).click();
+  await expect(position(page)).toHaveText('Paused. Stop 3 of 8');
+  await expect.poll(() => stopPlacement(page, placeNames.get(tourStops[2]!.placeId)!)).toMatchObject(centredStop);
+});

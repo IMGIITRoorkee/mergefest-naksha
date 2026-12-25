@@ -271,6 +271,9 @@ body {
 
 body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 
+/* While the tour loads, the first time it's opened. */
+#tour-open[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+
 .campus-tour h2,
 .campus-tour p { margin: 0 0 6px; }
 .campus-tour > div:first-child { display: flex; flex-direction: column; min-height: 0; }

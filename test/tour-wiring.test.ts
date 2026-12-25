@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const saved = readFileSync(new URL('../src/saved-places.ts', import.meta.url), 'utf8');
+const tourModule = readFileSync(new URL('../src/tour.ts', import.meta.url), 'utf8');
 
 /** The source of a function, from its name to the closing brace at its own indent. */
 function body(source: string, name: string): string {
@@ -15,7 +16,10 @@ function body(source: string, name: string): string {
 }
 
 test('tour stop path covers place selection, wheel, touch, Escape, drag, saved chips and stars', () => {
-  assert.match(main, /function stopTour\(\): void/);
+  assert.match(tourModule, /function stopTour\(\): void/);
+  // Until the tour has loaded nothing plays; once it has, the map's stop path reaches it.
+  assert.match(main, /const cancelTourOnMap = \(\) => campusTour\?\.cancel\(\);/);
+  assert.match(tourModule, /cancel\(\) \{\s*if \(!tour\.hidden\) stopTour\(\);/);
   assert.match(main, /map\.on\('dragstart', cancelTourOnMap\)/);
   assert.match(main, /addEventListener\('wheel', cancelTourOnMap/);
   assert.match(main, /getCanvas\(\)\.addEventListener\('touchstart', cancelTourOnMap/);
@@ -44,7 +48,16 @@ test('room links (#378), My rooms (#379) and search results or lists shown on th
 });
 
 test('the tour camera uses an offset, which the map doesn\'t keep, and never padding', () => {
-  const tour = main.slice(main.indexOf('function tourOffset'), main.indexOf('function stopTour'));
+  const tour = tourModule.slice(tourModule.indexOf('function tourOffset'), tourModule.indexOf('function stopTour'));
   assert.match(tour, /offset: tourOffset\(\)/);
   assert.doesNotMatch(tour, /padding/);
+});
+
+test('the tour and its stops load only when wanted, not with the map', () => {
+  assert.doesNotMatch(main, /from '\.\.\/data\/tour\.json'/);
+  assert.doesNotMatch(main, /from '\.\/tour-camera\.ts'/);
+  assert.doesNotMatch(main, /^import \{[^}]*\} from '\.\/tour\.ts'/m);
+  assert.match(main, /import type \{ CampusTour \} from '\.\/tour\.ts';/);
+  assert.match(main, /import\('\.\/tour\.ts'\)/);
+  assert.match(tourModule, /import tourData from '\.\.\/data\/tour\.json';/);
 });
