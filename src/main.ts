@@ -1,4 +1,5 @@
 import { hasIndoorRooms, type RoomMatch } from './rooms.ts';
+import { aboutStats } from './about.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -699,6 +700,27 @@ titleCard.addEventListener('keydown', (event) => {
   }
 });
 
+const aboutButton = document.querySelector<HTMLButtonElement>('#about-button')!;
+const aboutPanel = document.querySelector<HTMLDialogElement>('#about-panel')!;
+document.querySelector<HTMLElement>('#about-stats')!.textContent = aboutStats(
+  places.features.length,
+  import.meta.env.VITE_LAST_UPDATED,
+);
+aboutButton.addEventListener('click', () => {
+  // On phones the More menu covers the map, so close it first.
+  if (compact.matches) showActions(false);
+  aboutPanel.showModal();
+});
+// A click on the dark backdrop counts as a click on the dialog, but lands outside its box.
+aboutPanel.addEventListener('click', (event) => {
+  const box = aboutPanel.getBoundingClientRect();
+  const outside =
+    event.clientX < box.left || event.clientX > box.right ||
+    event.clientY < box.top || event.clientY > box.bottom;
+  if (event.target === aboutPanel && outside) aboutPanel.close();
+});
+// Runs for ×, Escape and outside clicks alike.
+aboutPanel.addEventListener('close', () => moreButton.focus());
 const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
 
 function readDismissedHolidayDate(): string | null {
