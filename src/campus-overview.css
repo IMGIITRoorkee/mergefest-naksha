@@ -161,7 +161,16 @@
 
 .closed-roads {
   --closure: #b51b31;
-  pointer-events: none;
+}
+
+.closed-roads path,
+.closed-roads circle {
+  cursor: pointer;
+}
+
+.campus-overview > svg.drop-pin-mode .closed-roads path,
+.campus-overview > svg.drop-pin-mode .closed-roads circle {
+  cursor: crosshair;
 }
 
 [data-theme='dark'] .closed-roads { --closure: #ff9595; }
