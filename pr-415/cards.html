@@ -19,9 +19,9 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-415/assets/cards-C7s2GMuX.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-415/assets/offline-CPNF0mY3.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-415/assets/cards-DAYdB02y.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-415/assets/cards-BCSRF4yH.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-415/assets/offline-YJSAcqWi.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-415/assets/cards-CLLHJaRH.css">
   <link rel="manifest" href="/mergefest-naksha/pr-415/manifest.webmanifest"></head>
   <body>
     <header>
@@ -50,6 +50,16 @@
             <option value="">All categories</option>
           </select>
         </div>
+        <div class="card-filter-field card-filter-list" id="card-list-field" hidden>
+          <label for="card-list">Saved list</label>
+          <select id="card-list">
+            <option value="">All places</option>
+          </select>
+        </div>
+      </div>
+      <div id="card-list-banner" class="card-list-banner" role="status" hidden>
+        <span id="card-list-text"></span>
+        <button type="button" id="card-list-clear">Show all places</button>
       </div>
       <p id="card-count" role="status"></p>
       <ul id="cards"></ul>
