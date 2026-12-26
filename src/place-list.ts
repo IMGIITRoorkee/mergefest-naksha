@@ -2,7 +2,7 @@ import { CATEGORIES } from './categories.ts';
 import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
 import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type Place } from './places.ts';
-import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
+import type { BackupResolvers, NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -19,6 +19,7 @@ export function setUpPlaceList(
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
   myRooms?: MyRooms,
+  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -49,7 +50,7 @@ export function setUpPlaceList(
       dialog.close();
       showOnMap.show(list);
     },
-  }, printList);
+  }, printList, backup);
 
   const saved = document.createElement('div');
   saved.append(myLists);

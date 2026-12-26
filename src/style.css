@@ -246,6 +246,42 @@ body {
   font-size: 12px;
 }
 
+.campus-tour {
+  /* Raised above the map's credit on a phone. */
+  --tour-bottom: 12px;
+  position: fixed;
+  z-index: 3;
+  left: 12px;
+  bottom: var(--tour-bottom);
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: min(320px, calc(100vw - 24px));
+  /* No taller than the room below the title card. The description scrolls instead. */
+  max-height: calc(100dvh - var(--below-tools, 12px) - var(--tour-bottom));
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 12px #0003;
+}
+
+/* Not on .campus-tour itself, which would override hidden. */
+.campus-tour:not([hidden]) { display: flex; }
+
+body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
+
+/* While the tour loads, the first time it's opened. */
+#tour-open[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+
+.campus-tour h2,
+.campus-tour p { margin: 0 0 6px; }
+.campus-tour > div:first-child { display: flex; flex-direction: column; min-height: 0; }
+.campus-tour > div:last-child { display: flex; flex: none; flex-wrap: wrap; gap: 5px; }
+.campus-tour h2,
+#tour-position { flex: none; }
+#tour-description { min-height: 0; overflow-y: auto; }
+
 .map-status:not([hidden]) {
   display: flex;
   align-items: center;
@@ -757,8 +793,47 @@ body {
 }
 
 .my-lists {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup [hidden] {
+  display: none;
+}
+
+.my-lists-backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup button {
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.my-lists-backup button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.my-lists-backup-status {
+  margin: 0 0 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.my-lists-backup-status:empty {
+  margin: 0;
+  padding-bottom: 12px;
 }
 
 .my-lists summary,
@@ -1537,6 +1612,11 @@ body {
 }
 
 @media (max-width: 500px) {
+  .campus-tour {
+    right: 12px;
+    max-width: none;
+  }
+
   .map-tools.compact {
     max-height: 50dvh;
   }
@@ -1720,6 +1800,15 @@ body {
 }
 
 @media (max-height: 500px) {
+  /* Wide enough for the controls on one row, with a smaller title: room is left for the description. */
+  .campus-tour {
+    max-width: min(400px, calc(100vw - 24px));
+  }
+
+  .campus-tour h2 {
+    font-size: 18px;
+  }
+
   .place:has(.weekly-hours[open]) {
     line-height: 16px;
   }
