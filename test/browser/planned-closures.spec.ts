@@ -158,6 +158,8 @@ test('fits a phone, upright or on its side', async ({ page }) => {
   await setup(page, 'directory', [gate, bank, road]);
   await page.clock.setFixedTime(new Date(sundayNight));
   await page.goto(url);
+  // Fonts are wider on some phones than on others.
+  await page.addStyleTag({ content: '* { letter-spacing: 1px !important; }' });
   await page.locator('#more-button').click();
   await page.locator('#closed-button').click();
   const list = page.locator('#closed-list');

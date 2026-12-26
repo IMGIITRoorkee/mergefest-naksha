@@ -2155,6 +2155,12 @@ a.place-share-button {
   text-overflow: ellipsis;
 }
 
+/* A closure's dates can fill a phone's width, so these rows wrap instead. */
+#closed-list .today-row-details {
+  display: block;
+  white-space: normal;
+}
+
 /* Room for the extra button, so that the last row isn't cut off. */
 .compact #title-panel:not([hidden]):has(:is(#today-button, #closed-button):not([hidden])) {
   max-height: min(42dvh, 270px);
