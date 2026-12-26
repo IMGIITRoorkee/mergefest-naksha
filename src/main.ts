@@ -37,6 +37,7 @@ import { eventListText } from './events-today.ts';
 import { formatEventHash, resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
 import { isOnNow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { resolveViewTime } from './preview-time.ts';
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
@@ -255,24 +256,32 @@ const rankedPlaces = rankPlaces(places);
 const events = JSON.parse(eventsText) as CampusEvent[];
 const closures = JSON.parse(closuresText) as Closure[];
 const holidays = JSON.parse(holidaysText) as Holiday[];
-// ?date=2026-12-20 previews that day's events instead of today's.
+// ?date=2026-12-20 previews that day's events instead of today's; ?time= takes precedence.
 let previewDay = previewDayFrom(location.search);
+const initialPreviewMs = previewTimeFrom(location.search);
+let chosenTime: Date | undefined = initialPreviewMs !== null ? new Date(initialPreviewMs) : undefined;
+function effectiveTime(): Date {
+  return chosenTime ?? new Date();
+}
+function currentViewTime(now = Date.now()) {
+  return resolveViewTime(previewDay, chosenTime?.getTime() ?? null, now);
+}
 // Draws what's on again on the map, if there is one.
 let redrawMapEvents: (() => void) | undefined;
 const redrawEvents = () => {
   redrawMapEvents?.();
   refreshFallbackEvents();
 };
-const eventWatch = watchEvents(events, previewDay, redrawEvents);
+const eventWatch = watchEvents(events, previewDay, redrawEvents, chosenTime?.getTime() ?? null);
 let shownClosures: Closure[] = [];
 let openRoad: { road: RoadClosure; close: () => void } | undefined;
 let renderRoads: OverviewControls['roads'] | undefined;
 
 function refreshRoads(): void {
   const selected = openRoad?.road;
-  const now = effectiveTime().getTime();
+  const view = currentViewTime();
   const roads = shownClosures.filter((c): c is RoadClosure =>
-    !!c.line && ((previewDay !== null && !chosenTime) || c === selected || isOnNow(c, now)));
+    !!c.line && (view.now === null || c === selected || isOnNow(c, view.now)));
   renderRoads?.(roads, selected);
 }
 
@@ -719,7 +728,7 @@ let dismissedHolidayDate: string | null = readDismissedHolidayDate();
 let renderedHolidayKey: string | null = null;
 
 function syncHolidayNotice(): void {
-  const activeDate = previewDay ?? dateInIst(new Date());
+  const activeDate = currentViewTime().day;
   const isDismissed = dismissedHolidayDate === activeDate;
   const message = isDismissed ? null : formatHolidayNotice(activeDate, holidays);
   const nextKey = `${activeDate}:${isDismissed ? 'dismissed' : (message ?? 'none')}`;
@@ -1147,11 +1156,6 @@ function createPinLinkControl(pin: DroppedPin): HTMLElement {
   });
 }
 
-const initialPreviewMs = previewTimeFrom(location.search);
-let chosenTime: Date | undefined = initialPreviewMs !== null ? new Date(initialPreviewMs) : undefined;
-function effectiveTime(): Date {
-  return chosenTime ?? new Date();
-}
 let openNowOnly = chosenTime !== undefined;
 let onMapTimeChange: (() => void) | undefined;
 const mapToolbar: MapToolbar = { buttons: [openNowButton, pinButton], openNowNote };
@@ -1179,8 +1183,13 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
     else url.searchParams.delete('time');
     window.history.replaceState(window.history.state, '', url);
   }
+  const timeMs = chosenTime?.getTime() ?? null;
   syncChosenTimeUi();
-  refreshClosureTime?.(chosenTime?.getTime() ?? null);
+  eventWatch.setPreviewTime(timeMs);
+  refreshPreviewTime?.(timeMs);
+  syncEventPreviewNote();
+  syncHolidayNotice();
+  redrawEvents();
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
     refreshTextDirectory();
@@ -1328,19 +1337,21 @@ previewNote.append(previewLabel, backToToday);
 titleCard.after(previewNote);
 
 function syncEventPreviewNote(): void {
-  previewLabel.textContent = previewDay ? `Previewing events for ${formatDay(previewDay)}. ` : '';
-  if (!previewDay && document.activeElement === backToToday) {
+  const showDateNote = previewDay !== null && chosenTime === undefined;
+  previewLabel.textContent = showDateNote ? `Previewing events for ${formatDay(previewDay!)}. ` : '';
+  if (!showDateNote && document.activeElement === backToToday) {
     const target = titlePanel.hidden || todayButton.disabled ? focusWhenNoChips() : todayButton;
     target.focus();
   }
-  previewNote.hidden = previewDay === null;
+  previewNote.hidden = !showDateNote;
 }
 
 function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, selectRoad: (road: RoadClosure) => void): void {
   const getPlaceName = (p: Place) => displayPlaceName(p, currentLang);
+  const timeMs = chosenTime?.getTime() ?? null;
   const eventList = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
-    (place) => select(place, todayButton), eventListText(closures), chooseEventDay, getPlaceName,
+    (place) => select(place, todayButton), eventListText(closures), chooseEventDay, getPlaceName, timeMs,
   );
   const closureList = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
@@ -1353,20 +1364,21 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
         refreshRoads();
         redrawEvents();
       },
-    }, undefined, getPlaceName, chosenTime?.getTime() ?? null,
+    }, undefined, getPlaceName, timeMs,
   );
   refreshEventLists = (day) => {
     eventList.setDay(day);
     closureList.setDay(day);
   };
-  refreshClosureTime = (time) => {
+  refreshPreviewTime = (time) => {
+    eventList.setTime(time);
     closureList.setTime(time);
   };
   todayButton.disabled = false;
 }
 
 let refreshEventLists: ((day: string | null) => void) | undefined;
-let refreshClosureTime: ((time: number | null) => void) | undefined;
+let refreshPreviewTime: ((time: number | null) => void) | undefined;
 
 function syncEventDayFromLocation(): void {
   const day = previewDayFrom(location.search);
@@ -1384,8 +1396,10 @@ function chooseEventDay(day: string | null): void {
   const url = new URL(window.location.href);
   if (day) url.searchParams.set('date', day);
   else url.searchParams.delete('date');
+  url.searchParams.delete('time');
   if (url.href === window.location.href) return;
   history.pushState(history.state, '', url);
+  restoreTimeFromLocation();
   syncEventDayFromLocation();
 }
 
@@ -2989,8 +3003,8 @@ onImported: () => savedPlacesUi?.refreshLabels(),
 
   /** The places with a red ring: closed at the effective time, or closed on the previewed day. A closure that hasn't started has none. */
   function closedPlaces(): PlaceCollection {
-    const now = effectiveTime().getTime();
-    const ids = new Set(shownClosures.filter(c => (previewDay && !chosenTime) || isOnNow(c, now)).map(c => c.place));
+    const view = currentViewTime();
+    const ids = new Set(shownClosures.filter(c => view.now === null || isOnNow(c, view.now)).map(c => c.place));
     return { ...places, features: places.features.filter(place => ids.has(place.properties.id)) };
   }
 
@@ -3596,7 +3610,7 @@ function openPlaceIds(at: Date): string[] {
 /** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
 function placeClosedNote(place: Place): HTMLElement | undefined {
   const here = shownClosures.filter(c => c.place === place.properties.id);
-  return here.length ? closureNote(here, previewDay && !chosenTime ? null : effectiveTime().getTime()) : undefined;
+  return here.length ? closureNote(here, currentViewTime().now) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */
@@ -3608,15 +3622,17 @@ function replaceClosed(root: HTMLElement, place: Place, category: Element): void
   else if (fresh) (root.querySelector('.place-closed') ?? category).after(fresh);
 }
 
-/** Shows a linked event, or the place's schedule for today or the previewed day. */
+/** Shows a linked event, or the place's schedule for today or the previewed time/day. */
 function placeEvents(place: Place): HTMLElement | undefined {
   const linked = resolveEventLink(location.hash, events)?.event;
   const selected = linked && findPlace(linked.place) === place ? linked : undefined;
   const here = selected ? [selected] : eventWatch.at(place.properties.id);
   if (!here) return undefined;
-  const heading = selected ? 'Shared event' : previewDay ? formatDay(previewDay) : 'Today';
+  const view = currentViewTime();
+  const heading = selected ? 'Shared event' : view.headingDay ? formatDay(view.headingDay) : 'Today';
   const link = placeShareUrl(location, place.properties.id);
-  return eventList(here, heading, previewDay && !selected ? null : Date.now(), place.properties.name, link, selected !== undefined, closures);
+  const eventNow = selected ? effectiveTime().getTime() : view.now;
+  return eventList(here, heading, eventNow, place.properties.name, link, selected !== undefined, closures);
 }
 
 /** Swaps a place's event list for an up-to-date one, so ended events go and "On now" moves on. */
