@@ -147,13 +147,13 @@ for (const view of ['map', 'directory'] as const) {
     await expect(closedButton).toHaveText('Closed (1)');
     await expectClosedDialog(page, 'Closed Mon, 4 Jan', 'Closed 12:00 pm – 2:00 pm');
 
-    // 7. Combined ?date= and ?time=: ?time= wins for closures and hours; Browse events still follows ?date=
+    // 7. Combined ?date= and ?time=: ?time= wins for closures, hours, and Browse events
     await page.goto(`${url}?date=${closureDay}&time=${nextDay}T12:30#sbi`);
     await expect(details.getByRole('heading', { name: sbiName })).toBeVisible();
     await expect(details.locator('.place-hours')).toContainText('Open · closes at 4 pm');
     await expect(details.locator('.place-closed')).toHaveCount(0);
     await expect(closedButton).toBeHidden();
-    await expectEventsHeading(page, "What's on Mon, 4 Jan");
+    await expectEventsHeading(page, "What's on Tue, 5 Jan");
 
     await page.goto(`${url}?date=2026-12-23&time=${closureDay}T12:30#sbi`);
     await expect(details.getByRole('heading', { name: sbiName })).toBeVisible();
@@ -163,7 +163,7 @@ for (const view of ['map', 'directory'] as const) {
     await expect(closedButton).toBeVisible();
     await expect(closedButton).toHaveText('Closed (1)');
     await expectClosedDialog(page, 'Closed Mon, 4 Jan', 'Closed until 2:00 pm');
-    await expectEventsHeading(page, "What's on Wed, 23 Dec");
+    await expectEventsHeading(page, "What's on Mon, 4 Jan");
 
     // 8. Back/Forward restores Closed button, dialog, notice and hours without reloading
     await page.evaluate(
