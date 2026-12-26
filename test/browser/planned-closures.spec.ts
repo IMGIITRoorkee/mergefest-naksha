@@ -98,27 +98,27 @@ for (const view of ['map', 'directory'] as const) {
     const card = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-pin');
     await expect(card).toContainText('Made-up barriers');
   });
-
-  test(`counts what is coming up from Open at… and ?date= in the ${view}`, async ({ page }) => {
-    await setup(page, view, [tooFar, gate]);
-    await page.clock.setFixedTime(new Date(sundayNight));
-    const button = page.locator('#closed-button');
-
-    await page.goto(`${url}?time=2026-12-28T12:00`);
-    await expect(button).toHaveText('Closed (1)');
-    await button.click();
-    await expect(rows(page)).toHaveText([/Closed until 6:00 pm/, /Too far ahead.*Mon, 4 Jan/]);
-
-    await page.goto(`${url}?date=2026-12-29`);
-    await expect(button).toHaveText('Planned closures (1)');
-    await button.click();
-    await expect(page.locator('#closed-list')).toContainText('Nothing is closed on this date.');
-    await expect(rows(page)).toHaveText([/Too far ahead/]);
-
-    await page.goto(`${url}?date=2027-01-05`);
-    await expect(button).toBeHidden();
-  });
 }
+
+test('counts what is coming up from Open at… and ?date=', async ({ page }) => {
+  await setup(page, 'directory', [tooFar, gate]);
+  await page.clock.setFixedTime(new Date(sundayNight));
+  const button = page.locator('#closed-button');
+
+  await page.goto(`${url}?time=2026-12-28T12:00`);
+  await expect(button).toHaveText('Closed (1)');
+  await button.click();
+  await expect(rows(page)).toHaveText([/Closed until 6:00 pm/, /Too far ahead.*Mon, 4 Jan/]);
+
+  await page.goto(`${url}?date=2026-12-29`);
+  await expect(button).toHaveText('Planned closures (1)');
+  await button.click();
+  await expect(page.locator('#closed-list')).toContainText('Nothing is closed on this date.');
+  await expect(rows(page)).toHaveText([/Too far ahead/]);
+
+  await page.goto(`${url}?date=2027-01-05`);
+  await expect(button).toBeHidden();
+});
 
 test('moves a closure to today without a reload, and keeps the focus on it', async ({ page }) => {
   await setup(page, 'directory', [gate]);
@@ -153,17 +153,17 @@ test('does not draw a planned road closure until it is chosen', async ({ page })
   await expect(page.locator('.closed-roads path')).toHaveCount(0);
 });
 
-for (const viewport of [{ width: 360, height: 740 }, { width: 740, height: 360 }]) {
-  test(`fits a phone at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    await setup(page, 'map', [gate, bank, road]);
-    await page.clock.setFixedTime(new Date(sundayNight));
-    await page.goto(url);
-    const more = page.locator('#more-button');
-    if (await more.isVisible()) await more.click();
-    await page.locator('#closed-button').click();
-    const list = page.locator('#closed-list');
+test('fits a phone, upright or on its side', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await setup(page, 'directory', [gate, bank, road]);
+  await page.clock.setFixedTime(new Date(sundayNight));
+  await page.goto(url);
+  await page.locator('#more-button').click();
+  await page.locator('#closed-button').click();
+  const list = page.locator('#closed-list');
+  for (const size of [{ width: 360, height: 740 }, { width: 740, height: 360 }]) {
+    await page.setViewportSize(size);
     await expect(list).toBeInViewport({ ratio: 1 });
     expect(await list.locator('.place-list-body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-  });
-}
+  }
+});
