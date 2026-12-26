@@ -4,6 +4,7 @@ import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists
 import { groupPlaces, type ListedPlace, type Place } from './places.ts';
 import type { BackupResolvers } from './backup.ts';
 import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import { put } from './text.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -84,7 +85,7 @@ export function setUpPlaceList(
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.placeId = place.properties.id;
-        choose.textContent = getPlaceName(place);
+        put(choose, getPlaceName(place));
         choose.addEventListener('click', () => choosePlace(place));
         const item = document.createElement('li');
         item.append(choose);
@@ -104,7 +105,7 @@ export function setUpPlaceList(
     refreshRooms?.();
     for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
       const found = places.find((p) => p.properties.id === btn.dataset.placeId);
-      if (found) btn.textContent = getPlaceName(found);
+      if (found) put(btn, getPlaceName(found));
     }
     // A modal <dialog> closes on Escape and returns focus to the button by itself.
     dialog.showModal();
@@ -165,7 +166,7 @@ export function showChoices<T>(
   for (const itemData of items) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = getLabel(itemData);
+    put(button, getLabel(itemData));
     button.addEventListener('click', () => {
       dialog.close();
       onChoose(itemData);

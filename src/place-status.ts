@@ -1,6 +1,7 @@
 import { isClosedAt, type Closure } from './closures.ts';
 import type { Holiday } from './holidays.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import { en, type Text } from './text-en.ts';
 
 export interface PlaceStatus {
   state: 'open' | 'closed' | 'unsure';
@@ -17,12 +18,13 @@ export function placeStatus(
   now: Date,
   holidays: Holiday[],
   isCustomTime = false,
+  text: Text = en,
 ): PlaceStatus | undefined {
   if (isClosedAt(closures, now.getTime())) {
-    return { state: 'closed', text: isCustomTime ? 'Closed at selected time' : 'Closed now' };
+    return { state: 'closed', text: isCustomTime ? text.closedThen : text.closedNow };
   }
   const schedule = raw && parseOpeningHours(raw);
   if (!schedule) return undefined;
-  const { isOpen, isUnsure, text } = getOpeningStatus(schedule, now, holidays, isCustomTime);
-  return { state: isUnsure ? 'unsure' : isOpen ? 'open' : 'closed', text };
+  const status = getOpeningStatus(schedule, now, holidays, isCustomTime, text);
+  return { state: status.isUnsure ? 'unsure' : status.isOpen ? 'open' : 'closed', text: status.text };
 }
