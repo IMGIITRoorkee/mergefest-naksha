@@ -730,6 +730,13 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   box-shadow: 0 4px 24px rgb(0 0 0 / 0.3);
 }
 
+#about-panel::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#about-panel a {
+  color: var(--navy);
+}
 /* Only while open: setting display on a closed dialog would show it. */
 .place-list[open] {
   display: flex;
@@ -909,8 +916,12 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .list-management button,
+.list-management a.list-cards-link,
 .list-name-form button,
 .new-list {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   margin-right: 6px;
   padding: 4px 10px;
@@ -919,6 +930,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   background: var(--surface);
   color: var(--navy);
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -1443,7 +1455,8 @@ a.place-share-button {
   overflow-wrap: anywhere;
 }
 
-.title-card .search-note button {
+.title-card .search-note button,
+.title-card .search-note a {
   flex: none;
   color: var(--navy);
   font-size: 13px;

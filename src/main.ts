@@ -1,4 +1,5 @@
 import { hasIndoorRooms, type RoomMatch } from './rooms.ts';
+import { aboutStats } from './about.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -64,7 +65,7 @@ import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
+import { formatListHash, listCardsUrl, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
 import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, resolveSavedSelection, savedBuildingId, selectedPlaceId } from './place-link.ts';
 import { formatRoomHash, resolveRoomLink, roomShareUrl } from './room-link.ts';
 import { listItems, setUpListPicker, type ListSource } from './named-lists.ts';
@@ -392,6 +393,15 @@ function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTM
   button.setAttribute('aria-controls', 'print-picker');
   button.addEventListener('click', () => printListed(list.placeIds, button));
   return button;
+}
+
+function createListCardsLink(list: Pick<SharedList, 'name' | 'placeIds'>): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'list-cards-link';
+  link.href = listCardsUrl(window.location, list.name, list.placeIds);
+  link.textContent = 'QR cards';
+  link.setAttribute('aria-label', `QR cards for ${list.name}`);
+  return link;
 }
 
 const { place: initialPlace, building: initialBuilding, notice: initialNotice } = placeFromLocation();
@@ -773,6 +783,27 @@ titleCard.addEventListener('keydown', (event) => {
   }
 });
 
+const aboutButton = document.querySelector<HTMLButtonElement>('#about-button')!;
+const aboutPanel = document.querySelector<HTMLDialogElement>('#about-panel')!;
+document.querySelector<HTMLElement>('#about-stats')!.textContent = aboutStats(
+  places.features.length,
+  import.meta.env.VITE_LAST_UPDATED,
+);
+aboutButton.addEventListener('click', () => {
+  // On phones the More menu covers the map, so close it first.
+  if (compact.matches) showActions(false);
+  aboutPanel.showModal();
+});
+// A click on the dark backdrop counts as a click on the dialog, but lands outside its box.
+aboutPanel.addEventListener('click', (event) => {
+  const box = aboutPanel.getBoundingClientRect();
+  const outside =
+    event.clientX < box.left || event.clientX > box.right ||
+    event.clientY < box.top || event.clientY > box.bottom;
+  if (event.target === aboutPanel && outside) aboutPanel.close();
+});
+// Runs for ×, Escape and outside clicks alike.
+aboutPanel.addEventListener('close', () => moreButton.focus());
 const DISMISSED_HOLIDAY_KEY = 'naksha:dismissed-holiday-date';
 
 function readDismissedHolidayDate(): string | null {
@@ -1190,9 +1221,10 @@ function openFallbackList(list: SharedList): void {
     close.focus();
   });
   const print = list.placeIds.length ? createPrintListButton(list) : undefined;
+  const cards = list.placeIds.length ? createListCardsLink(list) : undefined;
   const actions = document.createElement('div');
   actions.className = 'list-management';
-  actions.append(...(print ? [print] : []), ...(save ? [save] : []), close);
+  actions.append(...(print ? [print] : []), ...(cards ? [cards] : []), ...(save ? [save] : []), close);
   fallbackPin.append(title, note, items, actions);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
@@ -2220,6 +2252,7 @@ function startMap({
             return button;
           })();
       if (print) clear.before(print);
+      if (list && list.placeIds.length) clear.before(createListCardsLink(list));
       const save = list && createSaveListButton(list, (message) => {
         const saved = document.createElement('span');
         saved.textContent = message;
