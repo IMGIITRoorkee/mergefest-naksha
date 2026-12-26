@@ -40,6 +40,7 @@ export const NON_PREVIEW_IMPORTS: ReadonlySet<string> = new Set([
   'src/room-panel.ts',
   'src/campus-overview.ts',
   'src/place-editor.ts',
+  'src/walk-directions.ts',
   'src/walk-panel.ts',
   'src/walk-layer.ts',
   'src/walk-graph.ts',

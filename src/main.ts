@@ -88,7 +88,8 @@ import { createLongPress, listenForLongPress, type ScreenPoint } from './long-pr
 import { highlightResult, type MapResult } from './map-search.ts';
 import type { OverviewControls, OverviewSelection } from './campus-overview.ts';
 import { setUpPlaceSearch } from './place-search.ts';
-import type { WalkPanelController } from './walk-panel.ts';
+import type { WalkDirectionsOptions } from './walk-directions.ts';
+type WalkDirectionsRuntime = typeof import('./walk-directions.ts');
 import { unlistedBuildings } from './search.ts';
 import { eventInside, isEditableEscapeTarget, resolveFallbackEscape, resolveGlobalEscape } from './global-escape.ts';
 import {
@@ -191,10 +192,38 @@ darkQuery.addEventListener('change', (event) => {
 
 let currentLang: Language = readLanguage();
 const langToggle = document.querySelector<HTMLButtonElement>('#lang-toggle');
+const directionsButton = document.querySelector<HTMLButtonElement>('#directions-button')!;
 let onLanguageChange: (() => void) | undefined;
 let openWalkDirections: ((destination?: Place, trigger?: HTMLElement) => void) | undefined;
-let closeWalkDirections: (() => void) | undefined;
-let refreshWalkDirections: (() => void) | undefined;
+let walkDirectionsRuntime: WalkDirectionsRuntime | undefined;
+
+function reportWalkDirectionsError(error: unknown): void {
+  console.error(error);
+  showNotice(directionsButton.getAttribute(`data-error-${currentLang}`)!);
+}
+
+function setWalkDirectionsOpener(
+  mapRuntime?: WalkDirectionsOptions['mapRuntime'],
+  beforeOpen?: () => void,
+): void {
+  const options: WalkDirectionsOptions = {
+    places: places.features,
+    closures,
+    getLanguage: () => currentLang,
+    getPlaceName: place => displayPlaceName(place, currentLang),
+    getNow: directionTime,
+    isDark: () => isDark,
+    mapRuntime,
+  };
+  openWalkDirections = (destination, trigger) => {
+    showActions(false);
+    beforeOpen?.();
+    void import('./walk-directions.ts').then((runtime) => {
+      walkDirectionsRuntime = runtime;
+      return runtime.openWalkDirections(options, destination, trigger ?? directionsButton);
+    }).catch(reportWalkDirectionsError);
+  };
+}
 
 function syncLanguageUi(lang: Language, persist = false): void {
   currentLang = lang;
@@ -213,8 +242,7 @@ function syncLanguageUi(lang: Language, persist = false): void {
         ? 'आईआईटी रुड़की परिसर मानचित्र · विवरण देखने के लिए बिंदु पर टैप करें'
         : 'IIT Roorkee campus map · tap a dot to see what it is';
   }
-  const directions = document.querySelector<HTMLButtonElement>('#directions-button');
-  if (directions) directions.textContent = lang === 'hi' ? 'पैदल रास्ता' : 'Directions';
+  directionsButton.textContent = directionsButton.getAttribute(`data-label-${lang}`)!;
   if (persist) saveLanguage(lang);
 }
 
@@ -243,7 +271,6 @@ langToggle?.addEventListener('click', () => {
     }
   }
   onLanguageChange?.();
-  refreshWalkDirections?.();
 });
 
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
@@ -269,7 +296,7 @@ let redrawMapEvents: (() => void) | undefined;
 const redrawEvents = () => {
   redrawMapEvents?.();
   refreshFallbackEvents();
-  refreshWalkDirections?.();
+  walkDirectionsRuntime?.refreshWalkDirections();
 };
 const eventWatch = watchEvents(events, previewDay, redrawEvents);
 let shownClosures: Closure[] = [];
@@ -549,7 +576,6 @@ const todayButton = document.querySelector<HTMLButtonElement>('#today-button')!;
 const todayDialog = document.querySelector<HTMLDialogElement>('#today-list')!;
 const closedButton = document.querySelector<HTMLButtonElement>('#closed-button')!;
 const closedDialog = document.querySelector<HTMLDialogElement>('#closed-list')!;
-const directionsButton = document.querySelector<HTMLButtonElement>('#directions-button')!;
 const pinButton = document.querySelector<HTMLButtonElement>('#drop-pin-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
@@ -830,7 +856,7 @@ function rememberUrl(nextUrl: string): void {
 }
 
 function openFallbackPlace(place: Place, updateHistory = true): void {
-  closeWalkDirections?.();
+  walkDirectionsRuntime?.closeWalkDirections();
   hidePlaceNotFound();
   clearFallbackPin();
   if (updateHistory) rememberPlace(place);
@@ -1194,7 +1220,7 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
   }
   syncChosenTimeUi();
   refreshClosureTime?.(chosenTime?.getTime() ?? null);
-  refreshWalkDirections?.();
+  walkDirectionsRuntime?.refreshWalkDirections();
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
     refreshTextDirectory();
@@ -1432,7 +1458,6 @@ const openListPrint = setUpPrint(printButton, places.features, async (numbered, 
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
-  let fallbackWalkPanel: WalkPanelController | undefined;
   let highlight: OverviewControls['select'] | undefined;
   let overviewHighlight: OverviewControls['highlight'] | undefined;
   let overviewDropMode: OverviewControls['setDropMode'] | undefined;
@@ -1487,25 +1512,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     refreshOverviewLabels?.();
   };
   directionsButton.disabled = false;
-  openWalkDirections = (destination, trigger) => {
-    void (async () => {
-      const { createWalkPanel } = await import('./walk-panel.ts');
-      fallbackWalkPanel ??= createWalkPanel({
-        places: places.features,
-        closures,
-        getLanguage: () => currentLang,
-        getPlaceName: place => displayPlaceName(place, currentLang),
-        getNow: directionTime,
-        isDark: () => isDark,
-      });
-      await fallbackWalkPanel.open(destination, trigger ?? directionsButton);
-    })().catch(error => {
-      console.error('Could not open walking directions.', error);
-      showNotice(currentLang === 'hi' ? 'पैदल रास्ते नहीं खुल सके। फिर कोशिश करें।' : 'Could not open walking directions. Please try again.');
-    });
-  };
-  closeWalkDirections = () => fallbackWalkPanel?.close(false);
-  refreshWalkDirections = () => fallbackWalkPanel?.refresh();
+  setWalkDirectionsOpener();
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
     {
@@ -1781,65 +1788,10 @@ function startMap({
   if (new URLSearchParams(location.search).has('tour')) void loadTour().then((loaded) => loaded?.startFromLink());
 
   const mapCanvas = map.getCanvas();
-  let walkPanel: WalkPanelController | undefined;
-  openWalkDirections = (destination, trigger) => {
+  setWalkDirectionsOpener({ map, Marker, LngLatBounds }, () => {
     closePopupWithoutHistory();
     closePinCard();
-    void (async () => {
-      const { createWalkPanel } = await import('./walk-panel.ts');
-      walkPanel ??= createWalkPanel({
-        places: places.features,
-        closures,
-        getLanguage: () => currentLang,
-        getPlaceName: place => displayPlaceName(place, currentLang),
-        getNow: directionTime,
-        isDark: () => isDark,
-        map,
-        createPlaceMarker(place, kind) {
-          const marker = kind === 'start'
-            ? new Marker({ element: document.createElement('div'), anchor: 'center' })
-            : new Marker({ color: '#c91132', anchor: 'center' });
-          const element = marker.getElement();
-          element.classList.add(kind === 'start' ? 'walking-start-marker' : 'walking-destination-marker');
-          element.style.pointerEvents = 'none';
-          if (kind === 'destination') element.style.color = '#c91132';
-          const moveTo = (next: Place) => {
-            marker.setLngLat(next.geometry.coordinates);
-            element.dataset.walkPlaceId = next.properties.id;
-            element.dataset.walkLongitude = String(next.geometry.coordinates[0]);
-            element.dataset.walkLatitude = String(next.geometry.coordinates[1]);
-          };
-          moveTo(place);
-          marker.addTo(map);
-          return { moveTo, remove: () => marker.remove() };
-        },
-        fitRoute(points, panel) {
-          if (!points.length) return;
-          const bounds = new LngLatBounds(points[0]!, points[0]!);
-          for (const point of points.slice(1)) bounds.extend(point);
-          const box = panel.getBoundingClientRect();
-          const compact = window.matchMedia('(max-width: 640px)').matches;
-          const landscape = window.matchMedia('(orientation: landscape)').matches;
-          const padding = compact && !landscape
-            ? { top: Math.ceil(box.bottom + 16), right: 16, bottom: 16, left: 16 }
-            : compact && landscape
-              ? { top: 16, right: Math.ceil(window.innerWidth - box.left + 16), bottom: 16, left: 16 }
-              : { top: 16, right: 16, bottom: 16, left: Math.ceil(box.right + 16) };
-          map.fitBounds(bounds, {
-            padding,
-            maxZoom: 18,
-            duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
-          });
-        },
-      });
-      await walkPanel.open(destination, trigger ?? directionsButton);
-    })().catch(error => {
-      console.error('Could not open walking directions.', error);
-      showNotice(currentLang === 'hi' ? 'पैदल रास्ते नहीं खुल सके। फिर कोशिश करें।' : 'Could not open walking directions. Please try again.');
-    });
-  };
-  closeWalkDirections = () => walkPanel?.close(false);
-  refreshWalkDirections = () => walkPanel?.refresh();
+  });
   let lastAnnouncement = '';
   let lastAnnouncementTime = 0;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2495,7 +2447,6 @@ function startMap({
   map.on('load', () => {
     addPlaces();
     applyMapFilters();
-    walkPanel?.styleLoaded();
     void basemapLoader.load();
   });
   map.on('style.load', () => {
@@ -3077,7 +3028,6 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
     lighting.refresh();
-    walkPanel?.themeChanged();
   };
 
   /** The places that have something on. */
@@ -3241,7 +3191,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     returnFocusTo: HTMLElement,
     focus = true,
   ): void {
-    closeWalkDirections?.();
+    walkDirectionsRuntime?.closeWalkDirections();
     const place = 'properties' in target ? target : undefined;
     const { element: content, cleanup } = 'properties' in target
       ? popupContent(target)
@@ -3763,7 +3713,7 @@ function createDirectionsToHereButton(place: Place): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'place-share-button';
-  button.textContent = currentLang === 'hi' ? 'पैदल रास्ता यहाँ तक' : 'Directions to here';
+  button.textContent = directionsButton.getAttribute(`data-place-${currentLang}`)!;
   button.addEventListener('click', () => openWalkDirections?.(place, directionsButton));
   return button;
 }

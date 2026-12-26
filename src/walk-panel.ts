@@ -28,7 +28,6 @@ export interface WalkPanelController {
   refresh(): void;
   refreshRoute(): void;
   styleLoaded(): void;
-  themeChanged(): void;
 }
 
 export interface WalkPanelOptions {
@@ -41,6 +40,7 @@ export interface WalkPanelOptions {
   createPlaceMarker?: (place: Place, kind: 'start' | 'destination') => WalkPlaceMarker;
   map?: MapLibreMap;
   fitRoute?: (points: LngLat[], panel: HTMLElement) => void;
+  onClose?: () => void;
 }
 
 const TEXT = {
@@ -371,6 +371,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
 
   function close(restoreFocus = true): void {
     panel.hidden = true;
+    document.body.classList.remove('walk-directions-open');
     setExpanded(true, false);
     start.input.blur();
     finish.input.blur();
@@ -390,6 +391,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     resultText.hidden = false;
     clearPlaceMarkers();
     if (options.map) clearWalkRoute(options.map);
+    options.onClose?.();
     const focus = returnFocusTo;
     returnFocusTo = undefined;
     if (restoreFocus && focus?.isConnected) focus.focus();
@@ -435,6 +437,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     async open(destination, trigger) {
       returnFocusTo = trigger;
       panel.hidden = false;
+      document.body.classList.add('walk-directions-open');
       setExpanded(true);
       updateLabels();
       if (destination) setSelected('finish', destination);
@@ -450,6 +453,5 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     },
     refreshRoute: renderRoute,
     styleLoaded: drawCurrent,
-    themeChanged: drawCurrent,
   };
 }

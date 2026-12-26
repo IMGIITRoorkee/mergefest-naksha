@@ -788,11 +788,54 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   }
 }
 
-@media (max-width: 800px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
   .walk-panel {
     right: 12px;
     left: auto;
     width: min(360px, calc(100vw - 24px));
+  }
+}
+
+body.walk-directions-open .walk-panel {
+  top: var(--below-tools, 12px);
+  right: auto;
+  left: 12px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--below-tools, 12px) - 12px);
+}
+
+body.walk-directions-open .walk-panel button,
+body.walk-directions-open .walk-search input {
+  min-height: 44px;
+}
+
+@media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+  body.walk-directions-open .legend-card {
+    top: 12px;
+    right: 12px;
+    left: auto;
+    z-index: 3;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  body.walk-directions-open .walk-panel {
+    padding: 8px 10px;
+    max-height: calc(100dvh - var(--below-tools, 12px) - 12px);
+  }
+
+  body.walk-directions-open .walk-panel-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-block: 4px;
+  }
+
+  body.walk-directions-open .walk-panel .walk-search input {
+    min-height: 44px;
+  }
+
+  body.walk-directions-open .walk-panel .walk-attribution {
+    margin-top: 2px;
   }
 }
 

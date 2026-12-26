@@ -1,12 +1,28 @@
 import { readFileSync } from 'node:fs';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { CATEGORIES } from '../../src/categories.ts';
+import type { Closure, RoadClosure } from '../../src/closures.ts';
 import type { PlaceCollection } from '../../src/places.ts';
+import { buildWalkGraph, type WalkwaysData } from '../../src/walk-graph.ts';
+import { createWalkRouter } from '../../src/walk-route.ts';
 
 const places: PlaceCollection = JSON.parse(readFileSync('data/places.geojson', 'utf8'));
 const expected = places.features.map(({ properties: { name, category } }) => ({
   name, color: parseInt(CATEGORIES[category].color.slice(1), 16),
 }));
+const walkways: WalkwaysData = JSON.parse(readFileSync('data/walkways.json', 'utf8'));
+const roadClosures = (JSON.parse(readFileSync('data/closures.json', 'utf8')) as Closure[])
+  .filter((closure): closure is RoadClosure => 'line' in closure);
+const routePlaces = createWalkRouter(buildWalkGraph(walkways), walkways, places.features, roadClosures);
+
+function routePoints(startName: string, finishName: string): [number, number][] {
+  const start = places.features.find(place => place.properties.name === startName);
+  const finish = places.features.find(place => place.properties.name === finishName);
+  if (!start || !finish) throw new Error(`Could not find route test places: ${startName}, ${finishName}`);
+  const route = routePlaces(start, finish, Date.now());
+  if (!route.ok) throw new Error(`Could not route test places: ${startName}, ${finishName} (${route.reason})`);
+  return [...route.coordinates, ...route.connectors.start, ...route.connectors.finish];
+}
 
 const test = base.extend<{ startOnMap: boolean }>({
   startOnMap: [true, { option: true }],
@@ -1164,6 +1180,381 @@ test('walking directions show distance and time without WebGL2', async ({ page }
   await page.getByLabel('Destination').fill('Central Library');
   await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
   await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+});
+
+test('walking directions close the phone menu and keep the panel usable at phone and laptop sizes', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.locator('#walk-panel');
+  for (const viewport of [
+    { width: 360, height: 740 },
+    { width: 740, height: 360 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const more = page.locator('#more-button');
+    if (viewport.width <= 800 && await page.locator('#title-panel').isHidden()) await more.click();
+    await page.getByRole('button', { name: 'Directions' }).click();
+    await expect(panel).toBeVisible();
+    if (viewport.width <= 800) await expect(page.locator('#title-panel')).toBeHidden();
+
+    await expect(panel.getByRole('heading', { name: 'Walking directions' })).toBeVisible();
+    await expect(panel.getByLabel('Start')).toBeVisible();
+    await expect(panel.getByLabel('Destination')).toBeVisible();
+    await panel.getByLabel('Start').fill('State Bank');
+    await page.getByRole('option', { name: /State Bank of India/ }).click();
+    await panel.getByLabel('Destination').fill('Central Library');
+    await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+    const result = panel.locator('.walk-result');
+    await expect(result).toContainText(/About .+ m · .+ min/);
+    await result.scrollIntoViewIfNeeded();
+    await expect(result).toBeVisible();
+    await panel.evaluate(element => { element.scrollTop = 0; });
+    await expect(panel.getByRole('heading', { name: 'Walking directions' })).toBeVisible();
+    await expect(panel.getByLabel('Start')).toBeVisible();
+    await expect(panel.getByLabel('Destination')).toBeVisible();
+
+    if (viewport.width === 1280) {
+      const markersAreUncovered = await page.evaluate(() => {
+        const obstacles = [
+          ...document.querySelectorAll<HTMLElement>(
+            '.title-card, .maplibregl-ctrl-top-right .maplibregl-ctrl, .legend-card, #walk-panel',
+          ),
+        ].filter(element => !element.hidden).map(element => element.getBoundingClientRect());
+        return [...document.querySelectorAll<HTMLElement>('.walking-start-marker, .walking-destination-marker')]
+          .every(marker => {
+            const box = marker.getBoundingClientRect();
+            return box.width > 0 && box.height > 0 && obstacles.every(obstacle =>
+              box.right <= obstacle.left || box.left >= obstacle.right
+                || box.bottom <= obstacle.top || box.top >= obstacle.bottom,
+            );
+          });
+      });
+      expect(markersAreUncovered).toBe(true);
+    }
+
+    await panel.locator('.walk-panel-close').click();
+    await expect(panel).toBeHidden();
+  }
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#sbi');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toBeVisible();
+  await popup.getByRole('button', { name: 'Directions to here' }).click();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#title-panel')).toBeHidden();
+  await expect(panel.getByLabel('Destination')).toHaveValue('State Bank of India');
+});
+
+test('walking routes stay visible beside directions on short landscape screens', async ({ page }) => {
+  for (const viewport of [{ width: 740, height: 360 }, { width: 852, height: 393 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/#sbi');
+    const recent = page.getByRole('list', { name: 'Recent places' });
+    await expect(recent.getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+    await page.locator('.maplibregl-popup-close-button').click();
+
+    const categories = page.locator('.legend-card');
+    const categoryToggle = categories.getByRole('button', { name: /Categories/ });
+    if (await categoryToggle.getAttribute('aria-expanded') !== 'true') await categoryToggle.click();
+    await expect(categoryToggle).toHaveAttribute('aria-expanded', 'true');
+    const controlsBefore = await page.locator('.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group')
+      .evaluateAll(elements => elements.map(element => {
+        const bounds = element.getBoundingClientRect();
+        return [bounds.left, bounds.top, bounds.width, bounds.height];
+      }));
+
+    if (await page.locator('#title-panel').isHidden()) await page.locator('#more-button').click();
+    await page.getByRole('button', { name: 'Directions' }).click();
+    const panel = page.locator('#walk-panel');
+    await panel.getByLabel('Start').fill('Main Gate');
+    await page.getByRole('option', { name: 'Main Gate' }).click();
+    await panel.getByLabel('Destination').fill('Central Library');
+    await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+    await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+    await expect(recent.getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+    await page.waitForTimeout(700);
+
+    const layout = await page.evaluate(() => {
+      const rect = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+      };
+      const panelElement = document.querySelector('#walk-panel')!;
+      const panelBox = rect(panelElement);
+      const categoriesBox = rect(document.querySelector('.legend-card')!);
+      const toolsBox = rect(document.querySelector('.map-tools')!);
+      const markers = [...document.querySelectorAll('.walking-start-marker, .walking-destination-marker')].map(rect);
+      const controls = [...document.querySelectorAll('.maplibregl-ctrl button')]
+        .map(rect).filter(box => box.width && box.height);
+      const controlGroups = [...document.querySelectorAll('.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group')]
+        .map(rect);
+      const obstacles = [panelBox, categoriesBox, toolsBox, ...controls];
+      return {
+        panel: panelBox,
+        categories: categoriesBox,
+        tools: toolsBox,
+        markers,
+        controls,
+        controlGroups,
+        markerClear: markers.length === 2 && markers.every(marker =>
+          marker.width > 0 && marker.height > 0
+            && marker.left >= 0 && marker.right <= innerWidth
+            && marker.top >= 0 && marker.bottom <= innerHeight
+            && obstacles.every(obstacle =>
+              marker.right <= obstacle.left || marker.left >= obstacle.right
+                || marker.bottom <= obstacle.top || marker.top >= obstacle.bottom,
+            ),
+        ),
+      };
+    });
+    expect(layout.panel.left).toBeLessThan(viewport.width / 2);
+    expect(layout.panel.top).toBeGreaterThanOrEqual(layout.tools.bottom);
+    expect(layout.categories.left).toBeGreaterThan(viewport.width / 2);
+    expect(layout.categories.top).toBeLessThanOrEqual(12);
+    expect(layout.categories.right).toBeCloseTo(viewport.width - 12, 0);
+    expect(layout.markerClear, JSON.stringify(layout)).toBe(true);
+    expect(layout.controlGroups.map(({ left, top, width, height }) => [left, top, width, height]))
+      .toEqual(controlsBefore);
+    for (const control of layout.controls) {
+      const overlaps = !(layout.categories.right <= control.left || layout.categories.left >= control.right
+        || layout.categories.bottom <= control.top || layout.categories.top >= control.bottom);
+      if (overlaps) {
+        expect(await page.evaluate(({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest('.legend-card') === document.querySelector('.legend-card'),
+        {
+          x: (Math.max(layout.categories.left, control.left) + Math.min(layout.categories.right, control.right)) / 2,
+          y: (Math.max(layout.categories.top, control.top) + Math.min(layout.categories.bottom, control.bottom)) / 2,
+        }))
+          .toBe(true);
+      }
+    }
+    await panel.locator('.walk-panel-close').click();
+    await expect(panel).toBeHidden();
+  }
+
+  for (const viewport of [
+    { width: 360, height: 740 },
+    { width: 800, height: 400 },
+    { width: 801, height: 400 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    if (await page.locator('#title-panel').isHidden()) await page.locator('#more-button').click();
+    await page.getByRole('button', { name: 'Directions' }).click();
+    const panel = page.locator('#walk-panel');
+    await expect(panel.getByRole('heading', { name: 'Walking directions' })).toBeVisible();
+    await panel.getByLabel('Start').fill('Main Gate');
+    await page.getByRole('option', { name: 'Main Gate' }).click();
+    await panel.getByLabel('Destination').fill('Central Library');
+    await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+    await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+    await panel.locator('.walk-panel-close').click();
+  }
+});
+
+test('walking routes fill the free area on short landscape screens, including after swap', async ({ page }) => {
+  for (const viewport of [
+    { width: 740, height: 360 },
+    { width: 852, height: 393 },
+    { width: 925, height: 450 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    if (await page.locator('#title-panel').isHidden()) await page.locator('#more-button').click();
+    await page.getByRole('button', { name: 'Directions' }).click();
+    const panel = page.locator('#walk-panel');
+
+    const verifyFit = async (startName: string, finishName: string, select = true) => {
+      if (select) {
+        await panel.getByLabel('Start').fill(startName);
+        await page.getByRole('option', { name: new RegExp(startName) }).click();
+        await panel.getByLabel('Destination').fill(finishName);
+        await page.getByRole('option', { name: new RegExp(finishName) }).click();
+      }
+      await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+      await page.waitForTimeout(650);
+
+      const layout = await page.evaluate((coordinates) => {
+        const rect = (element: Element) => {
+          const bounds = element.getBoundingClientRect();
+          return {
+            left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom,
+            width: bounds.width, height: bounds.height,
+          };
+        };
+        const map = rect(document.querySelector('#map')!);
+        const panel = rect(document.querySelector('#walk-panel')!);
+        const categories = rect(document.querySelector('.legend-card')!);
+        const startMarker = document.querySelector<HTMLElement>('.walking-start-marker')!;
+        const destinationMarker = document.querySelector<HTMLElement>('.walking-destination-marker')!;
+        const start = rect(startMarker);
+        const destination = rect(destinationMarker);
+        const world = (longitude: number, latitude: number) => ({
+          x: (longitude + 180) / 360 * 512,
+          y: (1 - Math.log(Math.tan(latitude * Math.PI / 360 + Math.PI / 4)) / Math.PI) / 2 * 512,
+        });
+        const startCoordinate = world(Number(startMarker.dataset.walkLongitude), Number(startMarker.dataset.walkLatitude));
+        const finishCoordinate = world(Number(destinationMarker.dataset.walkLongitude), Number(destinationMarker.dataset.walkLatitude));
+        const startPixel = { x: (start.left + start.right) / 2, y: (start.top + start.bottom) / 2 };
+        const finishPixel = { x: (destination.left + destination.right) / 2, y: destination.bottom };
+        const zoom = Math.log2(
+          Math.hypot(finishPixel.x - startPixel.x, finishPixel.y - startPixel.y)
+          / Math.hypot(finishCoordinate.x - startCoordinate.x, finishCoordinate.y - startCoordinate.y),
+        );
+        const scale = 2 ** zoom;
+        const routePixels = coordinates.map(([longitude, latitude]) => {
+          const point = world(longitude, latitude);
+          return {
+            x: startPixel.x + (point.x - startCoordinate.x) * scale,
+            y: startPixel.y + (point.y - startCoordinate.y) * scale,
+          };
+        });
+        const route = {
+          left: Math.min(...routePixels.map(point => point.x)),
+          right: Math.max(...routePixels.map(point => point.x)),
+          top: Math.min(...routePixels.map(point => point.y)),
+          bottom: Math.max(...routePixels.map(point => point.y)),
+        };
+        const controls = [...document.querySelectorAll<HTMLElement>(
+          '.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group',
+        )].map(rect).filter(control => control.width && control.height);
+        const rightControl = Math.min(...controls.map(control => control.left));
+        const attribution = rect(document.querySelector('.maplibregl-ctrl-attrib')!);
+        const markerHalfWidth = 14;
+        const markerMargin = 16;
+        let padding = {
+          left: Math.ceil(panel.right - map.left + markerMargin + markerHalfWidth),
+          right: Math.ceil(map.right - rightControl + markerMargin + markerHalfWidth),
+          top: 41 + markerMargin,
+          bottom: 9 + markerMargin,
+        };
+        padding.bottom = Math.max(
+          padding.bottom,
+          Math.ceil(map.bottom - attribution.top + markerMargin + 9),
+        );
+        const categoryTopPadding = Math.ceil(
+          categories.bottom - map.top + markerMargin + 41,
+        );
+        const categoryRightPadding = Math.ceil(
+          map.right - categories.left + markerMargin + markerHalfWidth,
+        );
+        const belowArea = Math.max(0, map.width - padding.left - padding.right)
+          * Math.max(0, map.height - categoryTopPadding - padding.bottom);
+        const besideArea = Math.max(0, map.width - padding.left - categoryRightPadding)
+          * Math.max(0, map.height - padding.top - padding.bottom);
+        if (categories.left < map.right - padding.right && besideArea > belowArea) {
+          padding.right = Math.max(padding.right, categoryRightPadding);
+        } else if (categories.left < map.right - padding.right) {
+          padding.top = Math.max(padding.top, categoryTopPadding);
+        }
+        const free = {
+          left: map.left + padding.left,
+          right: map.right - padding.right,
+          top: map.top + padding.top,
+          bottom: map.bottom - padding.bottom,
+        };
+        const obstacles = [
+          panel,
+          rect(document.querySelector('.map-tools')!),
+          categories,
+          ...[...document.querySelectorAll<HTMLElement>('.maplibregl-ctrl')]
+            .filter(element => !element.hidden).map(rect),
+        ].filter(obstacle => obstacle.width && obstacle.height);
+        const markersClear = [start, destination].every(marker =>
+          marker.left >= map.left + 16 && marker.right <= map.right - 16
+            && marker.top >= map.top + 16 && marker.bottom <= map.bottom - 16
+            && obstacles.every(obstacle =>
+              marker.right <= obstacle.left || marker.left >= obstacle.right
+                || marker.bottom <= obstacle.top || marker.top >= obstacle.bottom,
+            ),
+        );
+        return {
+          map, panel, categories, free, route, zoom,
+          fill: Math.max(
+            (route.right - route.left) / (free.right - free.left),
+            (route.bottom - route.top) / (free.bottom - free.top),
+          ),
+          markersClear,
+        };
+      }, routePoints(startName, finishName));
+      expect(layout.route.left, JSON.stringify(layout)).toBeGreaterThanOrEqual(layout.free.left - 2);
+      expect(layout.route.right, JSON.stringify(layout)).toBeLessThanOrEqual(layout.free.right + 2);
+      expect(layout.route.top, JSON.stringify(layout)).toBeGreaterThanOrEqual(layout.free.top - 2);
+      expect(layout.route.bottom, JSON.stringify(layout)).toBeLessThanOrEqual(layout.free.bottom + 2);
+      expect(layout.fill, JSON.stringify(layout)).toBeGreaterThanOrEqual(0.7);
+      expect(layout.zoom).toBeLessThanOrEqual(18);
+      expect(layout.markersClear, JSON.stringify(layout)).toBe(true);
+    };
+
+    await verifyFit('Radhakrishnan Bhawan', 'Vigyan Kunj Canteen');
+    await panel.getByRole('button', { name: 'Swap places' }).click();
+    await expect(panel.getByLabel('Start')).toHaveValue('Vigyan Kunj Canteen');
+    await verifyFit('Vigyan Kunj Canteen', 'Radhakrishnan Bhawan', false);
+    await panel.locator('.walk-panel-close').click();
+  }
+});
+
+test('walking direction markers fit on a laptop in both directions and Categories states', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 910 });
+  await page.goto('/');
+  if (await page.locator('#title-panel').isHidden()) await page.locator('#more-button').click();
+  await page.getByRole('button', { name: 'Directions' }).click();
+  const panel = page.locator('#walk-panel');
+  await panel.getByLabel('Start').fill('Main Gate');
+  await page.getByRole('option', { name: 'Main Gate' }).click();
+  await panel.getByLabel('Destination').fill('Radhakrishnan Bhawan');
+  await page.getByRole('option', { name: /Radhakrishnan Bhawan/ }).click();
+  await expect(panel.locator('.walk-result')).toContainText(/About .+ m · .+ min/);
+
+  const categories = page.locator('.legend-card');
+  const categoryToggle = categories.getByRole('button', { name: /Categories/ });
+  const markersAreVisible = async () => {
+    await page.waitForTimeout(600);
+    const layout = await page.evaluate(() => {
+      const map = document.querySelector('#map')!.getBoundingClientRect();
+      const rect = (element: Element) => {
+        const bounds = element.getBoundingClientRect();
+        return { left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom };
+      };
+      const obstacles = [...document.querySelectorAll<HTMLElement>(
+        '.map-tools, .legend-card, .maplibregl-ctrl, #walk-panel, .maplibregl-popup',
+      )].filter(element => !element.hidden).map(rect);
+      const markers = [...document.querySelectorAll<HTMLElement>(
+        '.walking-start-marker, .walking-destination-marker',
+      )].map(rect);
+      return {
+        markers,
+        map: rect(document.querySelector('#map')!),
+        obstacles,
+        valid: markers.length === 2 && markers.every(marker =>
+          marker.left >= map.left + 16 && marker.right <= map.right - 16
+            && marker.top >= map.top + 16 && marker.bottom <= map.bottom - 16
+            && obstacles.every(obstacle =>
+              marker.right <= obstacle.left || marker.left >= obstacle.right
+                || marker.bottom <= obstacle.top || marker.top >= obstacle.bottom,
+            ),
+        ),
+      };
+    });
+    expect(layout.valid, JSON.stringify(layout)).toBe(true);
+  };
+  const setCategoriesExpanded = async (expanded: boolean) => {
+    if ((await categoryToggle.getAttribute('aria-expanded')) !== String(expanded)) {
+      await categoryToggle.click();
+      await expect(categoryToggle).toHaveAttribute('aria-expanded', String(expanded));
+    }
+    await markersAreVisible();
+  };
+
+  await setCategoriesExpanded(false);
+  await setCategoriesExpanded(true);
+  await panel.getByRole('button', { name: 'Swap places' }).click();
+  await expect(panel.getByLabel('Start')).toHaveValue('Radhakrishnan Bhawan');
+  await expect(panel.getByLabel('Destination')).toHaveValue('Main Gate');
+  await markersAreVisible();
+  await setCategoriesExpanded(false);
 });
 
 for (const noWebgl of [false, true]) {

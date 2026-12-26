@@ -135,7 +135,7 @@ Run `npm run update-landmarks` to fetch the outlines again and work out the piec
 
 ## Walking network
 
-[`walkways.json`](walkways.json) is the compact walking network used by directions. It contains only pedestrian ways from the campus and a 50 m margin, indexed coordinates and edges, mapped entrances and outlines of buildings used by places. Road/path tags are discarded after filtering; edges retain whether they are steps and any `oneway:foot` direction. The map fetches this file only when directions are opened.
+[`walkways.json`](walkways.json) is the compact walking network used by directions. It contains only pedestrian ways from the campus and a 50 m margin, indexed coordinates and edges, mapped entrances and outlines of buildings used by places. Ways tagged `access=private` are included only if they touch the campus outline, unless `foot=no` or `foot=private`; `access=no` remains blocked unless an explicit `foot` value permits walking. Private gate barriers on the campus are treated by the same rule. Road/path tags are discarded after filtering; edges retain whether they are steps and any `oneway:foot` direction. The map fetches this file only when directions are opened.
 
 Regenerate it from the OpenStreetMap API with `npm run update-walkways`. The updater reports the network and file sizes and warns about places outside the included campus margin. Do not edit the generated file by hand. © OpenStreetMap contributors; available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 

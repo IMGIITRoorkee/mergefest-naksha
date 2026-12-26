@@ -10,6 +10,7 @@ import { parseOsmRef, type OsmElement, type OsmRef } from './osm-place.ts';
 const USER_AGENT = 'Naksha-walkways/1.0 (https://github.com/IMGIITRoorkee/mergefest-naksha)';
 const EDGE_MARGIN_METERS = 50;
 const BBOX_MARGIN_METERS = 75;
+const CAMPUS_TOUCH_TOLERANCE_METERS = 0.25;
 const SAMPLE_SPACING_METERS = 2;
 const WALKABLE_HIGHWAYS = new Set([
   'footway', 'path', 'pedestrian', 'steps', 'living_street', 'residential', 'service',
@@ -25,20 +26,29 @@ function refKey(type: string, id: number): string {
   return `${type}/${id}`;
 }
 
-function pedestrianAccess(tags: Record<string, string> | undefined): boolean {
+function pedestrianAccess(tags: Record<string, string> | undefined, allowPrivate = false): boolean {
   if (!tags) return true;
   const foot = tags.foot?.toLowerCase();
   if (foot === 'no' || foot === 'private') return false;
   if (foot === 'yes' || foot === 'designated' || foot === 'permissive') return true;
   const access = tags.access?.toLowerCase();
-  return access !== 'no' && access !== 'private';
+  return access !== 'no' && (access !== 'private' || allowPrivate);
 }
 
-function isWalkableWay(way: OSMWay): boolean {
+function touchesCampus(way: OSMWay, nodes: ReadonlyMap<number, OSMNode>): boolean {
+  return way.nodes.some(id => {
+    const node = nodes.get(id);
+    if (!node) return false;
+    const point: LngLat = [node.lon, node.lat];
+    return isInsideCampus(point) || distanceToCampusBoundary(point) <= CAMPUS_TOUCH_TOLERANCE_METERS;
+  });
+}
+
+function isWalkableWay(way: OSMWay, nodes: ReadonlyMap<number, OSMNode>): boolean {
   return !!way.tags?.highway
     && WALKABLE_HIGHWAYS.has(way.tags.highway)
     && way.tags.area !== 'yes'
-    && pedestrianAccess(way.tags);
+    && pedestrianAccess(way.tags, way.tags.access?.toLowerCase() === 'private' && touchesCampus(way, nodes));
 }
 
 function oneWayFoot(tags: Record<string, string> | undefined): -1 | 0 | 1 {
@@ -126,7 +136,14 @@ export function buildWalkways(elements: readonly OsmElement[], places: readonly 
     if (element.type !== 'node') continue;
     if (!validNode(element)) throw new Error(`Invalid coordinates for node/${element.id}`);
     sourceNodes.set(element.id, element);
-    if (element.tags?.barrier && !pedestrianAccess(element.tags)) blockedBarriers.add(element.id);
+    if (element.tags?.barrier) {
+      const point: LngLat = [element.lon, element.lat];
+      const atCampusGate = isInsideCampus(point)
+        || distanceToCampusBoundary(point) <= CAMPUS_TOUCH_TOLERANCE_METERS;
+      if (!pedestrianAccess(element.tags, element.tags.access?.toLowerCase() === 'private' && atCampusGate)) {
+        blockedBarriers.add(element.id);
+      }
+    }
   }
 
   const nodes: LngLat[] = [];
@@ -146,7 +163,8 @@ export function buildWalkways(elements: readonly OsmElement[], places: readonly 
   };
 
   const edges: WalkEdge[] = [];
-  const walkableWays = elements.filter((element): element is OSMWay => element.type === 'way' && isWalkableWay(element));
+  const walkableWays = elements.filter((element): element is OSMWay =>
+    element.type === 'way' && isWalkableWay(element, sourceNodes));
   for (const way of walkableWays) {
     for (let segment = 1; segment < way.nodes.length; segment++) {
       const fromId = way.nodes[segment - 1]!;
@@ -300,7 +318,11 @@ export async function updateWalkways(): Promise<void> {
     !isInsideCampus(place.geometry.coordinates)
     && distanceToCampusBoundary(place.geometry.coordinates) > EDGE_MARGIN_METERS,
   );
-  const byType = new Map(elements.filter((element): element is OSMWay => element.type === 'way' && isWalkableWay(element))
+  const sourceNodes = new Map(
+    elements.filter((element): element is OSMNode => element.type === 'node').map(node => [node.id, node]),
+  );
+  const byType = new Map(elements.filter((element): element is OSMWay =>
+    element.type === 'way' && isWalkableWay(element, sourceNodes))
     .map(way => [way.id, way]));
   console.log(`Saved data/walkways.json from OpenStreetMap.`);
   console.log(`Candidate walkable ways: ${byType.size}; saved coordinates: ${data.nodes.length}; network nodes: ${networkNodeIndexes.size}; edges: ${data.edges.length}.`);
