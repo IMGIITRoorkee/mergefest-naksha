@@ -2252,7 +2252,7 @@ map.on('resize', () => {
         source: 'places',
         ...(previewPlaceId ? { filter: ['!=', ['get', 'id'], previewPlaceId] } : {}),
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 5, 18, 10],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 10],
           'circle-color': categoryColor(isDark),
           'circle-stroke-width': 2,
           'circle-stroke-color': isDark ? '#14181d' : '#ffffff',
@@ -3022,73 +3022,79 @@ map.on('resize', () => {
       : popupShift(box, essential, covers, { width, height }, GAP, wholeOnScreenCovers());
   }
 
-  /** Moves the map just enough to show the whole popup. */
-  function keepPopupClear(popup: Popup): void {
-    // The Categories card follows the title card a frame late. Place it now, or the popup is measured against its old spot.
-    positionBelowTitleCard();
-    // An already clear full-width popup needs no camera or anchor adjustment.
-    // A narrower popup must recheck the normal width when the overlays change.
-    if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
-      const shift = measurePopupShift(popup, true);
-      if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
-    }
+/** Keeps the whole popup visible and clear of map overlays. */
+function keepPopupClear(popup: Popup): void {
+  positionBelowTitleCard();
 
-    const card = mapTools.getBoundingClientRect();
-    const top = Math.ceil(card.bottom) + GAP;
-    popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
-    // Start from the popup's natural height.
-    const content = popup.getElement().querySelector<HTMLElement>('.maplibregl-popup-content');
-    if (content) content.style.maxHeight = '';
+  const content = popup.getElement().querySelector<HTMLElement>('.maplibregl-popup-content');
+  if (content) content.style.maxHeight = '';
 
-    const fit = () =>
-      fitPopupWidth(
-        (width) => {
-          const maxWidth = `${width}px`;
-          if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
-        },
-        (fullOnly) => measurePopupShift(popup, fullOnly),
-      );
-    let shift = fit();
-    if (content && !measurePopupShift(popup, true)) {
-      // If the whole popup can't clear everything, it scrolls inside so that it fits below the title card.
-      // On landscape phones, compact tools sit to the left of the popup rather than above it.
-      // The 12 px is the popup's tip.
-      const landscapePhone = window.matchMedia('(max-width: 800px) and (max-height: 500px) and (orientation: landscape)').matches;
-      // In portrait, stay below the closed Categories card too, or it covers the close button.
-      // An open one is too tall to make room for.
-      const categories = legend.getBoundingClientRect().bottom;
-      const belowCategories = categories < map.getContainer().clientHeight / 3 ? Math.ceil(categories) + GAP : top;
-      const clearance = landscapePhone ? 56 : Math.max(top, belowCategories);
-      const mapBottom = window.innerHeight;
-      const contentTop = content.getBoundingClientRect().top;
-      const room = mapBottom - Math.max(contentTop, clearance) - GAP - 12;
-      content.style.maxHeight = `${Math.max(room, 0)}px`;
-      shift = fit();
-    }
-    if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
-
-    // The popup can flip to another side of its dot as the map moves, so measure again after each step.
-    const from = map.getCenter();
-
-    // Bring the dot out from under the card too.
-    const dot = map.project(popup.getLngLat());
-    if (dot.x < card.right + GAP && dot.y < top) map.panBy([0, dot.y - top], { duration: 0 });
-    for (let step = 0; step < 6; step++) {
-      const shift = measurePopupShift(popup);
-      if (!shift) break;
-      const [x, y] = shift;
-      if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
-      map.panBy([-x, -y], { duration: 0 });
-      // MapLibre redraws the popup later, so place it now, or the next step measures where it was.
-      popup.setLngLat(popup.getLngLat());
-    }
-
-    // Go back and glide there, so the move is easy to follow.
-    const to = map.getCenter();
-    if (from.lng === to.lng && from.lat === to.lat) return;
-    map.jumpTo({ center: from });
-    map.easeTo({ center: to, duration: 300 });
+  if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
+    const shift = measurePopupShift(popup, true);
+    if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
   }
+
+  const card = mapTools.getBoundingClientRect();
+  const top = Math.ceil(card.bottom) + GAP;
+  popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
+
+  const fit = () =>
+    fitPopupWidth(
+      (width) => {
+        const maxWidth = `${width}px`;
+        if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
+      },
+      (fullOnly) => measurePopupShift(popup, fullOnly),
+    );
+
+  let shift = fit();
+
+  if (content && !measurePopupShift(popup, true)) {
+    const landscapePhone = window.matchMedia(
+      '(max-width: 800px) and (max-height: 500px) and (orientation: landscape)',
+    ).matches;
+
+    const categories = legend.getBoundingClientRect().bottom;
+    const belowCategories =
+      categories < map.getContainer().clientHeight / 3
+        ? Math.ceil(categories) + GAP
+        : top;
+
+    const clearance = landscapePhone ? 56 : Math.max(top, belowCategories);
+    const mapBottom = map.getContainer().getBoundingClientRect().bottom;
+    const contentTop = content.getBoundingClientRect().top;
+    const room = mapBottom - Math.max(contentTop, clearance) - GAP - 12;
+
+    content.style.maxHeight = `${Math.max(room, 0)}px`;
+    shift = fit();
+  }
+
+  if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
+
+  const from = map.getCenter();
+  const dot = map.project(popup.getLngLat());
+
+  if (dot.x < card.right + GAP && dot.y < top) {
+    map.panBy([0, dot.y - top], { duration: 0 });
+  }
+
+  for (let step = 0; step < 6; step++) {
+    const shift = measurePopupShift(popup);
+    if (!shift) break;
+
+    const [x, y] = shift;
+    if (Math.abs(x) < 1 && Math.abs(y) < 1) break;
+
+    map.panBy([-x, -y], { duration: 0 });
+    popup.setLngLat(popup.getLngLat());
+  }
+
+  const to = map.getCenter();
+  if (from.lng === to.lng && from.lat === to.lat) return;
+
+  map.jumpTo({ center: from });
+  map.easeTo({ center: to, duration: 300 });
+} 
 
   // Pin state comes before openPopup, which closes the pin card: a place
   // link opened on load calls it before the pin code below has run.
