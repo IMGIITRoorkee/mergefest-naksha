@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { savedPin, savedPinId } from '../src/dropped-pin.ts';
 import { resolvePlaceId, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { resolveSavedSelection } from '../src/place-link.ts';
 import type { Place } from '../src/places.ts';
@@ -217,4 +218,76 @@ test('ignores broken building ids and names', () => {
   const { saved } = openWithBuildings(memoryStorage({ starred: ['building/', 'building/node/1', lab], recent: [], names: { [lab]: 5 } }));
   assert.deepEqual(saved.list().starred, [lab]);
   assert.equal(saved.nameOf(lab), undefined);
+});
+
+const gate = 'pin=CPM235JP5M';
+const lawn = 'pin=CPM235JP5L';
+
+/** Like the page: pins, places and buildings share one list. */
+function openWithPins(storage: ReturnType<typeof memoryStorage>) {
+  const saved = openSavedPlaces((id) => {
+    const pin = savedPin(id);
+    return pin ? savedPinId(pin) : resolveSavedSelection(id, [], (place) => resolvePlaceId(place, active, {}));
+  }, () => storage);
+  assert.ok(saved);
+  return saved;
+}
+
+test('starred places and buildings stay as they were once pins can be starred', () => {
+  const before = JSON.stringify({ starred: ['b', lab], recent: ['c'], names: { [lab]: 'Lab Block' } });
+  const storage = memoryStorage(before);
+  const saved = openWithPins(storage);
+  assert.equal(storage.getItem(), before);
+  saved.toggleStar(gate, 'Registration desk');
+  assert.deepEqual(saved.list(), { starred: ['b', lab, gate], recent: ['c'] });
+});
+
+test('starred pins survive a reload and the building list, with their names', () => {
+  const storage = memoryStorage();
+  const first = openWithPins(storage);
+  first.toggleStar(gate, 'Registration desk');
+  first.toggleStar(lawn);
+
+  const saved = openWithPins(storage);
+  saved.updateNames((id) => new Map([['way/12', 'Lab Block']]).get(id.replace('building/', '')));
+  assert.deepEqual(saved.list(), { starred: [gate, lawn], recent: [] });
+  assert.equal(saved.nameOf(gate), 'Registration desk');
+  assert.equal(saved.nameOf(lawn), undefined);
+});
+
+test('two pins can have the same name', () => {
+  const saved = openWithPins(memoryStorage());
+  saved.toggleStar(gate, 'Tea');
+  saved.toggleStar(lawn, 'Tea');
+  saved.toggleStar(gate);
+  assert.deepEqual(saved.list().starred, [lawn]);
+  assert.equal(saved.nameOf(lawn), 'Tea');
+});
+
+test('renaming a starred pin keeps its place in the row, and an empty name is taken away', () => {
+  const storage = memoryStorage();
+  const saved = openWithPins(storage);
+  saved.toggleStar(gate, 'Tea');
+  saved.toggleStar('a');
+  saved.rename(gate, 'Coffee');
+  assert.deepEqual(saved.list().starred, [gate, 'a']);
+  assert.equal(saved.nameOf(gate), 'Coffee');
+  saved.rename(gate, undefined);
+  assert.deepEqual(JSON.parse(storage.getItem()!), { starred: [gate, 'a'], recent: [] });
+});
+
+test('renaming a pin that isn\'t starred saves nothing', () => {
+  const storage = memoryStorage();
+  const saved = openWithPins(storage);
+  const before = storage.getItem();
+  saved.rename(gate, 'Tea');
+  assert.equal(storage.getItem(), before);
+});
+
+test('one spot is one star, and broken or far away pins don\'t lose the rest', () => {
+  // The last two are Dak Bhawan in Delhi, and not a DIGIPIN.
+  const starred = ['pin=cpm-235j-p5m', `${gate}/Tea`, 'a', 'pin=39J49LL8T4', 'pin=nowhere', 5];
+  const saved = openWithPins(memoryStorage({ starred, recent: ['b'], names: { [gate]: 'Tea' } }));
+  assert.deepEqual(saved.list(), { starred: [gate, 'a'], recent: ['b'] });
+  assert.equal(saved.nameOf(gate), 'Tea');
 });

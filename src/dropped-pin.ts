@@ -91,6 +91,22 @@ export function pinFromHash(hash: string): PinLookup | undefined {
   return 'pin' in found ? { pin: namePin(found.pin, decode(name.join('/'))) } : found;
 }
 
+/** What a pin is starred under: its link without the name, so one spot is never saved twice. */
+export function savedPinId({ code, point }: DroppedPin): string {
+  return formatPinHash({ code, point }).slice(1);
+}
+
+/** The pin saved under an id, or undefined when it isn't a pin's or its spot isn't on this map. */
+export function savedPin(id: string, name = ''): DroppedPin | undefined {
+  const found = pinFromHash(`#${id}`);
+  return found && 'pin' in found ? namePin(found.pin, name) : undefined;
+}
+
+/** What to call a pin where there's no room for its card. */
+export function pinLabel({ code, name }: DroppedPin): string {
+  return name ?? formatDigipin(code);
+}
+
 /** The link to a pin, keeping the path (e.g. PR previews) and query. */
 export function pinShareUrl(
   location: Pick<Location, 'origin' | 'pathname' | 'search'>,
