@@ -22,13 +22,13 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/assets/index-D5BZKFgM.js"></script>
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-DPhRU8P6.js"></script>
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/offline-BKjyZtuM.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-DY6s_Zp1.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-DLcyL15E.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-tzGvCgJk.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-Ddbryjgc.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-gl-dIyVrIMD.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/closed-roads-dKuZMdm1.js">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/index-D5BZKFgM.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/index-DPhRU8P6.js">
   <link rel="manifest" href="/mergefest-naksha/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/place/azad-bhawan/"><meta property="og:type" content="website"><meta property="og:title" content="Azad Bhawan · Bhawan | Naksha"><meta property="og:description" content="Find Azad Bhawan (Bhawan) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/place/azad-bhawan/"><meta name="twitter:title" content="Azad Bhawan · Bhawan | Naksha"><meta name="twitter:description" content="Find Azad Bhawan (Bhawan) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/place/azad-bhawan/preview.png?v=0e57016408a62f22"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/place/azad-bhawan/preview.png?v=0e57016408a62f22"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Azad Bhawan</h1><p>Bhawan</p><p>Find Azad Bhawan (Bhawan) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
@@ -86,6 +86,7 @@
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
+            <button type="button" id="about-button" aria-haspopup="dialog">About</button>
           </div>
           <div id="offline-status" lang="en" class="offline-status" hidden>
             <span class="offline-status-copy">
@@ -180,7 +181,34 @@
         <ul role="list"></ul>
       </div>
     </dialog>
+    <dialog id="about-panel" lang="en" class="place-list" aria-labelledby="about-title">
+      <div class="place-list-header">
+        <h2 id="about-title">About Naksha</h2>
+        <form method="dialog">
+          <button class="place-list-close" aria-label="Close">&times;</button>
+        </form>
+      </div>
+      <div class ="place-list-body">
+        <p>Naksha is an open, interactive map of IIT Roorkee, built by students</p>
+        <p> 
+          Map data from
+          <a href="https://www.openstreetmap.org/copyright"
+               target="_blank" rel="noopener">OpenStreetMap contributors</a>
+            (ODbL) and Naksha's own place list.
+        </p>
+        <p id="about-stats"></p>
+        <ul>
+            <li><a href="https://github.com/IMGIITRoorkee/mergefest-naksha"
+                   target="_blank" rel="noopener">Source code</a></li>
+            <li><a href="https://github.com/IMGIITRoorkee/mergefest-naksha/blob/main/CONTRIBUTING.md"
+                   target="_blank" rel="noopener">Contributing guide</a></li>
+            <li><a href="https://github.com/IMGIITRoorkee/mergefest-naksha/issues/new/choose"
+                   target="_blank" rel="noopener">Report a problem</a></li>
+        </ul>
+      </div>
+    </dialog>
     <dialog id="list-picker" lang="en" class="place-list" aria-labelledby="list-picker-title">
+
       <div class="place-list-header">
         <h2 id="list-picker-title" tabindex="-1">Add to list</h2>
         <button class="place-list-close" type="button">Done</button>
