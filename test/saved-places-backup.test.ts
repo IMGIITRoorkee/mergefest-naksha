@@ -10,7 +10,8 @@ import {
   importSavedBackup,
   MAX_BACKUP_BYTES,
 } from '../src/backup.ts';
-import { openNamedPlaceLists, openSavedPlaces } from '../src/saved-places.ts';
+import { NOTE_LENGTH } from '../src/my-rooms.ts';
+import { openNamedPlaceLists, openSavedPlaces, openSavedRooms } from '../src/saved-places.ts';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -70,6 +71,7 @@ test('imports backup cleanly, avoids duplicates on repeat or reordered import, a
     message: 'Imported 1 list and 1 starred place.',
     importedStars: 1,
     importedLists: 1,
+    importedRooms: 0,
     skipped: 0,
   });
   assert.deepEqual(targetSaved.list().starred, ['sbi', 'central-library']);
@@ -93,6 +95,7 @@ test('imports backup cleanly, avoids duplicates on repeat or reordered import, a
     message: 'Everything in this backup was already saved.',
     importedStars: 0,
     importedLists: 0,
+    importedRooms: 0,
     skipped: 0,
   });
   assert.equal(targetLists.all().length, 2);
@@ -123,6 +126,7 @@ test('resolves aliased IDs without double-counting and skips retired or all-miss
     message: 'Imported 1 list and 1 starred place (3 unknown places skipped).',
     importedStars: 1,
     importedLists: 1,
+    importedRooms: 0,
     skipped: 3,
   });
   assert.deepEqual(saved.list().starred, ['central-library']);
@@ -220,6 +224,7 @@ test('exports and restores starred mapped buildings with their building name', (
     message: 'Imported 2 starred places.',
     importedStars: 2,
     importedLists: 0,
+    importedRooms: 0,
     skipped: 0,
   });
   assert.deepEqual(targetSaved.list().starred, ['way/12345', 'central-library']);
@@ -263,6 +268,7 @@ test('reports clearly when localStorage is blocked and backup contains starred p
     message: "Starred places couldn't be saved in this browser.",
     importedStars: 0,
     importedLists: 0,
+    importedRooms: 0,
     skipped: 0,
   });
 
@@ -277,6 +283,7 @@ test('reports clearly when localStorage is blocked and backup contains starred p
     message: "Imported 1 list. Starred places couldn't be saved in this browser.",
     importedStars: 0,
     importedLists: 1,
+    importedRooms: 0,
     skipped: 0,
   });
 });
@@ -329,4 +336,220 @@ test('a list with a building outside the directory comes back intact, before and
   assert.ok(result.ok);
   assert.match(result.message, /1 unknown place skipped/);
   assert.deepEqual(late.lists.all()[0]!.placeIds, ['building/way/12', 'sbi']);
+});
+
+test('exports and imports saved rooms with notes, keeping version 1 and omitting rooms when empty', () => {
+  const storage = memoryStorage();
+  const saved = openSavedPlaces(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const rooms = openSavedRooms(identity, () => storage)!;
+
+  const emptyBackup = exportSavedBackup(saved, lists, new Date('2026-12-26T10:00:00.000Z'), rooms);
+  assert.equal('rooms' in emptyBackup, false);
+
+  rooms.save({ building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'A.P.J. Abdul Kalam Block' });
+  rooms.setNote({ building: 'apj-abdul-kalam-block', id: '004' }, 'Maths, Mon and Wed 9 am');
+
+  const backup = exportSavedBackup(saved, lists, new Date('2026-12-26T10:00:00.000Z'), rooms);
+  assert.equal(backup.version, BACKUP_VERSION);
+  assert.deepEqual(backup.starred, []);
+  assert.deepEqual(backup.lists, []);
+  assert.deepEqual(backup.rooms, [
+    {
+      building: 'apj-abdul-kalam-block',
+      id: '004',
+      label: '004',
+      name: 'A.P.J. Abdul Kalam Block',
+      note: 'Maths, Mon and Wed 9 am',
+    },
+  ]);
+
+  const targetStorage = memoryStorage();
+  const targetSaved = openSavedPlaces(identity, () => targetStorage)!;
+  const targetLists = openNamedPlaceLists(identity, () => targetStorage);
+  const targetRooms = openSavedRooms(identity, () => targetStorage)!;
+
+  const result = importSavedBackup(JSON.stringify(backup), identity, targetSaved, targetLists, targetRooms);
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Imported 1 saved room.',
+    importedStars: 0,
+    importedLists: 0,
+    importedRooms: 1,
+    skipped: 0,
+  });
+  assert.deepEqual(targetRooms.all(), backup.rooms);
+});
+
+test('keeps legacy backups without rooms compatible and leaves existing rooms untouched', () => {
+  const storage = memoryStorage();
+  const saved = openSavedPlaces(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const rooms = openSavedRooms(identity, () => storage)!;
+  rooms.save({ building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'A.P.J. Abdul Kalam Block' });
+  rooms.setNote({ building: 'apj-abdul-kalam-block', id: '004' }, 'Physics');
+
+  const legacy = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '2026-12-23T10:00:00.000Z',
+    starred: ['central-library'],
+    lists: [{ name: 'Study', placeIds: ['central-library'] }],
+  });
+  const result = importSavedBackup(legacy, identity, saved, lists, rooms);
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Imported 1 list and 1 starred place.',
+    importedStars: 1,
+    importedLists: 1,
+    importedRooms: 0,
+    skipped: 0,
+  });
+  assert.deepEqual(rooms.all(), [
+    { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'A.P.J. Abdul Kalam Block', note: 'Physics' },
+  ]);
+});
+
+test('resolves retired building IDs, deduplicates rooms, and retains rooms for removed buildings', () => {
+  const active = new Set(['apj-abdul-kalam-block']);
+  const retired = { 'old-apj': 'apj-abdul-kalam-block', 'demolished-hall': { reason: 'Closed' } };
+  const resolve = (id: string) => resolvePlaceId(id, active, retired);
+  const storage = memoryStorage();
+  const saved = openSavedPlaces(resolve, () => storage)!;
+  const lists = openNamedPlaceLists(resolve, () => storage);
+  const rooms = openSavedRooms(resolve, () => storage)!;
+
+  const raw = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '2026-12-26T10:00:00.000Z',
+    starred: [],
+    lists: [],
+    rooms: [
+      { building: 'old-apj', id: '004', label: '004', name: 'Old APJ', note: '' },
+      { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'APJ', note: 'Maths' },
+      { building: 'demolished-hall', id: '101', label: '101', name: 'Demolished Hall', note: 'Old lab' },
+    ],
+  });
+
+  const result = importSavedBackup(
+    raw,
+    { resolveStar: resolve, resolveList: resolve, resolveRoom: resolve },
+    saved,
+    lists,
+    rooms,
+  );
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Imported 2 saved rooms.',
+    importedStars: 0,
+    importedLists: 0,
+    importedRooms: 2,
+    skipped: 0,
+  });
+  assert.deepEqual(rooms.all(), [
+    { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'Old APJ', note: 'Maths' },
+    { building: 'demolished-hall', id: '101', label: '101', name: 'Demolished Hall', note: 'Old lab' },
+  ]);
+});
+
+test('merges room notes non-destructively and trims/clamps notes to NOTE_LENGTH', () => {
+  const storage = memoryStorage();
+  const saved = openSavedPlaces(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const rooms = openSavedRooms(identity, () => storage)!;
+
+  rooms.save({ building: 'apj-abdul-kalam-block', id: '003', label: '003', name: 'APJ' });
+  rooms.setNote({ building: 'apj-abdul-kalam-block', id: '003' }, 'Keep this note');
+  rooms.save({ building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'APJ' });
+
+  const longNote = `  ${'a'.repeat(NOTE_LENGTH + 20)}  `;
+  const raw = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '2026-12-26T10:00:00.000Z',
+    starred: [],
+    lists: [],
+    rooms: [
+      { building: 'apj-abdul-kalam-block', id: '003', label: '003', name: 'APJ', note: 'Backup overwrite' },
+      { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'APJ', note: '  Filled note  ' },
+      { building: 'apj-abdul-kalam-block', id: '005', label: '', name: '  APJ  ', note: longNote },
+    ],
+  });
+
+  const result = importSavedBackup(raw, identity, saved, lists, rooms);
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Imported 1 saved room and 1 room note.',
+    importedStars: 0,
+    importedLists: 0,
+    importedRooms: 1,
+    skipped: 0,
+  });
+  assert.deepEqual(rooms.all(), [
+    { building: 'apj-abdul-kalam-block', id: '003', label: '003', name: 'APJ', note: 'Keep this note' },
+    { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'APJ', note: 'Filled note' },
+    { building: 'apj-abdul-kalam-block', id: '005', label: '005', name: 'APJ', note: 'a'.repeat(NOTE_LENGTH) },
+  ]);
+});
+
+test('rejects malformed rooms without writing any stars, lists, or rooms', () => {
+  const storage = memoryStorage();
+  const saved = openSavedPlaces(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const rooms = openSavedRooms(identity, () => storage)!;
+
+  const badPayloads = [
+    { version: BACKUP_VERSION, exportedAt: '', starred: ['central-library'], lists: [{ name: 'Valid', placeIds: ['sbi'] }], rooms: 'not-an-array' },
+    { version: BACKUP_VERSION, exportedAt: '', starred: ['central-library'], lists: [], rooms: [null] },
+    { version: BACKUP_VERSION, exportedAt: '', starred: ['central-library'], lists: [], rooms: [{ building: 'apj', id: '004', label: '004', name: 'APJ', note: 123 }] },
+  ];
+
+  for (const payload of badPayloads) {
+    assert.deepEqual(importSavedBackup(JSON.stringify(payload), identity, saved, lists, rooms), {
+      ok: false,
+      error: "This file isn't a valid Naksha backup.",
+    });
+  }
+  assert.deepEqual(saved.list().starred, []);
+  assert.deepEqual(lists.all(), []);
+  assert.deepEqual(rooms.all(), []);
+});
+
+test('reports clearly when localStorage is blocked and backup contains saved rooms', () => {
+  const memLists = openNamedPlaceLists(identity, blocked);
+  const room = { building: 'apj-abdul-kalam-block', id: '004', label: '004', name: 'APJ', note: 'Maths' };
+
+  const roomsOnly = JSON.stringify({ version: BACKUP_VERSION, exportedAt: '', starred: [], lists: [], rooms: [room] });
+  assert.deepEqual(importSavedBackup(roomsOnly, identity, undefined, memLists, undefined), {
+    ok: true,
+    message: "Saved rooms couldn't be saved in this browser.",
+    importedStars: 0,
+    importedLists: 0,
+    importedRooms: 0,
+    skipped: 0,
+  });
+
+  const starsAndRooms = JSON.stringify({ version: BACKUP_VERSION, exportedAt: '', starred: ['central-library'], lists: [], rooms: [room] });
+  assert.deepEqual(importSavedBackup(starsAndRooms, identity, undefined, memLists, undefined), {
+    ok: true,
+    message: "Starred places and saved rooms couldn't be saved in this browser.",
+    importedStars: 0,
+    importedLists: 0,
+    importedRooms: 0,
+    skipped: 0,
+  });
+
+  const listsAndRooms = JSON.stringify({
+    version: BACKUP_VERSION,
+    exportedAt: '',
+    starred: [],
+    lists: [{ name: 'Session list', placeIds: ['sbi'] }],
+    rooms: [room],
+  });
+  assert.deepEqual(importSavedBackup(listsAndRooms, identity, undefined, memLists, undefined), {
+    ok: true,
+    message: "Imported 1 list. Saved rooms couldn't be saved in this browser.",
+    importedStars: 0,
+    importedLists: 1,
+    importedRooms: 0,
+    skipped: 0,
+  });
 });

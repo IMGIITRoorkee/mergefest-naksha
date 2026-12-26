@@ -1,7 +1,7 @@
 import type { RoomMatch } from './rooms.ts';
 import { isSameRoom, type RoomKey, type SavedRoom, type SavedRooms } from './saved-places.ts';
 
-const NOTE_LENGTH = 80;
+export const NOTE_LENGTH = 80;
 
 export interface MyRooms {
   saved: SavedRooms;
@@ -46,7 +46,7 @@ function noteForm(room: string, note: string, saveNote: (note: string) => void, 
  * Lists the saved rooms, each opening its directions. The function returned draws them again:
  * call it on opening the dialog, so rooms saved since then are there.
  */
-export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingName, open }: MyRooms): () => void {
+export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingName, open }: MyRooms, onChange?: () => void): () => void {
   const heading = document.createElement('h3');
   heading.textContent = 'My rooms';
   heading.tabIndex = -1;
@@ -71,7 +71,7 @@ export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingN
       open({ building: room.building, id: room.id, name: building }, {
         focus: () => (rows.find((row) => isSameRoom(row.room, room)) ?? heading).focus(),
       }, {
-        onStar: render,
+        onStar: () => { render(); onChange?.(); },
         onError(message) { status.textContent = message; },
       });
     });
@@ -122,6 +122,7 @@ export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingN
       item.remove();
       rows.splice(index, 1);
       if (!rows.length) render();
+      onChange?.();
       (rows[Math.min(index, rows.length - 1)] ?? heading).focus();
     });
 

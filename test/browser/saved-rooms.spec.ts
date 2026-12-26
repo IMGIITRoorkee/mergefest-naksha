@@ -192,3 +192,56 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 740, height: 360 }
     expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 }
+
+for (const view of ['map', 'text']) {
+  test(`exports and imports saved rooms with notes and refreshes My rooms in the ${view} view`, async ({ page }) => {
+    if (view === 'text') await useTextView(page);
+    await startWith(page, [saved('004', { note: 'Maths, Mon 9 am' })]);
+    await page.goto('/');
+
+    let rooms = await openMyRooms(page);
+    const listDialog = page.getByRole('dialog', { name: 'List of places' });
+    const exportButton = listDialog.getByRole('button', { name: 'Export backup' });
+    await expect(exportButton).toBeEnabled();
+
+    const downloadPromise = page.waitForEvent('download');
+    await exportButton.click();
+    const download = await downloadPromise;
+    await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Exported 0 lists, 0 starred places and 1 saved room.');
+    const filePath = await download.path();
+
+    await rooms.getByRole('button', { name: `Remove 004 · ${APJ}` }).click();
+    await expect(exportButton).toBeDisabled();
+    await expect(rooms).toContainText('Search for a room');
+
+    await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
+    await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 saved room.');
+    await expect(rooms).toContainText(`004 · ${APJ}`);
+    await expect(rooms).toContainText('Maths, Mon 9 am');
+    await expect(exportButton).toBeEnabled();
+  });
+
+  test(`keeps existing saved rooms when importing a legacy backup without rooms in the ${view} view`, async ({ page }) => {
+    if (view === 'text') await useTextView(page);
+    await startWith(page, [saved('004', { note: 'Physics' })]);
+    await page.goto('/');
+
+    const rooms = await openMyRooms(page);
+    const listDialog = page.getByRole('dialog', { name: 'List of places' });
+    const legacy = JSON.stringify({
+      version: 1,
+      exportedAt: '2026-12-23T10:00:00.000Z',
+      starred: ['central-library'],
+      lists: [],
+    });
+
+    await listDialog.locator('input[type="file"]').setInputFiles({
+      name: 'legacy-backup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(legacy),
+    });
+    await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 starred place.');
+    await expect(rooms).toContainText(`004 · ${APJ}`);
+    await expect(rooms).toContainText('Physics');
+  });
+}
