@@ -5,9 +5,10 @@ import jsQRModule from 'jsqr';
 import { displayPlaceName } from '../src/i18n.ts';
 import { parsePlaceId, placeShareUrl } from '../src/place-link.ts';
 import type { PlaceCollection } from '../src/places.ts';
+import { resolvePlaceId } from '../src/place-ids.ts';
 import {
-  A4, bulkDownloadState, CARD, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitLink, fitName, LIVE_SITE,
-  PAGE_MARGIN, paintQr, type FittedText, type TextBox,
+  A4, bulkDownloadState, CARD, cardListNoticeText, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitLink, fitName, LIVE_SITE,
+  PAGE_MARGIN, paintQr, partitionCardListIds, type FittedText, type TextBox,
 } from '../src/qr-card.ts';
 
 // jsqr is a CommonJS package, so Node and TypeScript disagree on where its function is.
@@ -188,4 +189,75 @@ test('bulkDownloadState updates labels, page counts, and disabled state', () => 
     pdfLabel: 'All 58 as PDF (5 A4 pages)',
     pngLabel: 'All 58 as PNG (zip)',
   });
+});
+
+test('filterCardPlaces composes listPlaceIds with category, search (including Hindi), and preserves order', () => {
+  const listIds = new Set(['central-library', 'main-building', 'sbi']);
+  const listOnly = filterCardPlaces(places, '', '', listIds);
+  assert.deepEqual(
+    listOnly.map((place) => place.properties.id),
+    places.filter((place) => listIds.has(place.properties.id)).map((place) => place.properties.id),
+  );
+
+  const listAndCategory = filterCardPlaces(places, '', 'academic', listIds);
+  assert.ok(listAndCategory.some((place) => place.properties.id === 'central-library'));
+  assert.ok(listAndCategory.every((place) => listIds.has(place.properties.id) && place.properties.category === 'academic'));
+
+  const listAndHindi = filterCardPlaces(places, 'पुस्तकालय', 'academic', listIds);
+  assert.deepEqual(listAndHindi.map((place) => place.properties.id), ['central-library']);
+
+  assert.deepEqual(filterCardPlaces(places, 'पुस्तकालय', 'bhawan', listIds), []);
+  assert.deepEqual(filterCardPlaces(places, '', '', new Set()), []);
+});
+
+test('partitionCardListIds separates directory places, non-directory buildings, and retired/missing IDs', () => {
+  const active = new Set(places.map((place) => place.properties.id));
+  const retired = { 'old-library': 'central-library', demolished: { reason: 'Gone' } };
+  const resolve = (id: string) => resolvePlaceId(id, active, retired);
+  const promoted = places.find((place) => place.properties.osm?.startsWith('way/') || place.properties.osm?.startsWith('relation/'));
+  assert.ok(promoted?.properties.osm);
+
+  const result = partitionCardListIds(
+    [
+      'central-library',
+      'old-library',
+      `building/${promoted.properties.osm}`,
+      'building/way/999999999',
+      'building/relation/888888888',
+      'building/way/999999999',
+      'building/invalid',
+      'demolished',
+      'no-such-place',
+    ],
+    places,
+    resolve,
+  );
+  assert.equal(result.omittedBuildings, 2);
+  assert.equal(result.skipped, 3);
+  assert.ok(result.placeIds.includes('central-library'));
+  assert.ok(result.placeIds.includes(promoted.properties.id));
+  assert.equal(result.placeIds.filter((id) => id === 'central-library').length, 1);
+});
+
+test('cardListNoticeText reports omitted non-directory buildings, skipped places, and empty cardable lists', () => {
+  assert.equal(
+    cardListNoticeText({ name: 'Orientation', cardCount: 2, omittedBuildings: 0, skipped: 0 }),
+    'Orientation',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Orientation', cardCount: 2, omittedBuildings: 1, skipped: 0 }),
+    'Orientation · 1 building not in the directory left out (no QR card)',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Orientation', cardCount: 2, omittedBuildings: 2, skipped: 1 }),
+    'Orientation · 2 buildings not in the directory left out (no QR cards) · 1 place skipped, no longer on the map',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Labs', cardCount: 0, omittedBuildings: 2, skipped: 0 }),
+    'None of the places in "Labs" have QR cards · 2 buildings not in the directory left out (no QR cards)',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Empty', cardCount: 0, omittedBuildings: 0, skipped: 1 }),
+    'None of the places in "Empty" have QR cards · 1 place skipped, no longer on the map',
+  );
 });

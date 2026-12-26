@@ -64,7 +64,7 @@ import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
-import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
+import { formatListHash, listCardsUrl, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
 import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, resolveSavedSelection, savedBuildingId, selectedPlaceId } from './place-link.ts';
 import { formatRoomHash, resolveRoomLink, roomShareUrl } from './room-link.ts';
 import { listItems, setUpListPicker, type ListSource } from './named-lists.ts';
@@ -377,6 +377,15 @@ function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTM
   button.setAttribute('aria-controls', 'print-picker');
   button.addEventListener('click', () => printListed(list.placeIds, button));
   return button;
+}
+
+function createListCardsLink(list: Pick<SharedList, 'name' | 'placeIds'>): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'list-cards-link';
+  link.href = listCardsUrl(window.location, list.name, list.placeIds);
+  link.textContent = 'QR cards';
+  link.setAttribute('aria-label', `QR cards for ${list.name}`);
+  return link;
 }
 
 const { place: initialPlace, building: initialBuilding, notice: initialNotice } = placeFromLocation();
@@ -1173,9 +1182,10 @@ function openFallbackList(list: SharedList): void {
     close.focus();
   });
   const print = list.placeIds.length ? createPrintListButton(list) : undefined;
+  const cards = list.placeIds.length ? createListCardsLink(list) : undefined;
   const actions = document.createElement('div');
   actions.className = 'list-management';
-  actions.append(...(print ? [print] : []), ...(save ? [save] : []), close);
+  actions.append(...(print ? [print] : []), ...(cards ? [cards] : []), ...(save ? [save] : []), close);
   fallbackPin.append(title, note, items, actions);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
@@ -2193,6 +2203,7 @@ function startMap({
             return button;
           })();
       if (print) clear.before(print);
+      if (list && list.placeIds.length) clear.before(createListCardsLink(list));
       const save = list && createSaveListButton(list, (message) => {
         const saved = document.createElement('span');
         saved.textContent = message;

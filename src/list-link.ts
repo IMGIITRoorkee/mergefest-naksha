@@ -57,6 +57,22 @@ export function listShareUrl(
 }
 
 /**
+ * The full link to `cards.html` filtered to a list. Leaves out query parameters
+ * and normalizes `/place/<id>/` or trailing `*.html` paths.
+ */
+export function listCardsUrl(
+  location: Pick<Location, 'origin' | 'pathname'>,
+  name: string,
+  placeIds: readonly string[],
+): string {
+  const base = location.pathname
+    .replace(/\/place\/[^/]+\/?$/, '/')
+    .replace(/\/[^/]+\.html$/, '/');
+  const dir = base.endsWith('/') ? base : `${base}/`;
+  return `${location.origin}${dir}cards.html${formatListHash(name, placeIds)}`;
+}
+
+/**
  * "First week · 8 places", then how many the filters hide, haven't loaded or the map no longer has.
  * `found` counts the ones that have loaded, and `shown` the ones of those that the filters show.
  */

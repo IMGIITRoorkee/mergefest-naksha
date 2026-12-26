@@ -1,5 +1,5 @@
 import type { ListedPlace } from './places.ts';
-import { listShareUrl } from './list-link.ts';
+import { listCardsUrl, listShareUrl } from './list-link.ts';
 import type { BackupResolvers } from './backup.ts';
 import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
@@ -289,7 +289,12 @@ export function setUpMyLists(
         print.setAttribute('aria-haspopup', 'dialog');
         print.setAttribute('aria-controls', 'print-picker');
         print.addEventListener('click', () => printList(current, print));
-        listLinks = [print, share];
+        const cards = document.createElement('a');
+        cards.className = 'list-cards-link';
+        cards.href = listCardsUrl(window.location, current.name, current.placeIds);
+        cards.textContent = 'QR cards';
+        cards.setAttribute('aria-label', `QR cards for ${current.name}`);
+        listLinks = [print, cards, share];
         if (showOnMap.available()) {
           const show = document.createElement('button');
           show.type = 'button';
