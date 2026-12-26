@@ -40,6 +40,7 @@ import { isOnNow, formatDay, previewDayFrom, type CampusEvent } from './events.t
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import type { CampusTour } from './tour.ts';
 import {
   describeMapPlace,
   describeNearby,
@@ -47,7 +48,6 @@ import {
   nearestPlace,
   nearbyPlaces,
 } from './nearby.ts';
-
 import { pathsInView, type PathDetails } from './path-details.ts';
 
 import {
@@ -90,7 +90,7 @@ import type { OverviewControls, OverviewSelection } from './campus-overview.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import type { WalkPanelController } from './walk-panel.ts';
 import { unlistedBuildings } from './search.ts';
-import { eventInside, isEditableEscapeTarget, resolveGlobalEscape } from './global-escape.ts';
+import { eventInside, isEditableEscapeTarget, resolveFallbackEscape, resolveGlobalEscape } from './global-escape.ts';
 import {
   fitPadding,
   highlightOpacity,
@@ -441,6 +441,7 @@ function openLinkedRoom(hash: string, trigger: HTMLElement): boolean {
   if (!link?.room) return false;
   const place = findPlace(link.room.building);
   if (!place) return false;
+  stopCampusTour();
   openRoomPanel(
     { building: place.properties.id, name: displayPlaceName(place, currentLang), id: link.room.roomId },
     trigger,
@@ -450,11 +451,13 @@ function openLinkedRoom(hash: string, trigger: HTMLElement): boolean {
 }
 
 function openRoom(room: RoomMatch): void {
+  stopCampusTour();
   showActions(false);
   openRoomPanel(room, searchInput, { updateHistory: true });
 }
 
 function openBuildingRooms(place: Place, trigger: HTMLButtonElement): void {
+  stopCampusTour();
   showActions(false);
   openRoomPanel({ building: place.properties.id, name: displayPlaceName(place, currentLang) }, trigger, { updateHistory: true });
 }
@@ -600,9 +603,12 @@ document.addEventListener('keydown', (event) => {
 
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
+const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 let fallbackDroppedPin: DroppedPin | undefined;
 let fallbackListButtons: Array<{ place: Place; button: HTMLButtonElement }> = [];
 let activeFallbackList: { list: SharedList; note: HTMLParagraphElement; savedMessage?: string } | undefined;
+let fallbackSearchHighlight: { query: string; places: Place[] } | undefined;
+let notedFallbackHighlight: { query: string; places: Place[] } | undefined;
 let fallbackHours: ReturnType<typeof appendHours>;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
@@ -620,11 +626,16 @@ const myRooms: MyRooms | undefined = savedRooms && {
     const place = findPlace(building);
     return place ? displayPlaceName(place, currentLang) : name;
   },
-  open: openRoomPanel,
+  open(room, returnFocusTo, options) {
+    stopCampusTour();
+    openRoomPanel(room, returnFocusTo, options);
+  },
 };
 const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
+// Set once the map starts. Room panels open from outside it, and must stop the campus tour too.
+let stopCampusTour = (): void => {};
 
 const DESKTOP_COMPACT_KEY = 'naksha:desktop-compact';
 
@@ -945,7 +956,7 @@ function openFallbackFeature(feature: MappedBuilding | MapResult | RoadClosure):
   content.focus({ preventScroll: true });
 }
 
-function clearFallbackPlace(next?: MappedBuilding | MapResult | RoadClosure): void {
+function clearFallbackPlace(next?: OverviewSelection): void {
   fallbackDetailsToken++;
   syncOverview?.(next);
   window.clearInterval(fallbackHours?.timer);
@@ -957,9 +968,13 @@ function clearFallbackPlace(next?: MappedBuilding | MapResult | RoadClosure): vo
 
 /** Shows a pin from a link or a typed DIGIPIN above the list, or says why it can't. */
 function openFallbackPin(found: PinLookup, updateHistory = true): void {
-  clearFallbackPlace();
+  if ('error' in found) {
+    clearFallbackPlace();
+    clearFallbackPin();
+    return showNotice(found.error);
+  }
   clearFallbackPin();
-  if ('error' in found) return showNotice(found.error);
+  clearFallbackPlace(found.pin);
   hidePlaceNotFound();
   if (updateHistory) rememberHash(formatPinHash(found.pin));
   fallbackDroppedPin = found.pin;
@@ -971,6 +986,7 @@ function openFallbackPin(found: PinLookup, updateHistory = true): void {
       onRename: (name) => openFallbackPin({ pin: renamePin(found.pin, name) }, false),
       onRemove() {
         clearFallbackPin();
+        syncOverview?.();
         history.pushState(null, '', clearedPlaceUrl(window.location));
         lastHandledHash = window.location.hash;
         focusWhenNoChips().focus();
@@ -997,11 +1013,72 @@ function fallbackCloseButton(): HTMLButtonElement {
   return close;
 }
 
+function filterFallbackPlaces(found: readonly Place[]): { shown: Place[]; hidden: number } {
+  return splitByFilters(found, (place) => categoryFilters.isEnabled(place.properties.category));
+}
+
+function clearFallbackSearchHighlight(): void {
+  if (!fallbackSearchHighlight) return;
+  fallbackSearchHighlight = undefined;
+  notedFallbackHighlight = undefined;
+  searchNote.hidden = true;
+  searchNote.replaceChildren();
+  syncOverviewList?.(undefined);
+  positionBelowTitleCard();
+}
+
+function syncFallbackSearchNote(): void {
+  if (!fallbackSearchHighlight) {
+    if (notedFallbackHighlight) {
+      notedFallbackHighlight = undefined;
+      searchNote.hidden = true;
+      searchNote.replaceChildren();
+      positionBelowTitleCard();
+    }
+    return;
+  }
+  const { places: found, query } = fallbackSearchHighlight;
+  const { shown } = filterFallbackPlaces(found);
+  const text = searchNoteText(query, found.length, shown.length);
+  const label = searchNote.querySelector('span');
+  if (notedFallbackHighlight !== fallbackSearchHighlight || !label) {
+    notedFallbackHighlight = fallbackSearchHighlight;
+    searchNote.hidden = false;
+    const span = document.createElement('span');
+    span.textContent = text;
+    const printResults = document.createElement('button');
+    printResults.type = 'button';
+    printResults.className = 'search-print-results';
+    printResults.textContent = 'Print results';
+    printResults.setAttribute('aria-haspopup', 'dialog');
+    printResults.setAttribute('aria-controls', 'print-picker');
+    printResults.hidden = shown.length === 0;
+    printResults.addEventListener('click', () => {
+      const { shown: visible } = filterFallbackPlaces(found);
+      if (visible.length) openListPrint(new Set(visible.map((place) => place.properties.id)), printResults);
+    });
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = 'Clear';
+    clear.setAttribute('aria-label', 'Clear the places shown on the map');
+    clear.addEventListener('click', () => {
+      clearFallbackSearchHighlight();
+      focusWhenNoChips().focus();
+    });
+    searchNote.replaceChildren(span, printResults, clear);
+  } else {
+    if (label.textContent !== text) label.textContent = text;
+    const printResults = searchNote.querySelector<HTMLButtonElement>('.search-print-results');
+    if (printResults) printResults.hidden = shown.length === 0;
+  }
+  positionBelowTitleCard();
+}
+
 function updateFallbackListNote(): void {
   if (!activeFallbackList) return;
   const { list, note, savedMessage } = activeFallbackList;
   const found = list.placeIds.map((id) => findPlace(id)!);
-  const { shown } = splitByFilters(found, (place) => categoryFilters.isEnabled(place.properties.category));
+  const { shown } = filterFallbackPlaces(found);
   const base = listNoteText(list, shown.length);
   note.textContent = savedMessage ? `${base} · ${savedMessage}` : base;
 }
@@ -1056,6 +1133,7 @@ function clearFallbackPin(): void {
   fallbackDroppedPin = undefined;
   fallbackListButtons = [];
   activeFallbackList = undefined;
+  clearFallbackSearchHighlight();
   syncOverviewList?.(undefined);
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
@@ -1212,6 +1290,7 @@ let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
 function refreshTextDirectory(): void {
   updateOverviewFilters?.(categoryFilters);
   updateFallbackListNote();
+  syncFallbackSearchNote();
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
@@ -1223,6 +1302,7 @@ function refreshTextDirectory(): void {
 
 function syncFallbackFromLocation(): void {
   if (openLinkedRoom(window.location.hash, searchInput)) {
+    clearFallbackSearchHighlight();
     hidePlaceNotFound();
     return;
   }
@@ -1355,13 +1435,44 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let fallbackWalkPanel: WalkPanelController | undefined;
   let highlight: OverviewControls['select'] | undefined;
   let overviewHighlight: OverviewControls['highlight'] | undefined;
+  let overviewDropMode: OverviewControls['setDropMode'] | undefined;
   let highlightedList: readonly string[] | undefined;
   let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
+  let droppingPin = false;
+  let fallbackLastInputWasTouch = false;
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      fallbackLastInputWasTouch = event.pointerType === 'touch';
+    },
+    { capture: true },
+  );
+  document.addEventListener(
+    'keydown',
+    () => {
+      fallbackLastInputWasTouch = false;
+    },
+    { capture: true },
+  );
+  const setFallbackDropMode = (active: boolean): void => {
+    droppingPin = Boolean(active && overviewDropMode);
+    overviewDropMode?.(droppingPin);
+    pinButton.setAttribute('aria-pressed', String(droppingPin));
+  };
   const visited = new Map<string, MapResult>();
   syncOverview = next => {
     selection = next;
-    searchInput.value = !next ? '' : 'properties' in next ? displayPlaceName(next, currentLang) : 'line' in next ? next.title : next.name;
+    setFallbackDropMode(false);
+    searchInput.value = !next
+      ? ''
+      : 'code' in next
+        ? next.name ?? formatDigipin(next.code)
+        : 'properties' in next
+          ? displayPlaceName(next, currentLang)
+          : 'line' in next
+            ? next.title
+            : next.name;
     searchClear.hidden = !next;
     highlight?.(next);
   };
@@ -1406,11 +1517,42 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       },
     },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
-    (p) => displayPlaceName(p, currentLang), undefined, myRooms);
-  setUpPlaceSearch(
+    (p) => displayPlaceName(p, currentLang), undefined, myRooms,
+    {
+      saved: savedPlaces,
+      resolve: {
+        resolveStar: (id: string) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels),
+        resolveList: resolveSavedId,
+      },
+      onImported: () => savedPlacesUi?.refreshLabels(),
+    });
+  function showFallbackSearchResults(found: Place[], query: string): void {
+    hidePlaceNotFound();
+    setFallbackDropMode(false);
+    clearFallbackPin();
+    clearFallbackPlace();
+    searchInput.value = query;
+    searchClear.hidden = query.length === 0;
+    if (window.location.hash) {
+      rememberHash(clearedPlaceUrl(window.location));
+    } else if (history.state?.overviewOsm) {
+      history.pushState(null, '', clearedPlaceUrl(window.location));
+      lastHandledHash = window.location.hash;
+    }
+    fallbackSearchHighlight = { query, places: found };
+    syncOverviewList?.(found.map((place) => place.properties.id));
+    syncFallbackSearchNote();
+    if (fallbackLastInputWasTouch) searchInput.blur();
+  }
+  const fallbackSearch = setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), (code) => openFallbackPin(lookUpPin(code)), (p) => displayPlaceName(p, currentLang),
-    undefined, undefined, { load: loadBuildings, choose: openFallbackFeature },
+    {
+      available: () => overviewHighlight !== undefined,
+      show: showFallbackSearchResults,
+      reset: clearFallbackSearchHighlight,
+    },
+    undefined, { load: loadBuildings, choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
     {
       load: () => loadMapIndex('map-search.json'),
@@ -1455,15 +1597,36 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   syncFallbackFromLocation();
 
   // Older basemap releases have no SVG. Search and the list work independently.
+  pinButton.addEventListener('click', () => {
+    if (!overviewDropMode) return;
+    showActions(false);
+    setFallbackDropMode(!droppingPin);
+  });
   void import('./campus-overview.ts')
     .then(({ mountOverview }) =>
-      mountOverview(mapRoot, places.features, openFallbackPlace, categoryFilters, (p) => displayPlaceName(p, currentLang)),
+      mountOverview(
+        mapRoot,
+        places.features,
+        openFallbackPlace,
+        categoryFilters,
+        (p) => displayPlaceName(p, currentLang),
+        (lngLat) => {
+          const next = pinAt(lngLat);
+          if (!next) return;
+          setFallbackDropMode(false);
+          openFallbackPin({ pin: next });
+        },
+      ),
     )
     .then(overview => {
       if (!overview) return;
       positionBelowTitleCard();
       highlight = overview.select;
       overviewHighlight = overview.highlight;
+      fallbackSearch.refresh();
+      overviewDropMode = overview.setDropMode;
+      pinButton.hidden = false;
+      pinButton.setAttribute('aria-pressed', 'false');
       refreshOverviewLabels = overview.refreshLabels;
       overview.refreshLabels();
       updateOverviewFilters = overview.filter;
@@ -1487,6 +1650,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     .catch(() => { /* Keep the text view if the optional module or map cannot load. */ });
 
   const onLocationChange = (): void => {
+    setFallbackDropMode(false);
     restoreTimeFromLocation();
     const feature = location.hash ? undefined : visited.get(history.state?.overviewOsm);
     const current = selection && 'kind' in selection ? selection : undefined;
@@ -1498,6 +1662,35 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     syncFallbackFromLocation();
   };
+  document.addEventListener('keydown', (event) => {
+    const inSearchBox = eventInside(event, '#place-search');
+    const action = resolveFallbackEscape({
+      key: event.key,
+      defaultPrevented: event.defaultPrevented,
+      isComposing: event.isComposing,
+      inSearchBox,
+      inPlaceEditor: eventInside(event, '#place-editor'),
+      inEditable: isEditableEscapeTarget(event),
+      dialogOpen: Boolean(document.querySelector('dialog[open]')),
+      droppingPin,
+      pinOpen: Boolean(fallbackDroppedPin),
+      searchHighlightOpen: Boolean(fallbackSearchHighlight),
+    });
+    if (action === 'none') return;
+    event.preventDefault();
+    if (action === 'cancel-drop-pin') {
+      setFallbackDropMode(false);
+      pinButton.focus();
+    } else if (action === 'remove-pin') {
+      clearFallbackPin();
+      syncOverview?.();
+      rememberHash(clearedPlaceUrl(window.location));
+      focusWhenNoChips().focus();
+    } else if (action === 'clear-search-highlight') {
+      clearFallbackSearchHighlight();
+      if (!inSearchBox) focusWhenNoChips().focus();
+    }
+  });
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
   offlineController = setUpOffline(mapRoot, places.features, undefined, renderOfflineStatus);
@@ -1544,6 +1737,48 @@ function startMap({
   });
   mapStarted = true;
   directionsButton.disabled = false;
+
+  // The tour's code and stops are only loaded the first time it's wanted: few visitors take it, and the
+  // rest shouldn't wait for it. Until then nothing can be playing, so there's nothing to stop.
+  const tourOpen = document.querySelector<HTMLButtonElement>('#tour-open')!;
+  const tourLoadStatus = document.querySelector<HTMLElement>('#tour-load-status')!;
+  let campusTour: CampusTour | undefined;
+  let loadingTour: Promise<CampusTour | undefined> | undefined;
+  function loadTour(): Promise<CampusTour | undefined> {
+    if (loadingTour) return loadingTour;
+    tourOpen.setAttribute('aria-busy', 'true');
+    tourLoadStatus.hidden = true;
+    loadingTour = import('./tour.ts')
+      .then(({ setUpTour }) => (campusTour = setUpTour({
+        map, findPlace, mapTools, tourOpen, titlePanel, compact, showActions, prefersReducedMotion,
+      })))
+      .catch(() => {
+        // Pressing Campus tour again tries again.
+        loadingTour = undefined;
+        tourLoadStatus.hidden = false;
+        return undefined;
+      })
+      .finally(() => tourOpen.removeAttribute('aria-busy'));
+    return loadingTour;
+  }
+  tourOpen.addEventListener('click', () => {
+    if (campusTour) return campusTour.toggle();
+    // A second press while it loads would close the tour as soon as it opened.
+    if (!loadingTour) void loadTour().then((loaded) => loaded?.toggle());
+  });
+  const cancelTourOnMap = () => campusTour?.cancel();
+  stopCampusTour = cancelTourOnMap;
+  map.on('dragstart', cancelTourOnMap);
+  map.getCanvas().addEventListener('wheel', cancelTourOnMap, { passive: true });
+  // A tap or a pinch: MapLibre's touch zoom doesn't start a drag.
+  map.getCanvas().addEventListener('touchstart', cancelTourOnMap, { passive: true });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') cancelTourOnMap();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='].includes(event.key)) cancelTourOnMap();
+  });
+  document.querySelector<HTMLInputElement>('#place-search')!.addEventListener('input', cancelTourOnMap);
+  // It loads after the rest of the map is set up, so the Categories card is there to keep clear of.
+  if (new URLSearchParams(location.search).has('tour')) void loadTour().then((loaded) => loaded?.startFromLink());
 
   const mapCanvas = map.getCanvas();
   let walkPanel: WalkPanelController | undefined;
@@ -1859,7 +2094,6 @@ function startMap({
   // The places from "Show all N on the map" or a list, until it's cleared.
   let searchHighlight: SearchHighlight | undefined;
   let notedHighlight: SearchHighlight | undefined;
-  const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 
   function applyMapFilters(): void {
     const enabled = categoryFilters.enabled();
@@ -2039,6 +2273,8 @@ function startMap({
   }
 
   function showHighlight(found: Place[]): void {
+    // Search results and lists get their own camera, so the tour stops.
+    cancelTourOnMap();
     applyMapFilters();
     positionBelowTitleCard();
     // On a phone, put the keyboard away so the map can be seen.
@@ -2265,7 +2501,8 @@ function startMap({
   map.on('style.load', () => {
     pathButton.hidden = !noWebgl.hidden || !map.getLayer('walkways');
     const pitch = map.getLayer('buildings-3d') ? buildingPitch : 0;
-    if (map.getPitch() !== pitch) map.setPitch(pitch);
+    // A new style (the background map arriving, a theme or satellite switch) mustn't tip the tour's stop away.
+    if (map.getPitch() !== pitch && !campusTour?.showing) map.setPitch(pitch);
     if (!usingRemoteStyle && map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -2537,6 +2774,7 @@ function startMap({
   }
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    cancelTourOnMap();
     showActions(false);
     if (!noWebgl.hidden) return openFallbackPlace(place);
     cancelMove?.();
@@ -2567,6 +2805,14 @@ function startMap({
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
     myRooms,
+    {
+saved: savedPlaces,
+resolve: {
+resolveStar: (id: string) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels),
+resolveList: resolveSavedId,
+},
+onImported: () => savedPlacesUi?.refreshLabels(),
+},
   );
   renderRoads = (roads, selected) => drawClosedRoads(map, roads, selected, isDark);
   setUpEventLists(selectPlace, road => selectMapped(road, closedButton));
@@ -2703,6 +2949,7 @@ function startMap({
   );
 
   function selectMapped(feature: MappedBuilding | MapResult | RoadClosure, returnFocusTo: HTMLElement = searchInput): void {
+    cancelTourOnMap();
     showActions(false);
     if (!noWebgl.hidden) return openFallbackFeature(feature);
     cancelMove?.();
@@ -2777,6 +3024,7 @@ function startMap({
     } },
     { load: () => loadMapIndex('map-search.json'), choose: selectMapped },
     { all: events, choose(event) {
+      cancelTourOnMap();
       showActions(false);
       rememberHash(formatEventHash(event.id));
       if (noWebgl.hidden) showLocation(searchInput);
@@ -2786,7 +3034,7 @@ function startMap({
   );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
-    (p) => displayPlaceName(p, currentLang), openSavedBuilding,
+    (p) => displayPlaceName(p, currentLang), openSavedBuilding, cancelTourOnMap,
   );
   refreshSavedBuildings();
 
@@ -2975,6 +3223,7 @@ function startMap({
     returnFocusTo: HTMLElement,
     { updateHistory = true, focus = true }: { updateHistory?: boolean; focus?: boolean } = {},
   ): void {
+    cancelTourOnMap();
     hidePlaceNotFound();
     closePopupWithoutHistory();
     closePinCard();

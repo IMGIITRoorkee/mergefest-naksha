@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
   activeOverviewSelection,
   nearestDot,
+  resolveOverviewTap,
   syncOverviewList,
   syncOverviewMarkers,
+  unprojectCampusPoint,
   type OverviewMarker,
 } from '../src/campus-projection.ts';
 import { openCategoryFilters } from '../src/category-filters.ts';
@@ -177,4 +179,17 @@ test('syncOverviewList highlights list members, dims others, respects filters, a
     assert.equal(m.dot.classList.has('list-member'), false);
     assert.equal(m.dot.classList.has('dimmed'), false);
   }
+});
+
+test('resolveOverviewTap drops a pin even on top of a visible dot when drop mode is active', () => {
+  const lib = marker(place('central-library', 'academic', 77.895, 29.865), 100, 120);
+  const tapPoint = { x: 100, y: 120 };
+
+  assert.deepEqual(resolveOverviewTap([lib], tapPoint, 1, false), { type: 'place', dot: lib });
+  assert.equal(resolveOverviewTap([lib], { x: 200, y: 200 }, 1, false), undefined);
+
+  assert.deepEqual(resolveOverviewTap([lib], tapPoint, 1, true), {
+    type: 'drop',
+    point: unprojectCampusPoint(100, 120),
+  });
 });

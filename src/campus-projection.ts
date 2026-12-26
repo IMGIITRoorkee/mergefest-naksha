@@ -1,4 +1,4 @@
-import { CAMPUS_BOUNDS } from './campus.ts';
+import { CAMPUS_BOUNDS, type LngLat } from './campus.ts';
 
 // Local metres from the top left. A constant longitude scale is enough for
 // the campus, and lets the background and place dots use the same coordinates.
@@ -10,7 +10,15 @@ export function projectCampusPoint(lng: number, lat: number): [number, number] {
   return [Math.round((lng - west) * longitudeScale), Math.round((north - lat) * metresPerDegree)];
 }
 
+export function unprojectCampusPoint(x: number, y: number): LngLat {
+  return [west + x / longitudeScale, north - y / metresPerDegree];
+}
+
 export const [campusWidth, campusHeight] = projectCampusPoint(east, south);
+
+export function isInOverview(x: number, y: number): boolean {
+  return x >= 0 && x <= campusWidth && y >= 0 && y <= campusHeight;
+}
 
 /** Keep 100 m of the 200 m campus margin for gates. Centre any axis that fits in full. */
 export function overviewView(width: number, height: number, zoom: number, x: number, y: number) {
@@ -38,6 +46,22 @@ export function nearestDot<T extends { x: number; y: number }>(
     }
   }
   return nearest;
+}
+
+export type OverviewTap<T> =
+  | { type: 'drop'; point: LngLat }
+  | { type: 'place'; dot: T };
+
+/** In drop mode every tap drops a pin, even right on top of a place dot. */
+export function resolveOverviewTap<T extends { x: number; y: number }>(
+  dots: T[],
+  point: { x: number; y: number },
+  scale: number,
+  dropMode: boolean,
+): OverviewTap<T> | undefined {
+  if (dropMode) return { type: 'drop', point: unprojectCampusPoint(point.x, point.y) };
+  const dot = nearestDot(dots, point, scale);
+  return dot ? { type: 'place', dot } : undefined;
 }
 
 export interface OverviewMarker<T = unknown, P extends { properties: { category: string } } = { properties: { id: string; category: string; name: string } }> {
