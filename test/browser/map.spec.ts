@@ -1128,7 +1128,7 @@ test('exports and imports starred places and custom lists as a JSON backup', asy
   await page.getByRole('button', { name: 'List of places' }).click();
   const listDialog = page.getByRole('dialog', { name: 'List of places' });
   const downloadPromise = page.waitForEvent('download');
-  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  await listDialog.getByRole('button', { name: 'Export backup' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^naksha-saved-places-\d{4}-\d{2}-\d{2}\.json$/);
   const filePath = await download.path();
@@ -1136,12 +1136,12 @@ test('exports and imports starred places and custom lists as a JSON backup', asy
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByRole('button', { name: 'List of places' }).click();
-  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeDisabled();
+  await expect(listDialog.getByRole('button', { name: 'Export backup' })).toBeDisabled();
 
   await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
   await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 list and 1 starred place.');
   await expect(listDialog.locator('.my-lists').first()).toContainText('Study spots');
-  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeEnabled();
+  await expect(listDialog.getByRole('button', { name: 'Export backup' })).toBeEnabled();
 });
 
 test('exports and restores a starred mapped building with its name in a fresh browser', async ({ page }) => {
@@ -1159,7 +1159,7 @@ test('exports and restores a starred mapped building with its name in a fresh br
   await page.getByRole('button', { name: 'List of places' }).click();
   const listDialog = page.getByRole('dialog', { name: 'List of places' });
   const downloadPromise = page.waitForEvent('download');
-  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  await listDialog.getByRole('button', { name: 'Export backup' }).click();
   const download = await downloadPromise;
   const filePath = await download.path();
 

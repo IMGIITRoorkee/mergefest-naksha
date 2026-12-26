@@ -3,7 +3,7 @@ import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
 import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type ListedPlace, type Place } from './places.ts';
 import type { BackupResolvers } from './backup.ts';
-import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces, SavedRooms } from './saved-places.ts';
 import { put } from './text.ts';
 
 /**
@@ -22,7 +22,7 @@ export function setUpPlaceList(
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
   myRooms?: MyRooms,
-  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
+  backup?: { saved: SavedPlaces | undefined; savedRooms?: SavedRooms | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -47,20 +47,27 @@ export function setUpPlaceList(
     onChoose(place);
   }
   const myLists = document.createElement('section');
-  const refreshLists = setUpMyLists(myLists, lists, source, choosePlace, {
+  let refreshRooms: (() => void) | undefined;
+  const { refresh: refreshLists, syncExport } = setUpMyLists(myLists, lists, source, choosePlace, {
     available: showOnMap.available,
     show(list) {
       dialog.close();
       showOnMap.show(list);
     },
-  }, printList, backup);
+  }, printList, backup && {
+    ...backup,
+    savedRooms: backup.savedRooms ?? myRooms?.saved,
+    onImported: () => {
+      refreshRooms?.();
+      backup.onImported?.();
+    },
+  });
 
   const saved = document.createElement('div');
   saved.append(myLists);
-  let refreshRooms: (() => void) | undefined;
   if (myRooms) {
     const section = document.createElement('section');
-    refreshRooms = setUpMyRooms(section, myRooms);
+    refreshRooms = setUpMyRooms(section, myRooms, syncExport);
     saved.append(section);
   }
   body.append(saved);

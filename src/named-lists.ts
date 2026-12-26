@@ -1,7 +1,7 @@
 import type { ListedPlace } from './places.ts';
 import { listCardsUrl, listShareUrl } from './list-link.ts';
 import type { BackupResolvers } from './backup.ts';
-import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces, SavedRooms } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
 import { put, say } from './text.ts';
 
@@ -178,8 +178,8 @@ export function setUpMyLists(
   choose: (place: ListedPlace) => void,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
-  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
-): () => void {
+  backup?: { saved: SavedPlaces | undefined; savedRooms?: SavedRooms | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
+): { refresh: () => void; syncExport: () => void } {
   const heading = document.createElement('h3');
   heading.textContent = 'My lists';
   heading.tabIndex = -1;
@@ -193,10 +193,10 @@ export function setUpMyLists(
     backupRow.className = 'my-lists-backup';
     const exportButton = document.createElement('button');
     exportButton.type = 'button';
-    exportButton.textContent = 'Export lists';
+    exportButton.textContent = 'Export backup';
     const importButton = document.createElement('button');
     importButton.type = 'button';
-    importButton.textContent = 'Import lists';
+    importButton.textContent = 'Import backup';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = '.json,application/json';
@@ -212,14 +212,16 @@ export function setUpMyLists(
     };
 
     syncExportButton = () => {
-      const empty = (backup.saved?.list().starred.length ?? 0) === 0 && lists.all().length === 0;
+      const empty = (backup.saved?.list().starred.length ?? 0) === 0
+        && lists.all().length === 0
+        && (backup.savedRooms?.all().length ?? 0) === 0;
       exportButton.disabled = empty;
-      exportButton.title = empty ? 'Star a place or create a list first to export a backup.' : '';
+      exportButton.title = empty ? 'Star a place, save a room or create a list first to export a backup.' : '';
     };
 
     exportButton.addEventListener('click', async () => {
       const module = await loadBackup().catch(() => undefined);
-      if (module) setStatus(module.downloadBackup(backup.saved, lists));
+      if (module) setStatus(module.downloadBackup(backup.saved, lists, backup.savedRooms));
       else setStatus("Couldn't export. Check your connection and try again.", true);
     });
 
@@ -233,7 +235,7 @@ export function setUpMyLists(
       if (!file) return;
       const module = await loadBackup().catch(() => undefined);
       if (!module) return setStatus("Couldn't import. Check your connection and try again.", true);
-      const result = await module.importBackupFile(file, backup.resolve, backup.saved, lists);
+      const result = await module.importBackupFile(file, backup.resolve, backup.saved, lists, backup.savedRooms);
       if (!result.ok) return setStatus(result.error, true);
       renderLists();
       backup.onImported?.();
@@ -340,5 +342,5 @@ export function setUpMyLists(
       return details;
     }));
   }
-  return renderLists;
+  return { refresh: renderLists, syncExport: () => syncExportButton?.() };
 }
