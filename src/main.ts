@@ -2767,10 +2767,16 @@ function startMap({
       openPopup(result.nearest.value, map.getCanvas());
     }
   });
-  map.on('mousemove', (event) => {
+  const hasPointerFeatureAt = (point: ScreenPoint): boolean => {
     const layers = ['places', ...CLOSED_ROAD_LAYERS].filter((id) => map.getLayer(id));
-    const overInteractive = layers.length > 0 && map.queryRenderedFeatures([event.point.x, event.point.y], { layers }).length > 0;
-    map.getCanvas().style.cursor = overInteractive ? 'pointer' : '';
+    return layers.length > 0 && map.queryRenderedFeatures([point.x, point.y], { layers }).length > 0;
+  };
+  map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
+  map.on('mouseleave', 'places', (event) => {
+    if (!hasPointerFeatureAt(event.point)) map.getCanvas().style.cursor = '';
+  });
+  map.on('mousemove', (event) => {
+    map.getCanvas().style.cursor = hasPointerFeatureAt(event.point) ? 'pointer' : '';
   });
   // A press close to a place's dot is meant for the dot, not for a pin.
   const DOT_HIT_PX = 12;
