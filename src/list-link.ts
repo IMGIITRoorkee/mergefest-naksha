@@ -5,7 +5,12 @@ export interface SharedList {
   name: string;
   placeIds: string[];
   skipped: number;
+  /** The building list couldn't load, so the buildings that need it can't be shown yet. */
+  failed?: boolean;
 }
+
+// Only a building's id has "/", and an app can unescape it, so everything else ends the name.
+const LIST_CONTENT = /^(.*?)\/((?:building\/(?:way|relation)\/|[^/])*)$/;
 
 /** Builds "#list=First%20week/main-building,sbi". A "/" or "," in the name is escaped. */
 export function formatListHash(name: string, placeIds: readonly string[]): string {
@@ -23,12 +28,12 @@ export function resolveListLink(
   const value = hash.replace(/^#/, '').trim();
   if (!value.startsWith(LIST_HASH_PREFIX)) return undefined;
   const content = value.slice(LIST_HASH_PREFIX.length);
-  // Ids never contain "/", so this also reads a link whose name an app has unescaped.
-  const slash = content.lastIndexOf('/');
-  if (slash < 0) return {};
+  // This also reads a link whose name an app has unescaped.
+  const parts = LIST_CONTENT.exec(content);
+  if (!parts) return {};
   try {
-    const name = decodeURIComponent(content.slice(0, slash)).trim();
-    const ids = decodeURIComponent(content.slice(slash + 1)).split(',').map((id) => id.trim()).filter(Boolean);
+    const name = decodeURIComponent(parts[1]!).trim();
+    const ids = decodeURIComponent(parts[2]!).split(',').map((id) => id.trim()).filter(Boolean);
     if (!name || !ids.length) return {};
     const found = [...new Set(ids)].map(resolve);
     const placeIds = [...new Set(found.filter((id) => id !== undefined))];
@@ -51,11 +56,16 @@ export function listShareUrl(
   return `${location.origin}${path}${formatListHash(name, placeIds)}`;
 }
 
-/** "First week · 8 places", then how many the filters hide or the map no longer has. */
-export function listNoteText({ name, placeIds, skipped }: SharedList, shown = placeIds.length): string {
+/**
+ * "First week · 8 places", then how many the filters hide, haven't loaded or the map no longer has.
+ * `found` counts the ones that have loaded, and `shown` the ones of those that the filters show.
+ */
+export function listNoteText({ name, placeIds, skipped, failed }: SharedList, shown = placeIds.length, found = placeIds.length): string {
   const count = (total: number) => `${total} ${total === 1 ? 'place' : 'places'}`;
   const parts = [name, count(placeIds.length)];
-  const hidden = placeIds.length - shown;
+  const waiting = placeIds.length - found;
+  if (waiting) parts.push(failed ? `${waiting} couldn't load, open the list again to retry` : `loading ${waiting} more…`);
+  const hidden = found - shown;
   if (hidden > 0) parts.push(`${hidden} hidden by your filters`);
   if (skipped > 0) parts.push(`${count(skipped)} skipped, no longer on the map`);
   return parts.join(' · ');

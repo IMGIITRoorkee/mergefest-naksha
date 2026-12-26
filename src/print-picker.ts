@@ -1,5 +1,6 @@
 import { CATEGORIES } from './categories.ts';
-import { groupPlaces, type Place } from './places.ts';
+import { groupPlaces, type ListedBuilding, type ListedPlace, type Place } from './places.ts';
+import { OTHER_BUILDINGS } from './print-index.ts';
 import { langOf } from './text.ts';
 
 function addOption(parent: HTMLElement, text: string): { input: HTMLInputElement; labelText: Text } {
@@ -28,9 +29,9 @@ function linkGroup(toggle: HTMLInputElement, children: HTMLInputElement[]): () =
 export function createPrintPicker(
   places: Place[],
   onPrint: (ids: Set<string>) => void,
-  placeLabel: (place: Place) => string = (place) => place.properties.name,
+  placeLabel: (place: ListedPlace) => string = (place) => place.properties.name,
   getFilteredIds?: () => ReadonlySet<string> | undefined,
-): (selectedIds?: ReadonlySet<string>) => void {
+): (selectedIds?: ReadonlySet<string>, buildings?: ListedBuilding[], note?: string) => void {
   const dialog = document.querySelector<HTMLDialogElement>('#print-picker')!;
   const all = dialog.querySelector('input')!;
   const matchFilters = dialog.querySelector<HTMLButtonElement>('.print-match-filters');
@@ -41,6 +42,9 @@ export function createPrintPicker(
   const inputs: HTMLInputElement[] = [];
   const optionRows: { place: Place; labelText: Text }[] = [];
   let filteredIds: ReadonlySet<string> | undefined;
+  let note = '';
+  // The list's buildings that aren't in the directory. Made again each time, as only some lists have them.
+  let others: { group: HTMLElement; count: number; update: () => void } | undefined;
   const updates = groupPlaces(places).map(({ category, places }) => {
     const { label, color, darkColor } = CATEGORIES[category];
     const group = document.createElement('div');
@@ -61,10 +65,31 @@ export function createPrintPicker(
   });
   updates.push(linkGroup(all, inputs));
 
+  function showOthers(buildings: ListedBuilding[]): void {
+    if (others) {
+      others.group.remove();
+      inputs.length -= others.count;
+      others = undefined;
+    }
+    if (!buildings.length) return;
+    const group = document.createElement('div');
+    const { input: toggle } = addOption(group, OTHER_BUILDINGS);
+    toggle.parentElement!.className = 'legend-item';
+    const children = buildings.map((building) => {
+      const { input } = addOption(group, placeLabel(building));
+      input.value = building.properties.id;
+      return input;
+    });
+    list.append(group);
+    inputs.push(...children);
+    others = { group, count: children.length, update: linkGroup(toggle, children) };
+  }
+
   function sync(): void {
+    others?.update();
     for (const update of updates) update();
     const n = inputs.filter((input) => input.checked).length;
-    count.textContent = n + (n === 1 ? ' place selected' : ' places selected');
+    count.textContent = n + (n === 1 ? ' place selected' : ' places selected') + note;
     print.disabled = n === 0;
   }
 
@@ -81,8 +106,10 @@ export function createPrintPicker(
     onPrint(ids);
   });
 
-  return (selectedIds?: ReadonlySet<string>) => {
+  return (selectedIds, buildings = [], newNote = '') => {
     if (dialog.open) return;
+    note = newNote;
+    showOthers(buildings);
     for (const { place, labelText } of optionRows) {
       labelText.data = placeLabel(place);
       if (labelText.parentElement) labelText.parentElement.lang = langOf(labelText.data);

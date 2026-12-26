@@ -77,6 +77,7 @@ for (const view of ['map', 'text view'] as const) {
     await expect(place.locator('th')).toHaveText([/वार$/, /वार$/, /वार$/, /वार$/, /वार$/, /वार$/, /वार$/]);
     await expect(place.getByRole('button', { name: 'महात्मा गाँधी केन्द्रीय पुस्तकालय को तारांकित करें' })).toBeVisible();
     await expect(place.getByRole('button', { name: 'सूची में जोड़ें' })).toBeVisible();
+    if (view === 'map') await expect(place.getByRole('button', { name: 'मानचित्र पर सुधारें' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
 
     await switchLanguage(page);
@@ -128,6 +129,43 @@ for (const view of ['map', 'text view'] as const) {
   });
 }
 
+for (const view of ['map', 'text view'] as const) {
+  test(`a building from a shared list opens in Hindi in the ${view}`, async ({ page }) => {
+    if (view === 'text view') await withoutMap(page);
+    const ring = [[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]];
+    await page.route('**/buildings.json', route => route.fulfill({
+      json: [{ name: 'Bose Block', osm: 'way/12', geometry: { type: 'Polygon', coordinates: [ring] } }],
+    }));
+    await page.addInitScript(() => localStorage.setItem('language', 'hi'));
+    await page.goto(`/#list=Trip/${encodeURIComponent('building/way/12')},sbi`);
+    await expect(toggle(page)).toHaveText('English');
+    const building = page.getByRole('button', { name: 'Bose Block' }).first();
+    await expect(building).toBeVisible();
+    expect(await wrongLanguage(page)).toEqual([]);
+    await building.click();
+    const card = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-pin');
+    await expect(card.getByRole('button', { name: 'सूची में जोड़ें' })).toBeVisible();
+    expect(await wrongLanguage(page)).toEqual([]);
+    await switchLanguage(page);
+    await expect(card.getByRole('button', { name: 'Add to list' })).toBeVisible();
+    expect(await wrongLanguage(page)).toEqual([]);
+  });
+
+  test(`a time picked under Open at shows its hours in Hindi in the ${view}`, async ({ page }) => {
+    if (view === 'text view') await withoutMap(page);
+    await page.addInitScript(() => localStorage.setItem('language', 'hi'));
+    await page.goto('/?time=2027-01-26T10:00+05:30#central-library');
+    const hours = page.locator(view === 'map' ? '.maplibregl-popup .place-hours' : '#no-webgl-place-details .place-hours');
+    await expect(hours).toHaveText(/[\u0900-\u097f]/);
+    expect(await wrongLanguage(page)).toEqual([]);
+    const hindi = await hours.innerText();
+    await switchLanguage(page);
+    await expect(hours).toHaveText(/^[^\u0900-\u097f]+$/);
+    await switchLanguage(page);
+    await expect(hours).toHaveText(hindi);
+  });
+}
+
 test('the Hindi only loads when someone wants it, and is there again on the next visit', async ({ page }) => {
   await page.goto('/');
   await expect(toggle(page)).toHaveText('हिन्दी');
@@ -141,7 +179,7 @@ test('the Hindi only loads when someone wants it, and is there again on the next
   expect(loads).toBe(1);
 
   await page.reload();
-  await expect(page.locator('#more-button')).toHaveText('और');
+  await expect(page.locator('#more-button')).toHaveText('और देखें');
   await expect(page.getByRole('combobox')).toHaveAttribute('placeholder', 'स्थान खोजें');
 });
 
@@ -165,7 +203,7 @@ test('if the Hindi cannot load, the page stays in English and pressing the butto
 test('search results and the note on the map are in Hindi', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('language', 'hi'));
   await page.goto('/');
-  await expect(page.locator('#more-button')).toHaveText('और');
+  await expect(page.locator('#more-button')).toHaveText('और देखें');
   const search = page.getByRole('combobox');
   await search.fill('hostel');
   await expect(page.locator('#place-search-status')).toHaveText(/^\d+ परिणाम$/);

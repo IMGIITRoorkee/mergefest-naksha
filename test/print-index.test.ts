@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Category } from '../src/categories.ts';
-import type { Place } from '../src/places.ts';
+import type { ListedBuilding, Place } from '../src/places.ts';
 import { numberPlaces, numberSelectedPlaces } from '../src/print-index.ts';
 
 function place(name: string, category: Category): Place {
@@ -23,7 +23,7 @@ test('selection skips empty categories and renumbers in index order without chan
     place('Office', 'services'), place('LHC', 'academic')];
   const original = structuredClone(places);
   const groups = numberSelectedPlaces(places, new Set(['pool', 'library', 'lhc']));
-  assert.deepEqual(groups.map((group) => group.category), ['academic', 'sports']);
+  assert.deepEqual(groups.map((group) => group.label), ['Academic', 'Sports']);
   assert.deepEqual(groups.flatMap((group) => group.places.map(({ number, place }) => [number, place.properties.id])),
     [[1, 'lhc'], [2, 'library'], [3, 'pool']]);
   assert.deepEqual(places, original);
@@ -34,7 +34,22 @@ test('empty, single and full selections are independent across prints', () => {
   const places = [place('Library', 'academic'), pool];
   assert.deepEqual(numberSelectedPlaces(places, new Set()), []);
   assert.deepEqual(numberSelectedPlaces(places, new Set(['pool'])), [
-    { category: 'sports', places: [{ number: 1, place: pool }] },
+    { label: 'Sports', places: [{ number: 1, place: pool }] },
   ]);
   assert.deepEqual(numberSelectedPlaces(places, new Set(['pool', 'library'])), numberPlaces(places));
+});
+
+test('buildings outside the directory are numbered last, under their own heading', () => {
+  const geometry = { type: 'Polygon' as const, coordinates: [] };
+  const block: ListedBuilding = {
+    properties: { id: 'building/way/12', name: 'Bose Block' },
+    geometry: { type: 'Point', coordinates: [77.896, 29.866] },
+    building: { osm: 'way/12', name: 'Bose Block', geometry },
+  };
+  const places = [block, place('Pool', 'sports'), place('Library', 'academic')];
+  const groups = numberSelectedPlaces(places, new Set(['pool', 'building/way/12']));
+  assert.deepEqual(groups.map(({ label, places }) => [label, ...places.map(({ number, place }) => `${number}. ${place.properties.name}`)]), [
+    ['Sports', '1. Pool'],
+    ['Other buildings', '2. Bose Block'],
+  ]);
 });

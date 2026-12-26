@@ -63,7 +63,7 @@ export const hi: Text = {
   searchHint: 'नाम या प्रचलित नाम',
   clearSearch: 'खोज मिटाएँ',
   matchingPlaces: 'मिलते-जुलते स्थान',
-  more: 'और',
+  more: 'और देखें',
   openNow: 'अभी खुले',
   openAt: 'समय चुनें…',
   listOfPlaces: 'स्थानों की सूची',
@@ -158,6 +158,7 @@ export const hi: Text = {
   photoBy: (name) => `फ़ोटो: ${name}, CC BY-SA 4.0`,
   nearby: 'आस-पास',
   near: (meters, direction) => `लगभग ${meters} मी ${DIRECTION[direction]} में`,
+  correctOnMap: 'मानचित्र पर सुधारें',
   report: 'यहाँ कुछ गलत है? (GitHub ↗)',
   notice: 'सूचना',
 

@@ -130,6 +130,7 @@ export const en = {
   photoBy: (name: string) => `Photo: ${name}, CC BY-SA 4.0`,
   nearby: 'Nearby',
   near: (meters: number, direction: Direction) => `about ${meters} m ${direction}`,
+  correctOnMap: 'Correct on map',
   report: 'Something wrong here? (GitHub ↗)',
   notice: 'Notice',
 
