@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { savedPin, savedPinId } from '../src/dropped-pin.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
 import {
   BACKUP_VERSION,
@@ -278,4 +279,32 @@ test('reports clearly when localStorage is blocked and backup contains starred p
     importedLists: 1,
     skipped: 0,
   });
+});
+
+test('starred pins are exported and imported with their names, and one outside the map is skipped', () => {
+  const resolveStar = (id: string) => {
+    const pin = savedPin(id);
+    return pin ? savedPinId(pin) : id === 'central-library' ? id : undefined;
+  };
+  const resolveList = (id: string) => (id === 'central-library' ? id : undefined);
+  const open = () => {
+    const storage = memoryStorage();
+    return { saved: openSavedPlaces(resolveStar, () => storage)!, lists: openNamedPlaceLists(resolveList, () => storage) };
+  };
+  const from = open();
+  from.saved.toggleStar('pin=CPM235JP5M', 'Registration desk');
+  from.saved.toggleStar('central-library');
+  from.saved.toggleStar('pin=CPM235JP5L');
+  const backup = exportSavedBackup(from.saved, from.lists);
+  backup.starred.push('pin=39J49LL8T4');
+
+  const to = open();
+  // This phone has its own name for the last spot.
+  to.saved.toggleStar('pin=CPM235JP5L', 'Tea');
+  const result = importSavedBackup(JSON.stringify(backup), { resolveStar, resolveList }, to.saved, to.lists);
+  assert.ok(result.ok);
+  assert.equal(result.message, 'Imported 2 starred places (1 unknown place skipped).');
+  assert.deepEqual(to.saved.list().starred, ['pin=CPM235JP5L', 'pin=CPM235JP5M', 'central-library']);
+  assert.equal(to.saved.nameOf('pin=CPM235JP5M'), 'Registration desk');
+  assert.equal(to.saved.nameOf('pin=CPM235JP5L'), 'Tea');
 });

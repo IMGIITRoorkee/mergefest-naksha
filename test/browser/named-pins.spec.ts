@@ -84,4 +84,51 @@ for (const view of ['map', 'directory'] as const) {
     await page.evaluate((hash) => { location.hash = hash; }, `#pin=${code}/%E0%A4`);
     await expect(card.getByRole('heading')).toHaveText('Dropped pin');
   });
+
+  test(`a starred pin is kept, renamed and removed with the keyboard in the ${view}`, async ({ page }) => {
+    if (view === 'directory') await withoutMap(page);
+    const card = page.locator('.dropped-pin-card');
+    const starred = page.getByRole('list', { name: 'Starred places' });
+    const chip = (label: string) => starred.getByRole('button', { name: label, exact: true });
+
+    // Opening a link saves nothing.
+    await page.goto(named);
+    await expect(card.getByRole('heading', { name })).toBeVisible();
+    await expect(page.locator('#saved-places')).toBeHidden();
+    await card.getByRole('button', { name: `Add ${name} to starred` }).press('Enter');
+    await expect(chip(name)).toBeVisible();
+
+    // The query makes it load the page again. The chip opens the same spot with the same name.
+    await page.goto('/?date=2026-12-26');
+    await expect(card).toBeHidden();
+    await chip(name).press('Enter');
+    await expect(card.getByRole('heading', { name })).toBeVisible();
+    await expect(card).toContainText('CPM 235J P5M');
+    await expect(page).toHaveURL(new RegExp(`${named.slice(1)}$`));
+
+    await card.getByRole('button', { name: 'Change name' }).press('Enter');
+    await card.getByLabel('Pin name (optional)').fill('Tea stall');
+    await page.keyboard.press('Enter');
+    await expect(chip('Tea stall')).toBeVisible();
+    await expect(starred.getByRole('listitem')).toHaveCount(1);
+    await expect(card.getByRole('button', { name: 'Remove Tea stall from starred' })).toHaveText('★ Starred');
+
+    // Without a name, the chip shows the DIGIPIN.
+    await card.getByRole('button', { name: 'Change name' }).press('Enter');
+    await card.getByLabel('Pin name (optional)').fill('');
+    await page.keyboard.press('Enter');
+    await expect(chip('CPM 235J P5M')).toBeVisible();
+
+    // Someone else's name for the spot doesn't change yours, and the spot is already starred.
+    await page.evaluate((hash) => { location.hash = hash; }, `#pin=${code}/Coffee`);
+    await expect(card.getByRole('button', { name: 'Remove Coffee from starred' })).toBeVisible();
+    await expect(chip('CPM 235J P5M')).toBeVisible();
+
+    // The pin and its star are removed separately.
+    await card.getByRole('button', { name: 'Remove pin' }).press('Enter');
+    await expect(card).toBeHidden();
+    await expect(chip('CPM 235J P5M')).toBeVisible();
+    await starred.getByRole('button', { name: 'Remove CPM 235J P5M from starred' }).press('Enter');
+    await expect(page.locator('#saved-places')).toBeHidden();
+  });
 }
