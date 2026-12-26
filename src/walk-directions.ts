@@ -5,7 +5,6 @@ import type {
 } from 'maplibre-gl';
 import type { Closure } from './closures.ts';
 import type { LngLat } from './campus.ts';
-import type { Language } from './i18n.ts';
 import type { Place } from './places.ts';
 import { createWalkPanel, type WalkPanelController, type WalkPanelOptions } from './walk-panel.ts';
 
@@ -18,7 +17,6 @@ interface MapRuntime {
 export interface WalkDirectionsOptions {
   places: readonly Place[];
   closures: readonly Closure[];
-  getLanguage: () => Language;
   getPlaceName: (place: Place) => string;
   getNow: () => number;
   isDark: () => boolean;

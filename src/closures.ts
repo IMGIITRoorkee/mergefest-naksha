@@ -1,6 +1,7 @@
 import { campusSegmentParts, distanceToCampusBoundary, type LngLat } from './campus.ts';
 import { byTime, formatDay, formatEventTime, formatTime, isHttpsLink, isRealDateTime, istDay, istMidnight, type CampusEvent } from './events.ts';
 import type { Place } from './places.ts';
+import { en, type Text } from './text-en.ts';
 
 type Notice = Omit<CampusEvent, 'id' | 'place'> & { reason: string };
 export type RoadClosure = Notice & { line: LngLat[]; place?: never };
@@ -76,15 +77,16 @@ export function checkClosures(data: unknown, placeIds: ReadonlySet<string>): str
 }
 
 /** "6:00 pm" on the day shown, or "Mon, 21 Dec, 6:00 pm" on another day. */
-function timeOnDay(iso: string, day: string): string {
-  return istDay(Date.parse(iso)) === day ? formatTime(iso) : `${formatDay(istDay(Date.parse(iso)))}, ${formatTime(iso)}`;
+function timeOnDay(iso: string, day: string, text: Text = en): string {
+  const time = formatTime(iso, text);
+  return istDay(Date.parse(iso)) === day ? time : `${formatDay(istDay(Date.parse(iso)), text)}, ${time}`;
 }
 
 /** "Closed until 6:00 pm", "Closed from 6:00 pm" before it starts, or the whole time when previewing another day (`now` null). */
-export function closedNote(closure: Closure, now: number | null): string {
-  if (now === null) return `Closed ${formatEventTime(closure)}`;
+export function closedNote(closure: Closure, now: number | null, text: Text = en): string {
+  if (now === null) return text.closedDuring(formatEventTime(closure, false, text));
   const today = istDay(now);
-  return Date.parse(closure.start) > now ? `Closed from ${timeOnDay(closure.start, today)}` : `Closed until ${timeOnDay(closure.end, today)}`;
+  return Date.parse(closure.start) > now ? text.closedFrom(timeOnDay(closure.start, today, text)) : text.closedUntil(timeOnDay(closure.end, today, text));
 }
 
 /** The heading of the list, which says which day it shows. */
@@ -178,4 +180,4 @@ export function venueClosedWarnings(events: readonly CampusEvent[], closures: re
 }
 
 /** What the list of closures says: see `ListText` in today-list.ts. */
-export const closedText = { label: 'Closed', heading: closedHeading, rows: closureRows, onDay: closuresOnDay };
+export const closedText = { heading: closedHeading, rows: closureRows, onDay: closuresOnDay };

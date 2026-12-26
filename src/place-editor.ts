@@ -6,7 +6,9 @@ import { nameToId, type Place } from './places.ts';
 import markup from './place-editor.html?raw';
 import './place-editor.css';
 
-export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () => void): void {
+export function openPlaceEditor(
+  map: MapLibreMap, places: Place[], onClose: () => void, initialPlaceId?: string,
+): void {
   const editor = document.createElement('aside');
   editor.id = 'place-editor';
   editor.setAttribute('aria-label', 'Place editor');
@@ -25,8 +27,11 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   const useSaved = get<HTMLButtonElement>('#use-saved');
   const original = get<HTMLSelectElement>('#original');
   const name = get<HTMLInputElement>('#name');
+  const nameHi = get<HTMLInputElement>('#name_hi');
   const id = get<HTMLInputElement>('#id');
   const category = get<HTMLSelectElement>('#category');
+  const aliases = get<HTMLInputElement>('#aliases');
+  const openingHours = get<HTMLInputElement>('#opening_hours');
   const source = get<HTMLSelectElement>('#source');
   const osm = get<HTMLInputElement>('#osm');
   const confirmed = get<HTMLInputElement>('#confirmed');
@@ -46,7 +51,8 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
 
   function draft(): PlaceDraft {
     return {
-      original: selected, name: name.value, id: id.value, category: category.value,
+      original: selected, name: name.value, name_hi: nameHi.value, id: id.value, category: category.value,
+      aliases: aliases.value, opening_hours: openingHours.value,
       source: source.value, osm: osm.value, confirmed: confirmed.checked, pin,
     };
   }
@@ -67,7 +73,7 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   }
 
   function showErrors(errors: Partial<Record<keyof PlaceDraft, string>>): void {
-    for (const field of [original, centre, name, category, id, source, osm, confirmed]) {
+    for (const field of [original, centre, name, nameHi, category, id, aliases, openingHours, source, osm, confirmed]) {
       const message = errors[field.id as keyof PlaceDraft];
       const errorId = 'error-' + field.id;
       editor.querySelector('#' + errorId)?.remove();
@@ -118,10 +124,13 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     original.value = d.original;
     get('h2').textContent = d.original ? 'Correct a place' : 'Add a place';
     name.value = d.name;
+    nameHi.value = d.name_hi;
     id.value = d.id;
     id.readOnly = !!d.original;
     automaticId = !d.original && d.id === nameToId(d.name);
     category.value = d.category;
+    aliases.value = d.aliases;
+    openingHours.value = d.opening_hours;
     source.value = d.source;
     osm.value = d.osm;
     get('#osm-field').hidden = source.value !== 'osm' && !osm.value;
@@ -137,8 +146,10 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     conflictMessage.textContent = current ? 'Another tab saved a different version of this draft.'
       : 'Another tab discarded this draft.';
     savedVersion.textContent = current ? [
-      current.name || 'Unnamed place', !current.original && current.id,
+      current.name || 'Unnamed place', current.name_hi, !current.original && current.id,
       CATEGORIES[current.category as keyof typeof CATEGORIES]?.label,
+      current.aliases && `Nicknames: ${current.aliases}`,
+      current.opening_hours && `Hours: ${current.opening_hours}`,
       current.pin ? `${current.pin[1].toFixed(6)}° N, ${current.pin[0].toFixed(6)}° E` : 'No pin',
       current.source === 'visit' ? 'Personal visit' : current.source === 'osm' ? 'OpenStreetMap' : 'No source',
       current.osm, current.confirmed && 'Source confirmed',
@@ -368,7 +379,10 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   get('#close-editor').onclick = close;
   document.addEventListener('keydown', escape);
   window.addEventListener('storage', syncDrafts);
-  select(drafts.latest?.original ?? '');
+  const startId = initialPlaceId && places.some(p => p.properties.id === initialPlaceId)
+    ? initialPlaceId
+    : drafts.latest?.original ?? '';
+  select(startId);
   void drafts.ready.then(() => { if (!drafts.available && editor.isConnected) report(''); });
   original.focus();
 }

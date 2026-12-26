@@ -390,6 +390,11 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   padding: 3px 10px;
 }
 
+/* Keeps the subtitle clear of the More button. */
+.map-tools:not(.compact) .title-card h1 + p {
+  padding-right: 88px;
+}
+
 #title-panel:not([hidden]) {
   display: contents;
 }
@@ -964,6 +969,13 @@ body.walk-directions-open .walk-search input {
   box-shadow: 0 4px 24px rgb(0 0 0 / 0.3);
 }
 
+#about-panel::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#about-panel a {
+  color: var(--navy);
+}
 /* Only while open: setting display on a closed dialog would show it. */
 .place-list[open] {
   display: flex;
@@ -1143,8 +1155,12 @@ body.walk-directions-open .walk-search input {
 }
 
 .list-management button,
+.list-management a.list-cards-link,
 .list-name-form button,
 .new-list {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   margin-right: 6px;
   padding: 4px 10px;
@@ -1153,6 +1169,7 @@ body.walk-directions-open .walk-search input {
   background: var(--surface);
   color: var(--navy);
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -1221,20 +1238,47 @@ body.walk-directions-open .walk-search input {
   overflow-wrap: anywhere;
 }
 
-.place-report {
-  display: inline-block;
+.place-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   margin-top: 8px;
+}
+
+.place-report,
+.place-correct {
+  display: inline-block;
   font-size: 12px;
   color: var(--muted);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.place-report:hover {
+.place-report {
+  margin-top: 8px;
+}
+
+.place-footer .place-report {
+  margin-top: 0;
+}
+
+.place-correct {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.place-report:hover,
+.place-correct:hover {
   color: var(--navy);
 }
 
-.place-report:focus-visible {
+.place-report:focus-visible,
+.place-correct:focus-visible {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
   border-radius: 2px;
@@ -1351,6 +1395,12 @@ body.walk-directions-open .walk-search input {
   cursor: pointer;
 }
 
+a.place-share-button {
+  box-sizing: border-box;
+  line-height: 20px;
+  text-decoration: none;
+}
+
 .place-share-button:hover {
   background: var(--hover);
 }
@@ -1435,6 +1485,37 @@ body.walk-directions-open .walk-search input {
   opacity: 0.4;
 }
 
+/* A building in the list on the map. The dot is in the middle, so the map can place it by its centre. */
+.list-building {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  padding: 0;
+  background: radial-gradient(circle, #4a5560 6px, #fff 7px 8px, transparent 9px);
+  cursor: pointer;
+}
+
+[data-theme='dark'] .list-building {
+  background-image: radial-gradient(circle, #b4bec8 6px, #14181d 7px 8px, transparent 9px);
+}
+
+.list-building span {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 132px;
+}
+
+.fallback-label,
+.list-building {
+  color: var(--ink);
+  font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-shadow: 0 1px 2px var(--surface), 1px 0 2px var(--surface), 0 -1px 2px var(--surface),
+    -1px 0 2px var(--surface);
+}
+
 .fallback-label {
   position: absolute;
   top: 0;
@@ -1442,12 +1523,8 @@ body.walk-directions-open .walk-search input {
   width: max-content;
   max-width: 132px;
   text-align: center;
-  color: var(--ink);
-  font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
   overflow-wrap: anywhere;
   pointer-events: none;
-  text-shadow: 0 1px 2px var(--surface), 1px 0 2px var(--surface), 0 -1px 2px var(--surface),
-    -1px 0 2px var(--surface);
 }
 
 .title-card button[hidden] {
@@ -1617,7 +1694,8 @@ body.walk-directions-open .walk-search input {
   overflow-wrap: anywhere;
 }
 
-.title-card .search-note button {
+.title-card .search-note button,
+.title-card .search-note a {
   flex: none;
   color: var(--navy);
   font-size: 13px;
@@ -2001,7 +2079,7 @@ body.walk-directions-open .walk-search input {
 }
 
 .weekly-hours [aria-current] th::after {
-  content: ' · Today';
+  content: ' · ' attr(data-today);
   font-size: 11px;
 }
 
@@ -2025,7 +2103,8 @@ body.walk-directions-open .walk-search input {
     line-height: 16px;
   }
 
-  .place:has(.weekly-hours[open]) .place-report {
+  .place:has(.weekly-hours[open]) .place-report,
+  .place:has(.weekly-hours[open]) .place-footer {
     margin-top: 3px;
   }
 

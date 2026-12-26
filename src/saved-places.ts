@@ -1,4 +1,6 @@
+import { pinLabel, savedPin, savedPinId, type DroppedPin } from './dropped-pin.ts';
 import type { Place } from './places.ts';
+import { put, say, text } from './text.ts';
 
 export const RECENT_LIMIT = 5;
 const SAVED_PLACES = 'naksha.saved-places.v1';
@@ -29,11 +31,11 @@ interface SavedIds {
 }
 
 interface SavedData extends SavedIds {
-  /** What to call the saved buildings before their list has loaded. Places aren't in here. */
+  /** The names of starred pins, and what to call saved buildings before their list has loaded. */
   names: Record<string, string>;
 }
 
-function savedNames(value: unknown): Record<string, string> {
+export function savedNames(value: unknown): Record<string, string> {
   if (typeof value !== 'object' || value === null) return {};
   return Object.fromEntries(Object.entries(value).filter(([, name]) => typeof name === 'string' && name.trim()));
 }
@@ -42,18 +44,20 @@ export interface SavedPlaces {
   /** What to show as chips. A starred place isn't repeated among the recent ones. */
   list(): SavedIds;
   isStarred(id: string): boolean;
-  /** `name` is only for a building that isn't in the directory. */
+  /** `name` is only for a pin, or a building that isn't in the directory. */
   toggleStar(id: string, name?: string): void;
   opened(id: string, name?: string): void;
   clearRecent(): void;
-  /** The name a building was saved with. */
+  /** The name a building or pin was saved with. */
   nameOf(id: string): string | undefined;
+  /** Changes the name of a starred pin, or takes it away. */
+  rename(id: string, name: string | undefined): void;
   /** Saves the current names, and drops what `resolve` now says is gone. */
   updateNames(current: (id: string) => string | undefined): void;
 }
 
 /**
- * Starred and recently opened places and buildings, kept only in this browser.
+ * Starred places, buildings and pins, and recently opened places and buildings, kept only in this browser.
  * `resolve` gives the current id, or undefined if it's gone.
  * Returns undefined when storage is blocked or full.
  */
@@ -124,6 +128,12 @@ export function openSavedPlaces(
       write({ ...read(), recent: [] });
     },
     nameOf: (id) => read().names[id],
+    rename(id, name) {
+      const data = read();
+      if (!data.starred.includes(id)) return;
+      const { [id]: _, ...names } = data.names;
+      write({ ...data, names: name ? { ...names, [id]: name } : names });
+    },
     updateNames(current) {
       const data = read();
       const names = Object.fromEntries(Object.entries(data.names).map(([id, name]) => [id, current(id) ?? name]));
@@ -368,7 +378,9 @@ export interface SavedPlacesUi {
   /** Call when the details of a place or building open. */
   opened(target: Place | SavedBuilding): void;
   /** A star button for what's open. Only the last one made is kept up to date. */
-  createStarButton(target: Place | SavedBuilding): HTMLButtonElement;
+  createStarButton(target: Place | SavedBuilding | DroppedPin): HTMLButtonElement;
+  /** Call when a pin gets another name. Its chip follows if it's starred. */
+  pinRenamed(pin: DroppedPin): void;
   /** Redraws the chips when the display language changes or the buildings have loaded. */
   refreshLabels(): void;
 }
@@ -381,7 +393,8 @@ export function setUpSavedPlaces(
   onChoose: (place: Place, chip: HTMLButtonElement) => void,
   focusWhenEmpty: () => HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
-  onChooseBuilding?: (id: string, chip: HTMLButtonElement) => void,
+  /** For a starred pin, or a building that isn't in the directory. */
+  onChooseOther?: (id: string, chip: HTMLButtonElement) => void,
   /** Called first on any press of a chip or star, which takes the map over from the campus tour. */
   onInteract: () => void = () => {},
 ): SavedPlacesUi | undefined {
@@ -394,28 +407,32 @@ export function setUpSavedPlaces(
 
   function labelOf(id: string): string {
     const place = placesById.get(id);
-    return place ? getPlaceName(place) : saved!.nameOf(id) ?? 'Mapped building';
+    if (place) return getPlaceName(place);
+    const name = saved!.nameOf(id);
+    const pin = savedPin(id, name);
+    return pin ? pinLabel(pin) : name ?? 'Mapped building';
   }
 
-  function describe(target: Place | SavedBuilding): SavedBuilding {
+  function describe(target: Place | SavedBuilding | DroppedPin): SavedBuilding {
+    if ('code' in target) return { id: savedPinId(target), label: pinLabel(target) };
     return 'properties' in target ? { id: target.properties.id, label: getPlaceName(target) } : target;
   }
 
-  /** Only a building's name has to be saved, as a place's comes with the page. */
-  function nameToSave(target: Place | SavedBuilding): string | undefined {
+  /** A place's name comes with the page, so only the others have to be saved. */
+  function nameToSave(target: Place | SavedBuilding | DroppedPin): string | undefined {
+    if ('code' in target) return target.name;
     return 'properties' in target ? undefined : target.label;
   }
 
-  function createList(label: string): HTMLUListElement {
+  function createList(key: 'starredPlaces' | 'recentPlaces'): HTMLUListElement {
     const list = document.createElement('ul');
     // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
     list.setAttribute('role', 'list');
-    list.setAttribute('aria-label', label);
-    return list;
+    return say(list, (text) => text[key], 'aria-label');
   }
 
-  const starredList = createList('Starred places');
-  const recentList = createList('Recent places');
+  const starredList = createList('starredPlaces');
+  const recentList = createList('recentPlaces');
   const scroller = document.createElement('div');
   scroller.className = 'saved-places-scroll';
   scroller.append(starredList, recentList);
@@ -423,8 +440,8 @@ export function setUpSavedPlaces(
   const clear = document.createElement('button');
   clear.type = 'button';
   clear.className = 'saved-places-clear';
-  clear.textContent = 'Clear';
-  clear.setAttribute('aria-label', 'Clear recent places');
+  say(clear, (text) => text.clear);
+  say(clear, (text) => text.clearRecent, 'aria-label');
   clear.addEventListener('click', () => {
     saved.clearRecent();
     render();
@@ -442,27 +459,24 @@ export function setUpSavedPlaces(
     if (existing) return existing;
 
     const place = placesById.get(id);
-    const shown = labelOf(id);
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'saved-place-open';
-    open.textContent = shown;
-    open.title = shown;
+    open.dir = 'auto';
     open.addEventListener('click', () => {
       onInteract();
       if (place) onChoose(place, open);
-      else onChooseBuilding?.(id, open);
+      else onChooseOther?.(id, open);
     });
 
     const unstar = document.createElement('button');
     unstar.type = 'button';
     unstar.className = 'saved-place-unstar';
     unstar.textContent = '★';
-    unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
       onInteract();
       const index = [...starredList.children].indexOf(item);
-      saved!.toggleStar(id, place ? undefined : labelOf(id));
+      saved!.toggleStar(id, saved!.nameOf(id));
       render();
       // The chip stays, among the recent ones, if the place was opened lately.
       if (item.isConnected) open.focus();
@@ -482,9 +496,9 @@ export function setUpSavedPlaces(
       ...ids.map((id) => {
         const { item, open, unstar } = chipFor(id);
         const shown = labelOf(id);
-        open.textContent = shown;
+        put(open, shown);
         open.title = shown;
-        unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
+        put(unstar, text().removeStar(shown), 'aria-label');
         unstar.hidden = !starred;
         return item;
       }),
@@ -510,14 +524,14 @@ export function setUpSavedPlaces(
       render();
     },
     createStarButton(target) {
-      const { id, label: shown } = describe(target);
+      const { id } = describe(target);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'place-share-button';
       syncStarButton = () => {
         const starred = saved.isStarred(id);
-        button.textContent = starred ? '★ Starred' : '☆ Star';
-        button.setAttribute('aria-label', starred ? `Remove ${shown} from starred` : `Add ${shown} to starred`);
+        say(button, (text) => (starred ? text.starred : text.star));
+        say(button, (text) => text[starred ? 'removeStar' : 'addStar'](describe(target).label), 'aria-label');
       };
       syncStarButton();
       button.addEventListener('click', () => {
@@ -526,6 +540,10 @@ export function setUpSavedPlaces(
         render();
       });
       return button;
+    },
+    pinRenamed(pin) {
+      saved.rename(savedPinId(pin), pin.name);
+      render();
     },
     refreshLabels() {
       // Redrawing takes the focus off a chip, and this can happen while someone is on one.
@@ -537,188 +555,4 @@ export function setUpSavedPlaces(
       else focusChip(0);
     },
   };
-}
-
-export const BACKUP_VERSION = 1;
-export const MAX_BACKUP_BYTES = 256 * 1024;
-
-export interface SavedBackupList {
-  name: string;
-  placeIds: string[];
-}
-
-export interface SavedBackup {
-  version: number;
-  exportedAt: string;
-  starred: string[];
-  lists: SavedBackupList[];
-  names?: Record<string, string>;
-}
-
-export interface BackupResolvers {
-  resolveStar: (id: string) => string | undefined;
-  resolveList: (id: string) => string | undefined;
-}
-
-export type BackupImportResult =
-  | { ok: true; message: string; importedStars: number; importedLists: number; skipped: number }
-  | { ok: false; error: string };
-
-export function formatBackupFilename(date: Date = new Date()): string {
-  const yyyy = String(date.getFullYear());
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  return `naksha-saved-places-${yyyy}-${mm}-${dd}.json`;
-}
-
-export function exportSavedBackup(
-  saved: SavedPlaces | undefined,
-  lists: NamedPlaceLists,
-  now: Date = new Date(),
-): SavedBackup {
-  const starred = saved ? [...saved.list().starred] : [];
-  const names: Record<string, string> = {};
-  if (saved) {
-    for (const id of starred) {
-      const name = saved.nameOf(id);
-      if (name) names[id] = name;
-    }
-  }
-  return {
-    version: BACKUP_VERSION,
-    exportedAt: now.toISOString(),
-    starred,
-    lists: lists.all().map((list) => ({ name: list.name, placeIds: [...list.placeIds] })),
-    ...(Object.keys(names).length ? { names } : {}),
-  };
-}
-
-function countLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-export function importSavedBackup(
-  raw: string,
-  resolve: ((id: string) => string | undefined) | BackupResolvers,
-  saved: SavedPlaces | undefined,
-  lists: NamedPlaceLists,
-): BackupImportResult {
-  if (!raw.trim()) return { ok: false, error: 'This backup file is empty.' };
-  if (new TextEncoder().encode(raw).length > MAX_BACKUP_BYTES) {
-    return { ok: false, error: 'This backup file is too large.' };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { ok: false, error: "This file isn't valid JSON." };
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: "This file isn't a valid Naksha backup." };
-  }
-  const record = parsed as Record<string, unknown>;
-  if (record.version !== BACKUP_VERSION || !Array.isArray(record.starred) || !Array.isArray(record.lists)) {
-    return { ok: false, error: "This file isn't a valid Naksha backup." };
-  }
-  if (record.names !== undefined && (typeof record.names !== 'object' || record.names === null || Array.isArray(record.names))) {
-    return { ok: false, error: "This file isn't a valid Naksha backup." };
-  }
-
-  const resolveStar = typeof resolve === 'function' ? resolve : resolve.resolveStar;
-  const resolveList = typeof resolve === 'function' ? resolve : resolve.resolveList;
-  const backupNames = savedNames(record.names);
-
-  // Validate and resolve the whole file first before writing anything.
-  let skipped = 0;
-  const seenStarInputs = new Set<string>();
-  const resolvedStars: Array<{ id: string; name?: string }> = [];
-  const seenResolvedStarIds = new Set<string>();
-
-  for (const entry of record.starred) {
-    if (typeof entry !== 'string') {
-      return { ok: false, error: "This file isn't a valid Naksha backup." };
-    }
-    const rawId = entry.trim();
-    if (!rawId || seenStarInputs.has(rawId)) continue;
-    seenStarInputs.add(rawId);
-    const resolved = resolveStar(rawId);
-    if (!resolved) {
-      skipped += 1;
-      continue;
-    }
-    if (!seenResolvedStarIds.has(resolved)) {
-      seenResolvedStarIds.add(resolved);
-      const name = backupNames[resolved] ?? backupNames[rawId];
-      resolvedStars.push(name ? { id: resolved, name } : { id: resolved });
-    }
-  }
-
-  const validatedLists: Array<{ name: string; placeIds: string[]; hadEntries: boolean }> = [];
-  for (const entry of record.lists) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      return { ok: false, error: "This file isn't a valid Naksha backup." };
-    }
-    const item = entry as Record<string, unknown>;
-    if (typeof item.name !== 'string' || !Array.isArray(item.placeIds)) {
-      return { ok: false, error: "This file isn't a valid Naksha backup." };
-    }
-    for (const rawPlace of item.placeIds) {
-      if (typeof rawPlace !== 'string') {
-        return { ok: false, error: "This file isn't a valid Naksha backup." };
-      }
-    }
-    const name = item.name.trim();
-    if (!name) continue;
-    const seenListInputs = new Set<string>();
-    const resolvedIds: string[] = [];
-    for (const rawPlace of item.placeIds as string[]) {
-      const rawId = rawPlace.trim();
-      if (!rawId || seenListInputs.has(rawId)) continue;
-      seenListInputs.add(rawId);
-      const resolved = resolveList(rawId);
-      if (!resolved) {
-        skipped += 1;
-      } else if (!resolvedIds.includes(resolved)) {
-        resolvedIds.push(resolved);
-      }
-    }
-    validatedLists.push({ name, placeIds: resolvedIds, hadEntries: item.placeIds.length > 0 });
-  }
-
-  // Whole file is valid — commit changes now.
-  let importedStars = 0;
-  if (saved) {
-    for (const star of resolvedStars) {
-      if (!saved.isStarred(star.id)) {
-        saved.toggleStar(star.id, star.name);
-        importedStars += 1;
-      }
-    }
-  }
-
-  let importedLists = 0;
-  for (const list of validatedLists) {
-    if (list.hadEntries && list.placeIds.length === 0) continue;
-    if (lists.findCopy(list.name, list.placeIds)) continue;
-    lists.saveCopy(list.name, list.placeIds);
-    importedLists += 1;
-  }
-
-  const parts: string[] = [];
-  if (importedLists > 0) parts.push(countLabel(importedLists, 'list', 'lists'));
-  if (importedStars > 0) parts.push(countLabel(importedStars, 'starred place', 'starred places'));
-
-  const suffix = skipped > 0 ? ` (${countLabel(skipped, 'unknown place', 'unknown places')} skipped)` : '';
-  const blockedNote = !saved && resolvedStars.length > 0
-    ? " Starred places couldn't be saved in this browser."
-    : '';
-
-  const baseMessage = parts.length
-    ? `Imported ${parts.join(' and ')}${suffix}.`
-    : !saved && resolvedStars.length > 0
-      ? `Starred places couldn't be saved in this browser${suffix}.`
-      : `Everything in this backup was already saved${suffix}.`;
-
-  const message = parts.length && blockedNote ? `${baseMessage}${blockedNote}` : baseMessage;
-  return { ok: true, message, importedStars, importedLists, skipped };
 }

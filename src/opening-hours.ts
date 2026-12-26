@@ -1,16 +1,8 @@
 import type { Closure } from './closures.ts';
 import type { Holiday } from './holidays.ts';
+import { en, type Text } from './text-en.ts';
 
 const SHORT_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
-const DAY_NAMES = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-] as const;
 
 type DayNumber = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -187,19 +179,6 @@ function shiftsOn(schedule: Schedule, date: Date, isHoliday: boolean): Shift[] {
   return rule?.shifts ?? [];
 }
 
-function formatClockTime(totalMinutes: number): string {
-  const wrapped = ((totalMinutes % 1440) + 1440) % 1440;
-  const hours24 = Math.floor(wrapped / 60);
-  const minutes = wrapped % 60;
-
-  const suffix = hours24 >= 12 ? 'pm' : 'am';
-  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
-
-  return minutes === 0
-    ? `${hours12} ${suffix}`
-    : `${hours12}:${String(minutes).padStart(2, '0')} ${suffix}`;
-}
-
 function inIst(now: Date): Date {
   return new Date(now.getTime() + IST_OFFSET_MS);
 }
@@ -221,8 +200,8 @@ function dayAt(schedule: Schedule, istTime: Date, offset: number, holidays: Holi
   };
 }
 
-function mayDiffer(holiday: string, isToday: boolean): string {
-  return ` · hours may differ${isToday ? ' today' : ''} (${holiday})`;
+function mayDiffer(holiday: string, isToday: boolean, text: Text): string {
+  return ` · ${isToday ? text.hoursMayDifferToday(holiday) : text.hoursMayDiffer(holiday)}`;
 }
 
 function mergeRanges(ranges: Shift[]): Shift[] {
@@ -238,18 +217,13 @@ function mergeRanges(ranges: Shift[]): Shift[] {
   return merged;
 }
 
-function formatRange({ openMinute, closeMinute }: Shift): string {
-  const start = openMinute === 0 ? 'Midnight' : formatClockTime(openMinute);
-  const end = closeMinute === 1440 ? 'midnight' : formatClockTime(closeMinute);
-  return `${start}–${end}`;
-}
-
 /** The next seven dates in India, with any temporary closures for this place. */
 export function formatWeeklyHours(
   schedule: Schedule,
   now: Date,
   holidays: Holiday[] = [],
   closures: readonly Pick<Closure, 'start' | 'end'>[] = [],
+  text: Text = en,
 ) {
   const istTime = inIst(now);
   const closureTimes = closures.map(({ start, end }) => ({ start: Date.parse(start), end: Date.parse(end) }));
@@ -285,17 +259,17 @@ export function formatWeeklyHours(
       closure.openMinute <= shift.openMinute && shift.closeMinute <= closure.closeMinute,
     ));
     const hours = closed ? [] : shifts.map((shift) =>
-      shift.openMinute === 0 && shift.closeMinute === 1440 ? 'Open 24 hours' : formatRange(shift),
+      shift.openMinute === 0 && shift.closeMinute === 1440 ? text.open24 : text.hours(shift.openMinute, shift.closeMinute),
     );
     return {
-      day: DAY_NAMES[date.getUTCDay()]!,
-      hours: hours.join(', ') || 'Closed',
-      ...(!closed && interruptions.length > 0 ? { closureHours: interruptions.map(formatRange).join(', ') } : {}),
+      day: text.weekday(date.getUTCDay()),
+      hours: hours.join(', ') || text.closed,
+      ...(!closed && interruptions.length > 0 ? { closureHours: interruptions.map((shift) => text.hours(shift.openMinute, shift.closeMinute)).join(', ') } : {}),
       // A day that is usually closed stays closed on a holiday.
-      ...(!closed && unsureHoliday !== undefined && today.length > 0 ? { note: `May differ · ${unsureHoliday}` } : {}),
+      ...(!closed && unsureHoliday !== undefined && today.length > 0 ? { note: text.mayDiffer(unsureHoliday) } : {}),
     };
   });
-  return week.every((row) => row.hours === 'Open 24 hours' && !row.closureHours) ? [] : week;
+  return week.every((row) => row.hours === text.open24 && !row.closureHours) ? [] : week;
 }
 
 export interface OpeningStatus {
@@ -314,6 +288,7 @@ export function getOpeningStatus(
   now: Date = new Date(),
   holidays: Holiday[] = [],
   isCustomTime = false,
+  text: Text = en,
 ): OpeningStatus {
   const istTime = inIst(now);
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
@@ -336,20 +311,20 @@ export function getOpeningStatus(
     const when =
       closesToday || openUntil - openSince < 1440
         ? ''
-        : ` ${daysAhead === 7 ? 'next ' : ''}${DAY_NAMES[closingDay]}`;
+        : text.weekday(closingDay, daysAhead === 7);
 
     if (!isSure && openShiftHoliday) {
       const { name, isToday } = openShiftHoliday;
       return {
         isOpen: false,
         isUnsure: true,
-        text: `Usually open until${when && `${when} at`} ${formatClockTime(openUntil)}${mayDiffer(name, isToday)}`,
+        text: text.usuallyOpenUntil(text.clock(openUntil), when) + mayDiffer(name, isToday, text),
       };
     }
 
     return {
       isOpen: true,
-      text: `Open · closes${when} at ${formatClockTime(openUntil)}`,
+      text: text.openUntil(text.clock(openUntil), when),
     };
   }
 
@@ -372,23 +347,19 @@ export function getOpeningStatus(
             ? ''
             : offset <= 7
               ? // A week from today is the same weekday as today.
-                ` ${offset === 7 ? 'next ' : ''}${DAY_NAMES[date.getUTCDay()]}`
-              : ` ${date.toLocaleDateString('en-GB', {
-                  day: 'numeric',
-                  month: 'short',
-                  timeZone: 'UTC',
-                })}`;
+                text.weekday(date.getUTCDay(), offset === 7)
+              : text.dayAndMonth(date);
 
         if (unsureHoliday !== undefined) {
           return {
             isOpen: false,
-            text: `Closed · usually opens${when} at ${formatClockTime(start)}${mayDiffer(unsureHoliday, offset === 0 && !isCustomTime)}`,
+            text: text.usuallyOpens(text.clock(start), when) + mayDiffer(unsureHoliday, offset === 0 && !isCustomTime, text),
           };
         }
 
         return {
           isOpen: false,
-          text: `Closed · opens${when} at ${formatClockTime(start)}`,
+          text: text.opens(text.clock(start), when),
         };
       }
 
@@ -409,7 +380,7 @@ export function getOpeningStatus(
       openUntil = Math.max(openUntil, end);
 
       if (openUntil >= currentMinute + 7 * 1440) {
-        return { isOpen: true, text: 'Open 24 hours' };
+        return { isOpen: true, text: text.open24 };
       }
     }
 
@@ -426,17 +397,17 @@ export function getOpeningStatus(
         if (openUntil > currentMinute) {
           return {
             isOpen: true,
-            text: `Open · closes at ${formatClockTime(openUntil)}`,
+            text: text.openUntil(text.clock(openUntil), ''),
           };
         }
 
         return {
           isOpen: false,
-          text: `Closed today · ${holiday}`,
+          text: text.closedForHoliday(holiday),
         };
       }
     }
   }
 
-  return openUntil > currentMinute ? currentShiftStatus() : { isOpen: false, text: 'Closed' };
+  return openUntil > currentMinute ? currentShiftStatus() : { isOpen: false, text: text.closed };
 }

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import jsQRModule from 'jsqr';
+import { formatPinHash, lookUpPin, namePin, PIN_NAME_LENGTH, pinFromHash, type DroppedPin } from '../src/dropped-pin.ts';
 import { displayPlaceName } from '../src/i18n.ts';
 import { parsePlaceId, placeShareUrl } from '../src/place-link.ts';
-import type { PlaceCollection } from '../src/places.ts';
+import { resolvePlaceId } from '../src/place-ids.ts';
+import type { Place, PlaceCollection } from '../src/places.ts';
 import {
-  A4, bulkDownloadState, CARD, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitLink, fitName, LIVE_SITE,
-  PAGE_MARGIN, paintQr, type FittedText, type TextBox,
+  A4, bulkDownloadState, CARD, cardListNoticeText, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitName, fitNote,
+  isDense, LIVE_SITE, PAGE_MARGIN, paintQr, partitionCardListIds, pinCard, placeCard, type FittedText, type TextBox,
 } from '../src/qr-card.ts';
 
 // jsqr is a CommonJS package, so Node and TypeScript disagree on where its function is.
@@ -76,7 +78,7 @@ test('names and links of every place fit without being cut', () => {
     assertFits(name, CARD.name);
     assert.equal(name.lines.join(' '), properties.name);
     const url = cardUrl(properties.id);
-    const link = fitLink(url, measure);
+    const link = fitNote(placeCard({ properties } as Place).note, measure);
     assertFits(link, CARD.link);
     assert.equal(link.lines.join(''), url);
   }
@@ -188,4 +190,118 @@ test('bulkDownloadState updates labels, page counts, and disabled state', () => 
     pdfLabel: 'All 58 as PDF (5 A4 pages)',
     pngLabel: 'All 58 as PNG (zip)',
   });
+});
+
+test('filterCardPlaces composes listPlaceIds with category, search (including Hindi), and preserves order', () => {
+  const listIds = new Set(['central-library', 'main-building', 'sbi']);
+  const listOnly = filterCardPlaces(places, '', '', listIds);
+  assert.deepEqual(
+    listOnly.map((place) => place.properties.id),
+    places.filter((place) => listIds.has(place.properties.id)).map((place) => place.properties.id),
+  );
+
+  const listAndCategory = filterCardPlaces(places, '', 'academic', listIds);
+  assert.ok(listAndCategory.some((place) => place.properties.id === 'central-library'));
+  assert.ok(listAndCategory.every((place) => listIds.has(place.properties.id) && place.properties.category === 'academic'));
+
+  const listAndHindi = filterCardPlaces(places, 'पुस्तकालय', 'academic', listIds);
+  assert.deepEqual(listAndHindi.map((place) => place.properties.id), ['central-library']);
+
+  assert.deepEqual(filterCardPlaces(places, 'पुस्तकालय', 'bhawan', listIds), []);
+  assert.deepEqual(filterCardPlaces(places, '', '', new Set()), []);
+});
+
+test('partitionCardListIds separates directory places, non-directory buildings, and retired/missing IDs', () => {
+  const active = new Set(places.map((place) => place.properties.id));
+  const retired = { 'old-library': 'central-library', demolished: { reason: 'Gone' } };
+  const resolve = (id: string) => resolvePlaceId(id, active, retired);
+  const promoted = places.find((place) => place.properties.osm?.startsWith('way/') || place.properties.osm?.startsWith('relation/'));
+  assert.ok(promoted?.properties.osm);
+
+  const result = partitionCardListIds(
+    [
+      'central-library',
+      'old-library',
+      `building/${promoted.properties.osm}`,
+      'building/way/999999999',
+      'building/relation/888888888',
+      'building/way/999999999',
+      'building/invalid',
+      'demolished',
+      'no-such-place',
+    ],
+    places,
+    resolve,
+  );
+  assert.equal(result.omittedBuildings, 2);
+  assert.equal(result.skipped, 3);
+  assert.ok(result.placeIds.includes('central-library'));
+  assert.ok(result.placeIds.includes(promoted.properties.id));
+  assert.equal(result.placeIds.filter((id) => id === 'central-library').length, 1);
+});
+
+test('cardListNoticeText reports omitted non-directory buildings, skipped places, and empty cardable lists', () => {
+  assert.equal(
+    cardListNoticeText({ name: 'Orientation', cardCount: 2, omittedBuildings: 0, skipped: 0 }),
+    'Orientation',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Orientation', cardCount: 2, omittedBuildings: 1, skipped: 0 }),
+    'Orientation · 1 building not in the directory left out (no QR card)',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Orientation', cardCount: 2, omittedBuildings: 2, skipped: 1 }),
+    'Orientation · 2 buildings not in the directory left out (no QR cards) · 1 place skipped, no longer on the map',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Labs', cardCount: 0, omittedBuildings: 2, skipped: 0 }),
+    'None of the places in "Labs" have QR cards · 2 buildings not in the directory left out (no QR cards)',
+  );
+  assert.equal(
+    cardListNoticeText({ name: 'Empty', cardCount: 0, omittedBuildings: 0, skipped: 1 }),
+    'None of the places in "Empty" have QR cards · 1 place skipped, no longer on the map',
+  );
+});
+
+const { pin } = lookUpPin('CPM235JP5M') as { pin: DroppedPin };
+const pinNames = {
+  short: 'Tea',
+  long: 'Registration, name badges and lost property for the workshop',
+  hindi: 'पंजीकरण डेस्क',
+  'long Hindi': 'राष्ट्रीय कार्यशाला पंजीकरण डेस्क, खोया पाया सामान और जलपान केंद्र',
+  emoji: 'Food 🍛 / चाय ☕ #2 👩🏽‍🍳',
+  'only emoji': '🧺'.repeat(PIN_NAME_LENGTH),
+};
+
+test("a pin's QR code reads back as its live link, with the same spot and name", () => {
+  for (const [kind, name] of Object.entries(pinNames)) {
+    const named = namePin(pin, name);
+    const { url } = pinCard(named);
+    assert.equal(url, LIVE_SITE + formatPinHash(named));
+    // 16 is what the downloads use, and 8 is about 200 dots per inch.
+    for (const scale of [16, 8]) {
+      const read = scan(url, scale);
+      assert.equal(read, url, `${kind} at ${scale}`);
+      assert.deepEqual(pinFromHash(new URL(read!).hash), { pin: named });
+    }
+  }
+});
+
+test('names of a usual length read back on a poor printer too', () => {
+  for (const name of [pinNames.short, pinNames.long, pinNames.hindi, pinNames.emoji]) {
+    const { url } = pinCard(namePin(pin, name));
+    assert.equal(scan(url, 6), url, name);
+    assert.equal(isDense(url), false, name);
+  }
+  assert.equal(isDense(pinCard(namePin(pin, pinNames['long Hindi'])).url), true);
+  // Every place's code stays as it was.
+  assert.ok(places.every(({ properties }) => !isDense(cardUrl(properties.id))));
+});
+
+test('a pin card has the DIGIPIN written out, and says "Dropped pin" without a name', () => {
+  const card = pinCard(pin);
+  assert.equal(card.name, 'Dropped pin');
+  assert.equal(card.url, `${LIVE_SITE}#pin=CPM235JP5M`);
+  assert.deepEqual(fitNote(card.note, measure).lines, ['DIGIPIN CPM 235J P5M']);
+  for (const name of Object.values(pinNames)) assertFits(fitName(pinCard(namePin(pin, name)).name, measure), CARD.name);
 });

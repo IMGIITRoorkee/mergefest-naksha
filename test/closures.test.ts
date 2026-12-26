@@ -16,7 +16,7 @@ import {
 } from '../src/closures.ts';
 import { eventsOnDay, eventsToShow, groupByPlace, nextChange, type CampusEvent } from '../src/events.ts';
 import { displayPlaceName } from '../src/i18n.ts';
-import { roadFeatures } from '../src/closed-roads.ts';
+import { roadFeatures, roadsFromFeatures } from '../src/closed-roads.ts';
 import { isInsideCampus, type LngLat } from '../src/campus.ts';
 import type { Place } from '../src/places.ts';
 import { resolveTodayList } from '../src/today-list.ts';
@@ -194,6 +194,36 @@ test('draw only the supplied stretch and its two ends, preserving bends and sele
     { type: 'MultiPoint', coordinates: [longer.line[0], longer.line[2]] },
   ]);
   assert.deepEqual(features.map(f => f.properties?.selected), [false, false, true, true]);
+  assert.deepEqual(features.map(f => f.properties?.index), [0, 0, 1, 1]);
+});
+
+test('roadsFromFeatures resolves unique valid closures in deterministic order', () => {
+  const second: RoadClosure = { ...stretch, title: 'Second closure', reason: 'Second reason' };
+  const third: RoadClosure = { ...stretch, title: 'Third closure', reason: 'Third reason' };
+  const roads = [stretch, second, third];
+
+  assert.deepEqual(roadsFromFeatures([{ properties: { index: 1 } }], roads), [second]);
+  assert.deepEqual(
+    roadsFromFeatures([
+      { properties: { index: 2 } },
+      { properties: { index: 0 } },
+      { properties: { index: 2 } },
+      { properties: { index: 0 } },
+    ], roads),
+    [stretch, third],
+  );
+  assert.deepEqual(
+    roadsFromFeatures([
+      { properties: null },
+      {},
+      { properties: { index: '1' } },
+      { properties: { index: -1 } },
+      { properties: { index: 1.5 } },
+      { properties: { index: 3 } },
+      { properties: { index: NaN } },
+    ], roads),
+    [],
+  );
 });
 
 test('resolving the closed list prefers previewTime over previewDay and live time', () => {

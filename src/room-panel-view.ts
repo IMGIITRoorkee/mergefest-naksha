@@ -1,6 +1,7 @@
 import type { Indoor, Point, Room } from './rooms.ts';
 import type { SavedRooms } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
+import { put } from './text.ts';
 
 export interface RoomPanelTarget {
   building: string;
@@ -101,9 +102,10 @@ export async function showRoom(
   const panel = document.createElement('dialog');
   panel.className = 'room-panel';
   panel.setAttribute('aria-label', match.name);
+  panel.lang = 'en';
   const header = document.createElement('header');
   const title = document.createElement('h2');
-  title.textContent = match.name;
+  put(title, match.name);
   const tabs = document.createElement('div');
   header.append(button('Close', () => panel.close()), title, tabs);
   const body = document.createElement('section');

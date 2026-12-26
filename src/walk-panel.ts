@@ -1,13 +1,13 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { roundDistance } from './nearby.ts';
 import type { Closure, RoadClosure } from './closures.ts';
-import type { Language } from './i18n.ts';
 import type { Place } from './places.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { createWalkRouter, type WalkRouteResult } from './walk-route.ts';
 import { buildWalkGraph, type WalkwaysData } from './walk-graph.ts';
 import type { LngLat } from './campus.ts';
 import { clearWalkRoute, drawWalkRoute } from './walk-layer.ts';
+import { say, text as currentText } from './text.ts';
 
 interface WalkField {
   root: HTMLDivElement;
@@ -33,7 +33,6 @@ export interface WalkPanelController {
 export interface WalkPanelOptions {
   places: readonly Place[];
   closures: readonly Closure[];
-  getLanguage: () => Language;
   getPlaceName: (place: Place) => string;
   getNow: () => number;
   isDark: () => boolean;
@@ -42,59 +41,6 @@ export interface WalkPanelOptions {
   fitRoute?: (points: LngLat[], panel: HTMLElement) => void;
   onClose?: () => void;
 }
-
-const TEXT = {
-  en: {
-    heading: 'Walking directions',
-    collapse: 'Collapse walking directions',
-    expand: 'Expand walking directions',
-    close: 'Close directions',
-    start: 'Start',
-    finish: 'Destination',
-    search: 'Search places',
-    placeholder: 'Name or nickname',
-    clearField: 'Clear place',
-    swap: 'Swap places',
-    clear: 'Clear route',
-    loading: 'Loading walking network…',
-    loadFailed: 'Could not load walking directions. Check your connection and try again.',
-    retry: 'Retry',
-    choose: 'Choose a start and destination to see a walking route.',
-    placeNotConnected: 'A mapped walking path could not be reached within 100 m of one of these places.',
-    disconnected: 'No connected walking route is mapped between these places.',
-    blockedByClosure: 'A current closure blocks the mapped walking route between these places.',
-    samePlace: 'Choose two different places.',
-    about: 'About',
-    metres: 'm',
-    minutes: 'min',
-    attribution: '© OpenStreetMap contributors',
-  },
-  hi: {
-    heading: 'पैदल रास्ता',
-    collapse: 'पैदल रास्ते समेटें',
-    expand: 'पैदल रास्ते खोलें',
-    close: 'रास्ता बंद करें',
-    start: 'शुरुआत',
-    finish: 'मंज़िल',
-    search: 'जगह खोजें',
-    placeholder: 'नाम या उपनाम',
-    clearField: 'जगह हटाएँ',
-    swap: 'जगहें बदलें',
-    clear: 'रास्ता साफ़ करें',
-    loading: 'पैदल रास्तों का नक्शा लोड हो रहा है…',
-    loadFailed: 'पैदल रास्ते लोड नहीं हुए। इंटरनेट जाँचकर फिर कोशिश करें।',
-    retry: 'फिर कोशिश करें',
-    choose: 'पैदल रास्ता देखने के लिए शुरुआत और मंज़िल चुनें।',
-    placeNotConnected: 'इनमें से किसी जगह से 100 मीटर के भीतर पैदल रास्ता नहीं मिला।',
-    disconnected: 'इन जगहों के बीच जुड़ा हुआ पैदल रास्ता दर्ज नहीं है।',
-    blockedByClosure: 'अभी की बंदी इन जगहों के बीच का पैदल रास्ता रोकती है।',
-    samePlace: 'दो अलग-अलग जगहें चुनें।',
-    about: 'लगभग',
-    metres: 'मीटर',
-    minutes: 'मिनट',
-    attribution: '© OpenStreetMap योगदानकर्ता',
-  },
-} satisfies Record<Language, Record<string, string>>;
 
 function createField(which: 'start' | 'finish'): WalkField {
   const root = document.createElement('div');
@@ -180,6 +126,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
   resultText.className = 'walk-result';
   resultText.setAttribute('role', 'status');
   resultText.setAttribute('aria-live', 'polite');
+  resultText.hidden = true;
   const attribution = document.createElement('a');
   attribution.className = 'walk-attribution';
   attribution.href = 'https://www.openstreetmap.org/copyright';
@@ -213,27 +160,49 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     undefined, options.getPlaceName,
   );
 
-  function text() {
-    return TEXT[options.getLanguage()];
+  function resultCopy(copy: ReturnType<typeof currentText>): string {
+    if (!router || !selectedStart || !selectedFinish) {
+      return loadFailed ? copy.walkingNetworkLoadFailed : copy.chooseWalkingPlaces;
+    }
+    if (!currentResult) return copy.chooseWalkingPlaces;
+    if (currentResult.ok) {
+      return `${copy.walkingAbout} ${roundDistance(currentResult.metres)} ${copy.walkingMetres} · ${currentResult.walkingMinutes} ${copy.walkingMinutes}`;
+    }
+    return currentResult.reason === 'place-not-connected' ? copy.walkingPlaceNotConnected
+      : currentResult.reason === 'disconnected' ? copy.walkingRouteDisconnected
+      : currentResult.reason === 'blocked-by-closure' ? copy.walkingRouteBlocked
+      : copy.chooseDifferentPlaces;
+  }
+
+  function updateResultText(): void {
+    say(resultText, resultCopy);
+  }
+
+  function updateLoadStatus(): void {
+    say(loadStatus, copy => loadFailed
+      ? copy.walkingNetworkLoadFailed
+      : router || panel.hidden ? '' : copy.loadingWalkingNetwork);
   }
 
   function updateLabels(): void {
-    const copy = text();
-    heading.textContent = copy.heading;
+    say(heading, copy => copy.walkingDirectionsHeading);
     toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.setAttribute('aria-label', expanded ? copy.collapse : copy.expand);
+    say(toggle, copy => expanded ? copy.collapseWalkingDirections : copy.expandWalkingDirections, 'aria-label');
     toggle.textContent = expanded ? '▴' : '▾';
     content.hidden = !expanded;
-    closeButton.setAttribute('aria-label', copy.close);
-    start.root.querySelector('label')!.textContent = copy.start;
-    finish.root.querySelector('label')!.textContent = copy.finish;
-    start.input.placeholder = finish.input.placeholder = copy.placeholder;
-    start.clear.setAttribute('aria-label', copy.clearField);
-    finish.clear.setAttribute('aria-label', copy.clearField);
-    swap.textContent = copy.swap;
-    clear.textContent = copy.clear;
-    retry.textContent = copy.retry;
-    attribution.textContent = copy.attribution;
+    say(closeButton, copy => copy.closeDirections, 'aria-label');
+    say(start.root.querySelector('label')!, copy => copy.walkingStart);
+    say(finish.root.querySelector('label')!, copy => copy.walkingDestination);
+    say(start.input, copy => copy.walkingPlaceholder, 'placeholder');
+    say(finish.input, copy => copy.walkingPlaceholder, 'placeholder');
+    say(start.clear, copy => copy.clearPlace, 'aria-label');
+    say(finish.clear, copy => copy.clearPlace, 'aria-label');
+    say(swap, copy => copy.swapPlaces);
+    say(clear, copy => copy.clearRoute);
+    say(retry, copy => copy.retry);
+    say(attribution, copy => copy.walkingAttribution);
+    updateLoadStatus();
+    updateResultText();
     startSearch.refresh();
     finishSearch.refresh();
   }
@@ -317,7 +286,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
   function renderRoute(): void {
     if (!router || !selectedStart || !selectedFinish) {
       currentResult = undefined;
-      resultText.textContent = loadFailed ? text().loadFailed : text().choose;
+      updateResultText();
       resultText.hidden = !loadFailed;
       drawCurrent();
       syncPlaceMarkers();
@@ -326,17 +295,13 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     loadFailed = false;
     currentResult = router(selectedStart, selectedFinish, options.getNow());
     resultText.hidden = false;
+    updateResultText();
     if (currentResult.ok) {
-      resultText.textContent = `${text().about} ${roundDistance(currentResult.metres)} ${text().metres} · ${currentResult.walkingMinutes} ${text().minutes}`;
       drawCurrent();
       syncPlaceMarkers();
       fitCurrentRoute();
       return;
     }
-    resultText.textContent = currentResult.reason === 'place-not-connected' ? text().placeNotConnected
-      : currentResult.reason === 'disconnected' ? text().disconnected
-      : currentResult.reason === 'blocked-by-closure' ? text().blockedByClosure
-      : text().samePlace;
     drawCurrent();
     syncPlaceMarkers();
   }
@@ -345,7 +310,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     if (router) return;
     retry.hidden = true;
     loadFailed = false;
-    loadStatus.textContent = text().loading;
+    updateLoadStatus();
     try {
       const url = new URL(import.meta.env.BASE_URL + 'walkways.json', window.location.href);
       const response = await fetch(url);
@@ -354,15 +319,15 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
       const graph = buildWalkGraph(network);
       const roads = options.closures.filter((closure): closure is RoadClosure => 'line' in closure);
       router = createWalkRouter(graph, network, options.places, roads);
-      loadStatus.textContent = '';
+      updateLoadStatus();
       if (!panel.hidden) renderRoute();
     } catch (error) {
       network = undefined;
       router = undefined;
       loadFailed = true;
       console.error('Could not load walking directions data.', error);
-      loadStatus.textContent = text().loadFailed;
-      resultText.textContent = text().loadFailed;
+      updateLoadStatus();
+      updateResultText();
       resultText.hidden = false;
       retry.hidden = false;
       syncPlaceMarkers();
@@ -384,11 +349,11 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     finish.input.value = '';
     start.clear.hidden = true;
     finish.clear.hidden = true;
-    resultText.textContent = '';
-    loadStatus.textContent = '';
     retry.hidden = true;
     loadFailed = false;
     resultText.hidden = false;
+    updateLoadStatus();
+    updateResultText();
     clearPlaceMarkers();
     if (options.map) clearWalkRoute(options.map);
     options.onClose?.();
@@ -437,6 +402,7 @@ export function createWalkPanel(options: WalkPanelOptions): WalkPanelController 
     async open(destination, trigger) {
       returnFocusTo = trigger;
       panel.hidden = false;
+      resultText.hidden = true;
       document.body.classList.add('walk-directions-open');
       setExpanded(true);
       updateLabels();

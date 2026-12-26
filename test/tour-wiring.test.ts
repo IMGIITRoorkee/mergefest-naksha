@@ -26,7 +26,7 @@ test('tour stop path covers place selection, wheel, touch, Escape, drag, saved c
   assert.match(main, /event\.key === 'Escape'.*cancelTourOnMap/s);
   assert.match(body(main, 'selectPlace'), /cancelTourOnMap\(\)/);
   // The map's chips and stars; the text view's call has no tour.
-  assert.match(main, /setUpSavedPlaces\(\s*savedPlaces, savedContainer, places\.features, selectPlace,[^;]*openSavedBuilding, cancelTourOnMap,\s*\)/);
+  assert.match(main, /setUpSavedPlaces\(\s*savedPlaces, savedContainer, places\.features, selectPlace,[^;]*openSavedPinOrBuilding, cancelTourOnMap,\s*\)/);
   assert.match(saved, /open\.addEventListener\('click', \(\) => \{\s*onInteract\(\);/);
   assert.match(saved, /unstar\.addEventListener\('click', \(\) => \{\s*onInteract\(\)/);
   assert.match(saved, /button\.addEventListener\('click', \(\) => \{\s*onInteract\(\)/);

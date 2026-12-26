@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { buildingIndex, toTileFeatures } from '../scripts/map-data.ts';
 import { highlightOutline } from '../src/building-highlight.ts';
-import { parseBuildings, polygons, type MappedBuilding } from '../src/buildings.ts';
+import { listedBuilding, parseBuildings, polygons, type MappedBuilding } from '../src/buildings.ts';
 import type { LngLat } from '../src/campus.ts';
 import type { Place } from '../src/places.ts';
 import { findBuildings } from '../src/search.ts';
@@ -90,4 +90,12 @@ test('rejects empty, duplicate and broken index entries', () => {
     [{ ...hall, geometry: { type: 'Polygon', coordinates: [outer.slice(1)] } }]]) {
     assert.throws(() => parseBuildings(data), /buildings.json/);
   }
+});
+
+test("a building in a list has its dot in the middle of all its parts", () => {
+  const parts: MappedBuilding = { osm: 'relation/7', name: 'Lab', geometry: { type: 'MultiPolygon', coordinates: [[outer, court], [wing]] } };
+  const { properties, geometry } = listedBuilding('building/relation/7', 'Lab, West building', parts);
+  assert.deepEqual(properties, { id: 'building/relation/7', name: 'Lab, West building' });
+  const [x, y] = geometry.coordinates;
+  assert.ok(Math.abs(x - 77.8966) < 1e-9 && Math.abs(y - 29.8662) < 1e-9);
 });
