@@ -1036,6 +1036,7 @@ function openFallbackPin(found: PinLookup, updateHistory = true): void {
     places.features,
     createPinLinkControl(found.pin),
     {
+      qrCardUrl: pinCardUrl(found.pin),
       star: savedPlacesUi?.createStarButton(found.pin),
       onRename: (name) => openFallbackPin({ pin: renamePin(found.pin, name) }, false),
       onRemove() {
@@ -1205,6 +1206,11 @@ function renamePin(pin: DroppedPin, name: string): DroppedPin {
   lastHandledHash = window.location.hash;
   savedPlacesUi?.pinRenamed(named);
   return named;
+}
+
+/** The page with a pin's printable QR card. The map only links to it, so it never loads the QR code library. */
+function pinCardUrl(pin: DroppedPin): string {
+  return `${import.meta.env.BASE_URL}cards.html${formatPinHash(pin)}`;
 }
 
 function createPinLinkControl(pin: DroppedPin): HTMLElement {
@@ -3481,6 +3487,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
       places.features,
       createPinLinkControl(shown),
       {
+        qrCardUrl: pinCardUrl(shown),
         star: savedPlacesUi?.createStarButton(shown),
         onRename: (name) => dropPin(renamePin(shown, name), returnFocusTo, { updateHistory: false }),
         onRemove: () => removePin(),

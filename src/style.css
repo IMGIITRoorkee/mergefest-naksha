@@ -1139,6 +1139,12 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   cursor: pointer;
 }
 
+a.place-share-button {
+  box-sizing: border-box;
+  line-height: 20px;
+  text-decoration: none;
+}
+
 .place-share-button:hover {
   background: var(--hover);
 }
