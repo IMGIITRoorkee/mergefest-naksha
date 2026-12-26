@@ -22,13 +22,13 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/assets/index-D1YEFuzr.js"></script>
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-Biec0cKO.js"></script>
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/i18n-sOlBRjIo.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-dvHx-OKG.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-zQZZTYSO.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-CKTbQzaB.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-0lLsx-B4.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/maplibre-gl-dIyVrIMD.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/closed-roads-dKuZMdm1.js">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/index-D1YEFuzr.js">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/assets/index-Biec0cKO.js">
   <link rel="manifest" href="/mergefest-naksha/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/place/lbs-stadium/"><meta property="og:type" content="website"><meta property="og:title" content="Lal Bahadur Shastri Stadium · Sports | Naksha"><meta property="og:description" content="Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/place/lbs-stadium/"><meta name="twitter:title" content="Lal Bahadur Shastri Stadium · Sports | Naksha"><meta name="twitter:description" content="Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/place/lbs-stadium/preview.png?v=a5b4fd72b93b3707"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/place/lbs-stadium/preview.png?v=a5b4fd72b93b3707"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Lal Bahadur Shastri Stadium</h1><p>Sports</p><p>Find Lal Bahadur Shastri Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
@@ -81,6 +81,7 @@
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
+            <button type="button" id="tour-open" aria-controls="campus-tour" aria-expanded="false">Campus tour</button>
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -118,6 +119,21 @@
         aria-atomic="true"
       ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
+      <p id="tour-load-status" class="map-status" role="status" hidden>The campus tour couldn't load. Check your connection and press Campus tour again.</p>
+      <section id="campus-tour" class="campus-tour" aria-label="Campus tour" hidden>
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="tour-title"></h2>
+          <p id="tour-description"></p>
+          <p id="tour-position"></p>
+        </div>
+        <div>
+          <button type="button" id="tour-previous" aria-label="Previous tour stop">Previous</button>
+          <button type="button" id="tour-play" aria-label="Play campus tour">Play</button>
+          <button type="button" id="tour-pause" aria-label="Pause campus tour">Pause</button>
+          <button type="button" id="tour-next" aria-label="Next tour stop">Next</button>
+          <button type="button" id="tour-stop" aria-label="Stop campus tour">Stop</button>
+        </div>
+      </section>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
