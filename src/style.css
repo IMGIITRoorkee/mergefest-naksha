@@ -793,8 +793,47 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .my-lists {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup [hidden] {
+  display: none;
+}
+
+.my-lists-backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup button {
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.my-lists-backup button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.my-lists-backup-status {
+  margin: 0 0 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.my-lists-backup-status:empty {
+  margin: 0;
+  padding-bottom: 12px;
 }
 
 .my-lists summary,

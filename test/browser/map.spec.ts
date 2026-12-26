@@ -1053,3 +1053,71 @@ test('search results say whether a place is open without WebGL2', async ({ page 
   await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
     .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });
+
+test('exports and imports starred places and custom lists as a JSON backup', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#central-library');
+
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByRole('button', { name: /Add .* to starred/i }).click();
+  await popup.getByRole('button', { name: 'Add to list' }).click();
+
+  const picker = page.locator('#list-picker');
+  await picker.getByRole('button', { name: 'New list' }).click();
+  await picker.getByLabel('List name').fill('Study spots');
+  await picker.getByRole('button', { name: 'Create list' }).click();
+  await picker.getByLabel('Study spots').check();
+  await picker.locator('.place-list-close').click();
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  const downloadPromise = page.waitForEvent('download');
+  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^naksha-saved-places-\d{4}-\d{2}-\d{2}\.json$/);
+  const filePath = await download.path();
+
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeDisabled();
+
+  await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
+  await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 list and 1 starred place.');
+  await expect(listDialog.locator('.my-lists').first()).toContainText('Study spots');
+  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeEnabled();
+});
+
+test('exports and restores a starred mapped building with its name in a fresh browser', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const ring = [[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]];
+  await page.route('**/buildings.json', route =>
+    route.fulfill({ json: [{ name: 'International Relations', osm: 'way/998877', geometry: { type: 'Polygon', coordinates: [ring] } }] }),
+  );
+  await page.goto('/#building/way/998877');
+
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('International Relations');
+  await popup.getByRole('button', { name: /Add International Relations to starred/i }).click();
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  const downloadPromise = page.waitForEvent('download');
+  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  const download = await downloadPromise;
+  const filePath = await download.path();
+
+  // Simulate a fresh browser where buildings.json fails or hasn't loaded yet
+  await page.unroute('**/buildings.json');
+  await page.route('**/buildings.json', route => route.fulfill({ status: 503 }));
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
+  await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 starred place.');
+  await listDialog.locator('.place-list-close').click();
+
+  await expect(page.locator('#saved-places')).toContainText('International Relations');
+  await expect(page.locator('#saved-places')).not.toContainText('Mapped building');
+});
