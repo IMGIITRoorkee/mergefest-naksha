@@ -22,14 +22,14 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-404/assets/index-i7DKvr5i.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/i18n-BKKbgbXP.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-404/assets/index-CPiGBDFy.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/maplibre-VHNuNyMZ.js">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-404/assets/index-CWKviBbR.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/i18n-D3b0POEr.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-404/assets/index-DLU-2Q9c.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/maplibre-C6Uj0lxZ.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/maplibre-gl-dIyVrIMD.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/closed-roads-dKuZMdm1.js">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/index-i7DKvr5i.js">
-  <link rel="manifest" href="/mergefest-naksha/pr-404/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/"><meta property="og:type" content="website"><meta property="og:title" content="Major Dhyan Chand Stadium · Sports | Naksha"><meta property="og:description" content="Find Major Dhyan Chand Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/"><meta name="twitter:title" content="Major Dhyan Chand Stadium · Sports | Naksha"><meta name="twitter:description" content="Find Major Dhyan Chand Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/preview.png?v=6f781663e555e6f3"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/preview.png?v=6f781663e555e6f3"><meta name="twitter:card" content="summary_large_image"></head>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-404/assets/index-CWKviBbR.js">
+  <link rel="manifest" href="/mergefest-naksha/pr-404/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/"><meta property="og:type" content="website"><meta property="og:title" content="Major Dhyan Chand Stadium · Sports | Naksha"><meta property="og:description" content="Find Major Dhyan Chand Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/"><meta name="twitter:title" content="Major Dhyan Chand Stadium · Sports | Naksha"><meta name="twitter:description" content="Find Major Dhyan Chand Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/preview.png?v=006ec69721cef878"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-404/place/major-dhyan-chand-stadium/preview.png?v=006ec69721cef878"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>Major Dhyan Chand Stadium</h1><p>Sports</p><p>Find Major Dhyan Chand Stadium (Sports) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
     <div id="map-crosshair" aria-hidden="true" hidden></div>
@@ -81,6 +81,7 @@
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
+            <button type="button" id="tour-open" aria-controls="campus-tour" aria-expanded="false">Campus tour</button>
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -128,6 +129,21 @@
         aria-atomic="true"
       ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
+      <p id="tour-load-status" class="map-status" role="status" hidden>The campus tour couldn't load. Check your connection and press Campus tour again.</p>
+      <section id="campus-tour" class="campus-tour" aria-label="Campus tour" hidden>
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="tour-title"></h2>
+          <p id="tour-description"></p>
+          <p id="tour-position"></p>
+        </div>
+        <div>
+          <button type="button" id="tour-previous" aria-label="Previous tour stop">Previous</button>
+          <button type="button" id="tour-play" aria-label="Play campus tour">Play</button>
+          <button type="button" id="tour-pause" aria-label="Pause campus tour">Pause</button>
+          <button type="button" id="tour-next" aria-label="Next tour stop">Next</button>
+          <button type="button" id="tour-stop" aria-label="Stop campus tour">Stop</button>
+        </div>
+      </section>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
