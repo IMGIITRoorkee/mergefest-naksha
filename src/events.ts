@@ -1,3 +1,5 @@
+import { en, type Text } from './text-en.ts';
+
 // Events that show on places for a limited time: see data/events.json.
 
 export interface CampusEvent {
@@ -106,27 +108,18 @@ export function isOnNow(event: Schedule, now: number): boolean {
   return Date.parse(event.start) <= now && now < Date.parse(event.end);
 }
 
-const TIME = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
-const DATE = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata',
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-
 /** "6:00 pm" */
-export function formatTime(iso: string): string {
-  // Newer browsers and Node versions write "PM" for en-IN, older ones "pm".
-  return TIME.format(Date.parse(iso)).toLowerCase();
+export function formatTime(iso: string, text: Text = en): string {
+  return text.time(Date.parse(iso));
 }
 
 /** "Sun, 20 Dec" */
-export function formatDay(day: string): string {
-  return DATE.format(istMidnight(day));
+export function formatDay(day: string, text: Text = en): string {
+  return text.date(istMidnight(day));
 }
 
 /** Roorkee times, with dates for multi-day events or when showing a shared event. */
-export function formatEventTime(event: Schedule, includeDate = false): string {
+export function formatEventTime(event: Schedule, includeDate = false, text: Text = en): string {
   const start = Date.parse(event.start);
   const end = Date.parse(event.end);
   const startDay = istDay(start);
@@ -134,10 +127,10 @@ export function formatEventTime(event: Schedule, includeDate = false): string {
   // A late-night event that ends by 5 am the next day still reads as one evening.
   const lateNight = endDay === nextDay(startDay) && end - istMidnight(endDay) <= LATE_NIGHT_MS;
   if (startDay === endDay || (lateNight && !includeDate)) {
-    const date = includeDate ? `${formatDay(startDay)}, ` : '';
-    return `${date}${formatTime(event.start)} – ${formatTime(event.end)}`;
+    const date = includeDate ? `${formatDay(startDay, text)}, ` : '';
+    return `${date}${formatTime(event.start, text)} – ${formatTime(event.end, text)}`;
   }
-  return `${formatDay(startDay)}, ${formatTime(event.start)} – ${formatDay(endDay)}, ${formatTime(event.end)}`;
+  return `${formatDay(startDay, text)}, ${formatTime(event.start, text)} – ${formatDay(endDay, text)}, ${formatTime(event.end, text)}`;
 }
 
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/;

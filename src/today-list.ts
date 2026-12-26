@@ -3,11 +3,11 @@ import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay,
 import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 import { resolveViewTime } from './preview-time.ts';
+import { put, say } from './text.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
 export interface ListText<T> {
   /** The button's words, before the count. */
-  label: string;
   heading(previewDay: string | null): string;
   rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
   onDay?(events: T[], day: string): T[];
@@ -163,7 +163,7 @@ export function setUpTodayList<T extends Schedule>(
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
     title.textContent = text.heading(headingDay);
-    button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
+    say(button, (words) => (picker ? words.browseEvents : words.closedPlaces(shown.length)));
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
       empty.textContent = shown.length ? '' : headingDay ? 'No events on this date.' : 'No upcoming events today.';
@@ -183,7 +183,7 @@ export function setUpTodayList<T extends Schedule>(
         time.textContent = row.time;
         const place = document.createElement('span');
         place.className = 'today-row-place';
-        place.textContent = row.placeName ? `· ${row.placeName}` : '';
+        put(place, row.placeName ? `· ${row.placeName}` : '');
         const details = document.createElement('span');
         details.className = 'today-row-details';
         details.append(time, place);

@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import jsQRModule from 'jsqr';
+import { formatPinHash, lookUpPin, namePin, PIN_NAME_LENGTH, pinFromHash, type DroppedPin } from '../src/dropped-pin.ts';
 import { displayPlaceName } from '../src/i18n.ts';
 import { parsePlaceId, placeShareUrl } from '../src/place-link.ts';
-import type { PlaceCollection } from '../src/places.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
+import type { Place, PlaceCollection } from '../src/places.ts';
 import {
-  A4, bulkDownloadState, CARD, cardListNoticeText, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitLink, fitName, LIVE_SITE,
-  PAGE_MARGIN, paintQr, partitionCardListIds, type FittedText, type TextBox,
+  A4, bulkDownloadState, CARD, cardListNoticeText, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitName, fitNote,
+  isDense, LIVE_SITE, PAGE_MARGIN, paintQr, partitionCardListIds, pinCard, placeCard, type FittedText, type TextBox,
 } from '../src/qr-card.ts';
 
 // jsqr is a CommonJS package, so Node and TypeScript disagree on where its function is.
@@ -77,7 +78,7 @@ test('names and links of every place fit without being cut', () => {
     assertFits(name, CARD.name);
     assert.equal(name.lines.join(' '), properties.name);
     const url = cardUrl(properties.id);
-    const link = fitLink(url, measure);
+    const link = fitNote(placeCard({ properties } as Place).note, measure);
     assertFits(link, CARD.link);
     assert.equal(link.lines.join(''), url);
   }
@@ -260,4 +261,47 @@ test('cardListNoticeText reports omitted non-directory buildings, skipped places
     cardListNoticeText({ name: 'Empty', cardCount: 0, omittedBuildings: 0, skipped: 1 }),
     'None of the places in "Empty" have QR cards · 1 place skipped, no longer on the map',
   );
+});
+
+const { pin } = lookUpPin('CPM235JP5M') as { pin: DroppedPin };
+const pinNames = {
+  short: 'Tea',
+  long: 'Registration, name badges and lost property for the workshop',
+  hindi: 'पंजीकरण डेस्क',
+  'long Hindi': 'राष्ट्रीय कार्यशाला पंजीकरण डेस्क, खोया पाया सामान और जलपान केंद्र',
+  emoji: 'Food 🍛 / चाय ☕ #2 👩🏽‍🍳',
+  'only emoji': '🧺'.repeat(PIN_NAME_LENGTH),
+};
+
+test("a pin's QR code reads back as its live link, with the same spot and name", () => {
+  for (const [kind, name] of Object.entries(pinNames)) {
+    const named = namePin(pin, name);
+    const { url } = pinCard(named);
+    assert.equal(url, LIVE_SITE + formatPinHash(named));
+    // 16 is what the downloads use, and 8 is about 200 dots per inch.
+    for (const scale of [16, 8]) {
+      const read = scan(url, scale);
+      assert.equal(read, url, `${kind} at ${scale}`);
+      assert.deepEqual(pinFromHash(new URL(read!).hash), { pin: named });
+    }
+  }
+});
+
+test('names of a usual length read back on a poor printer too', () => {
+  for (const name of [pinNames.short, pinNames.long, pinNames.hindi, pinNames.emoji]) {
+    const { url } = pinCard(namePin(pin, name));
+    assert.equal(scan(url, 6), url, name);
+    assert.equal(isDense(url), false, name);
+  }
+  assert.equal(isDense(pinCard(namePin(pin, pinNames['long Hindi'])).url), true);
+  // Every place's code stays as it was.
+  assert.ok(places.every(({ properties }) => !isDense(cardUrl(properties.id))));
+});
+
+test('a pin card has the DIGIPIN written out, and says "Dropped pin" without a name', () => {
+  const card = pinCard(pin);
+  assert.equal(card.name, 'Dropped pin');
+  assert.equal(card.url, `${LIVE_SITE}#pin=CPM235JP5M`);
+  assert.deepEqual(fitNote(card.note, measure).lines, ['DIGIPIN CPM 235J P5M']);
+  for (const name of Object.values(pinNames)) assertFits(fitName(pinCard(namePin(pin, name)).name, measure), CARD.name);
 });

@@ -2,6 +2,7 @@ import { findHoliday, type Holiday } from './holidays.ts';
 import { dateInIst, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import type { Place } from './places.ts';
 import { previewTimeFrom } from './solar.ts';
+import { en, type Text } from './text-en.ts';
 
 const IST_OFFSET_MS = 330 * 60_000;
 
@@ -48,19 +49,8 @@ export function parseIstInputValue(value: string): Date | null {
 }
 
 /** Formats `time` in Roorkee / IST for banners and filter notes (e.g. "Mon, 21 Dec · 21:00 IST"). */
-export function formatChosenTimeLabel(time: Date): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(time);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? '';
-  return `${get('weekday')}, ${get('day')} ${get('month')} · ${get('hour')}:${get('minute')} IST`;
+export function formatChosenTimeLabel(time: Date, text: Text = en): string {
+  return text.moment(time);
 }
 
 /** What the filter shows. On a holiday it also says which places it leaves out. */
@@ -68,13 +58,10 @@ export function openNowNoteText(
   now: Date,
   holidays: readonly Holiday[],
   isCustomTime = false,
+  text: Text = en,
 ): string {
-  const text = isCustomTime
-    ? `Showing only places with known opening hours open at ${formatChosenTimeLabel(now)}.`
-    : 'Showing only places with known opening hours that are open right now.';
+  const note = isCustomTime ? text.showingOpenAt(formatChosenTimeLabel(now, text)) : text.showingOpenNow;
   const holiday = findHoliday(dateInIst(now), holidays);
-  if (!holiday) return text;
-  return isCustomTime
-    ? `${text} Places whose hours may differ on ${holiday.name} are left out.`
-    : `${text} Places whose hours may differ today (${holiday.name}) are left out.`;
+  if (!holiday) return note;
+  return `${note} ${isCustomTime ? text.leftOutOn(holiday.name) : text.leftOutToday(holiday.name)}`;
 }

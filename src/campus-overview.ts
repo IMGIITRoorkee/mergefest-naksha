@@ -22,6 +22,7 @@ import { roadGeometry } from './closed-roads.ts';
 import { featureZoom, pointsFrame, projectFeature, type OverviewFrame } from './overview-feature.ts';
 import type { ListedBuilding, ListedPlace, Place } from './places.ts';
 import './campus-overview.css';
+import { langOf } from './text.ts';
 
 const ns = 'http://www.w3.org/2000/svg';
 // For a building in a list, which has no category. The same as .list-building in style.css.
@@ -39,6 +40,11 @@ export interface OverviewControls {
   setDropMode: (active: boolean) => void;
 }
 
+function nameDot(title: SVGTitleElement, name: string): void {
+  title.textContent = name;
+  title.setAttribute('lang', langOf(name));
+}
+
 export async function mountOverview(
   mapRoot: URL,
   places: Place[],
@@ -52,6 +58,7 @@ export async function mountOverview(
 
   const panel = document.createElement('div');
   panel.className = 'campus-overview';
+  panel.lang = 'en';
   const credit = document.createElement('a');
   credit.href = 'https://www.openstreetmap.org/copyright';
   credit.textContent = '© OpenStreetMap contributors';
@@ -71,7 +78,7 @@ export async function mountOverview(
     dot.style.setProperty('--dot-light', color);
     dot.style.setProperty('--dot-dark', darkColor);
     const title = document.createElementNS(ns, 'title');
-    title.textContent = getPlaceName(place);
+    nameDot(title, getPlaceName(place));
     dotTitles.push({ place, title });
     dot.append(title);
     svg.append(dot);
@@ -336,7 +343,7 @@ export async function mountOverview(
     },
     refreshLabels() {
       for (const { place, title } of dotTitles) {
-        title.textContent = getPlaceName(place);
+        nameDot(title, getPlaceName(place));
       }
     },
     setDropMode(active) {
