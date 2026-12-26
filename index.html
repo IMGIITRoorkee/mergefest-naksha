@@ -82,6 +82,7 @@
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
+            <button type="button" id="about-toggle" aria-haspopup="dialog">About</button>
           </div>
           <div id="offline-status" class="offline-status" hidden>
             <span class="offline-status-copy">
@@ -174,6 +175,33 @@
       <div class="place-list-body">
         <p>Only paths with mapped stairs, ramps or handrail details are listed. Other paths may also have steps.</p>
         <ul role="list"></ul>
+      </div>
+    </dialog>
+    <dialog id="about-panel" class="place-list" aria-labelledby="about-title">
+      <div class="place-list-header">
+        <h2 id="about-title">About Naksha</h2>
+        <form method="dialog">
+          <button class="place-list-close" aria-label="close">&times;</button>
+        </form>
+      </div>
+      <div class ="place-list-body">
+        <p>Naksha is an open,interactive map of IIT Roorkee, built by students</p>
+        <p> 
+          Map data form
+          <a href="https://www.openstreetmap.org/copyright"
+               target="_blank" rel="noopener">OpenStreetMap contributors</a>
+            (ODbL) and Naksha's own place list.
+        </p>
+        <p id="about-stats"></p>
+        <ul>
+            <li><a href="https://github.com/IMGIITRoorkee/mergefest-naksha"
+                   target="_blank" rel="noopener">Source code</a></li>
+            <li><a href="https://github.com/IMGIITRoorkee/mergefest-naksha/blob/main/CONTRIBUTING.md"
+                   target="_blank" rel="noopener">Contributing guide</a></li>
+            <li><a href="https://github.com/IMGIITRoorkee/mergefest-naksha/issues/new/choose"
+                   target="_blank" rel="noopener">Report a problem</a></li>
+                   </ul>
+        </p>
       </div>
     </dialog>
     <dialog id="list-picker" class="place-list" aria-labelledby="list-picker-title">
