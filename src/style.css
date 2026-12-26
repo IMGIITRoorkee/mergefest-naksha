@@ -982,20 +982,47 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   overflow-wrap: anywhere;
 }
 
-.place-report {
-  display: inline-block;
+.place-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   margin-top: 8px;
+}
+
+.place-report,
+.place-correct {
+  display: inline-block;
   font-size: 12px;
   color: var(--muted);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.place-report:hover {
+.place-report {
+  margin-top: 8px;
+}
+
+.place-footer .place-report {
+  margin-top: 0;
+}
+
+.place-correct {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.place-report:hover,
+.place-correct:hover {
   color: var(--navy);
 }
 
-.place-report:focus-visible {
+.place-report:focus-visible,
+.place-correct:focus-visible {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
   border-radius: 2px;
@@ -1786,7 +1813,8 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
     line-height: 16px;
   }
 
-  .place:has(.weekly-hours[open]) .place-report {
+  .place:has(.weekly-hours[open]) .place-report,
+  .place:has(.weekly-hours[open]) .place-footer {
     margin-top: 3px;
   }
 
