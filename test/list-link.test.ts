@@ -57,6 +57,18 @@ test('a damaged link or one with no places left says so', () => {
   assert.equal(listLinkProblem({ name: 'Trip', placeIds: ['sbi'], skipped: 1 }), undefined);
 });
 
+test('buildings outside the directory survive the round trip, also when an app unescapes the link', () => {
+  const placeIds = ['sbi', 'building/way/12', 'building/relation/7', 'main-building'];
+  const any = (id: string) => id;
+  for (const name of ['First week', 'Food / chai, snacks', 'building/way']) {
+    const list = { name, placeIds, skipped: 0 };
+    const hash = formatListHash(name, placeIds);
+    assert.deepEqual(resolveListLink(hash, any), { list });
+    assert.deepEqual(resolveListLink(decodeURIComponent(hash), any), { list }, name);
+  }
+  assert.deepEqual(resolveListLink('#list=Trip/building/way/12', any), { list: { name: 'Trip', placeIds: ['building/way/12'], skipped: 0 } });
+});
+
 test('list links are separate from place, pin and event links', () => {
   const hash = formatListHash('Banks', ['sbi']);
   assert.equal(parsePlaceId(hash), undefined);
@@ -71,4 +83,10 @@ test('the note counts the places, and those hidden or skipped', () => {
   assert.equal(listNoteText(list, 1), 'Trip · 2 places · 1 hidden by your filters');
   assert.equal(listNoteText({ ...list, placeIds: ['sbi'], skipped: 1 }), 'Trip · 1 place · 1 place skipped, no longer on the map');
   assert.equal(listNoteText({ ...list, skipped: 3 }, 0), 'Trip · 2 places · 2 hidden by your filters · 3 places skipped, no longer on the map');
+});
+
+test('the note says when buildings are still loading or could not load, and does not call them hidden or gone', () => {
+  const list = { name: 'Trip', placeIds: ['sbi', 'building/way/12', 'building/way/13'], skipped: 0 };
+  assert.equal(listNoteText(list, 1, 1), 'Trip · 3 places · loading 2 more…');
+  assert.equal(listNoteText({ ...list, failed: true }, 0, 1), "Trip · 3 places · 2 couldn't load, open the list again to retry · 1 hidden by your filters");
 });

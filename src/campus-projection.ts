@@ -1,4 +1,4 @@
-import { CAMPUS_BOUNDS } from './campus.ts';
+import { CAMPUS_BOUNDS, type LngLat } from './campus.ts';
 
 // Local metres from the top left. A constant longitude scale is enough for
 // the campus, and lets the background and place dots use the same coordinates.
@@ -10,7 +10,15 @@ export function projectCampusPoint(lng: number, lat: number): [number, number] {
   return [Math.round((lng - west) * longitudeScale), Math.round((north - lat) * metresPerDegree)];
 }
 
+export function unprojectCampusPoint(x: number, y: number): LngLat {
+  return [west + x / longitudeScale, north - y / metresPerDegree];
+}
+
 export const [campusWidth, campusHeight] = projectCampusPoint(east, south);
+
+export function isInOverview(x: number, y: number): boolean {
+  return x >= 0 && x <= campusWidth && y >= 0 && y <= campusHeight;
+}
 
 /** Keep 100 m of the 200 m campus margin for gates. Centre any axis that fits in full. */
 export function overviewView(width: number, height: number, zoom: number, x: number, y: number) {
@@ -40,7 +48,23 @@ export function nearestDot<T extends { x: number; y: number }>(
   return nearest;
 }
 
-export interface OverviewMarker<T = unknown, P extends { properties: { category: string } } = { properties: { id: string; category: string; name: string } }> {
+export type OverviewTap<T> =
+  | { type: 'drop'; point: LngLat }
+  | { type: 'place'; dot: T };
+
+/** In drop mode every tap drops a pin, even right on top of a place dot. */
+export function resolveOverviewTap<T extends { x: number; y: number }>(
+  dots: T[],
+  point: { x: number; y: number },
+  scale: number,
+  dropMode: boolean,
+): OverviewTap<T> | undefined {
+  if (dropMode) return { type: 'drop', point: unprojectCampusPoint(point.x, point.y) };
+  const dot = nearestDot(dots, point, scale);
+  return dot ? { type: 'place', dot } : undefined;
+}
+
+export interface OverviewMarker<T = unknown, P extends { properties: { category?: string } } = { properties: { id: string; category?: string; name: string } }> {
   place: P;
   dot: T;
   x: number;
@@ -64,11 +88,30 @@ export function syncOverviewMarkers<
 ): M[] {
   const visible: M[] = [];
   for (const marker of markers) {
-    const shown = filters.isEnabled(marker.place.properties.category as never);
+    const { category } = marker.place.properties;
+    const shown = !category || filters.isEnabled(category as never);
     marker.visible = shown;
     marker.dot.hidden = !shown;
     if (marker.dot.style) marker.dot.style.display = shown ? '' : 'none';
     if (shown) visible.push(marker);
   }
   return visible;
+}
+
+/** Highlights markers belonging to `listIds`, dims the rest, and returns visible members. */
+export function syncOverviewList<
+  M extends OverviewMarker<{ classList?: { toggle: (token: string, force?: boolean) => unknown } }>,
+>(
+  markers: readonly M[],
+  listIds: ReadonlySet<string> | undefined,
+): M[] {
+  const highlighted: M[] = [];
+  const active = Boolean(listIds && listIds.size > 0);
+  for (const marker of markers) {
+    const inList = active && listIds!.has(marker.place.properties.id);
+    marker.dot.classList?.toggle('list-member', inList);
+    marker.dot.classList?.toggle('dimmed', active && !inList);
+    if (inList && marker.visible) highlighted.push(marker);
+  }
+  return highlighted;
 }

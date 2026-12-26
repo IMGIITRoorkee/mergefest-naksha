@@ -1,7 +1,8 @@
 // The "What's on" button and its list of the day's events.
-import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type CampusEvent } from './events.ts';
+import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type Schedule } from './events.ts';
 import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
+import { resolveViewTime } from './preview-time.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
 export interface ListText<T> {
@@ -9,6 +10,8 @@ export interface ListText<T> {
   label: string;
   heading(previewDay: string | null): string;
   rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
+  onDay?(events: T[], day: string): T[];
+  onRefresh?(shown: T[]): void;
 }
 
 function eventDatePicker(onChoose: (day: string | null) => void) {
@@ -76,23 +79,20 @@ export interface ResolvedTodayList<T> {
 }
 
 /** Chooses which items, heading day, and note timestamp a list should display. */
-export function resolveTodayList<T extends CampusEvent>(
+export function resolveTodayList<T extends Schedule>(
   events: T[],
   previewDay: string | null,
   previewTime: number | null,
   liveNow: number,
+  onDay: (events: T[], day: string) => T[] = eventsOnDay,
 ): ResolvedTodayList<T> {
-  if (previewTime !== null) {
-    return { shown: eventsToShow(events, previewTime), headingDay: istDay(previewTime), noteNow: previewTime, isLive: false };
-  }
-  if (previewDay !== null) {
-    return { shown: eventsOnDay(events, previewDay), headingDay: previewDay, noteNow: null, isLive: false };
-  }
-  return { shown: eventsToShow(events, liveNow), headingDay: null, noteNow: liveNow, isLive: true };
+  const view = resolveViewTime(previewDay, previewTime, liveNow);
+  const shown = view.now !== null ? eventsToShow(events, view.now) : onDay(events, view.day);
+  return { shown, headingDay: view.headingDay, noteNow: view.now, isLive: view.isLive };
 }
 
 /** Keeps the list up to date. A list with a date picker is available even on quiet days. */
-export function setUpTodayList<T extends CampusEvent>(
+export function setUpTodayList<T extends Schedule>(
   button: HTMLButtonElement,
   dialog: HTMLDialogElement,
   events: T[],
@@ -142,8 +142,9 @@ export function setUpTodayList<T extends CampusEvent>(
   dialog.append(body);
   if (picker) dialog.append(status);
   button.addEventListener('click', () => {
-    picker?.sync(previewDay);
-    picker?.syncNext(nextEventDay(events, previewDay ?? istDay(Date.now())), () => title.focus());
+    const view = resolveViewTime(previewDay, previewTime, Date.now());
+    picker?.sync(view.headingDay);
+    picker?.syncNext(nextEventDay(events, view.day), () => title.focus());
     if (picker) status.textContent = '';
     dialog.showModal();
     body.scrollTop = 0;
@@ -154,8 +155,9 @@ export function setUpTodayList<T extends CampusEvent>(
   let lastShownCount = 0;
   function refresh(): void {
     const now = Date.now();
-    const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now);
-    const upcoming = nextEventDay(events, previewDay ?? istDay(now));
+    const view = resolveViewTime(previewDay, previewTime, now);
+    const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now, text.onDay);
+    const upcoming = picker ? nextEventDay(events, view.day) : null;
     lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
@@ -164,15 +166,15 @@ export function setUpTodayList<T extends CampusEvent>(
     button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
-      empty.textContent = shown.length ? '' : previewDay ? 'No events on this date.' : 'No upcoming events today.';
+      empty.textContent = shown.length ? '' : headingDay ? 'No events on this date.' : 'No upcoming events today.';
       empty.hidden = shown.length > 0;
     }
     list.replaceChildren(
-      ...text.rows(shown, places, noteNow, getPlaceName).map((row) => {
+      ...text.rows(shown, places, noteNow, getPlaceName).map((row, index) => {
         const choose = document.createElement('button');
         choose.type = 'button';
-        choose.dataset.key = `${row.placeId} ${row.time} ${row.title}`;
-        choose.disabled = !row.placeName;
+        choose.dataset.key = String(events.indexOf(shown[index]!));
+        choose.disabled = !row.choose && !row.placeName;
         const name = document.createElement('strong');
         name.textContent = row.title;
         // The place name is the part that gives way when the line is too long.
@@ -203,7 +205,8 @@ export function setUpTodayList<T extends CampusEvent>(
         }
         choose.addEventListener('click', () => {
           dialog.close();
-          onChoose(places.find((place) => place.properties.id === row.placeId)!);
+          if (row.choose) row.choose();
+          else onChoose(places.find((place) => place.properties.id === row.placeId)!);
         });
         const item = document.createElement('li');
         item.append(choose);
@@ -218,6 +221,7 @@ export function setUpTodayList<T extends CampusEvent>(
     clearTimeout(timer);
     // Only live lists change on their own as time passes.
     if (isLive) timer = setTimeout(refresh, nextChange(events, now) - now);
+    text.onRefresh?.(shown);
   }
 
   refresh();
@@ -228,7 +232,7 @@ export function setUpTodayList<T extends CampusEvent>(
   return {
     setDay(day) {
       previewDay = day;
-      picker?.sync(day);
+      picker?.sync(resolveViewTime(previewDay, previewTime, Date.now()).headingDay);
       refresh();
       if (picker && dialog.open) {
         status.textContent =
@@ -237,6 +241,7 @@ export function setUpTodayList<T extends CampusEvent>(
     },
     setTime(time) {
       previewTime = time;
+      picker?.sync(resolveViewTime(previewDay, previewTime, Date.now()).headingDay);
       refresh();
     },
   };

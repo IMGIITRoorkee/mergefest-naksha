@@ -2,9 +2,10 @@ import { CATEGORIES } from './categories.ts';
 import type { LngLat } from './campus.ts';
 import { formatNearMeDistance, nearestPlaces } from './near-me.ts';
 import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
-import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
-import { groupPlaces, type Place } from './places.ts';
-import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
+import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists.ts';
+import { groupPlaces, type ListedPlace, type Place } from './places.ts';
+import type { BackupResolvers } from './backup.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -15,13 +16,15 @@ export function setUpPlaceList(
   dialog: HTMLDialogElement,
   places: Place[],
   lists: NamedPlaceLists,
-  onChoose: (place: Place) => void,
+  source: ListSource,
+  onChoose: (place: ListedPlace) => void,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
   myRooms?: MyRooms,
   getNearMeLocation?: () => LngLat | undefined,
+  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -40,19 +43,19 @@ export function setUpPlaceList(
 
   const body = document.createElement('div');
   body.className = 'place-list-body';
-  function choosePlace(place: Place): void {
+  function choosePlace(place: ListedPlace): void {
     // Restore focus first, then let onChoose move it to the place details.
     dialog.close();
     onChoose(place);
   }
   const myLists = document.createElement('section');
-  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName, {
+  const refreshLists = setUpMyLists(myLists, lists, source, choosePlace, {
     available: showOnMap.available,
     show(list) {
       dialog.close();
       showOnMap.show(list);
     },
-  }, printList);
+  }, printList, backup);
 
   const saved = document.createElement('div');
   saved.append(myLists);

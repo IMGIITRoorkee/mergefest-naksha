@@ -26,11 +26,8 @@ function safeStorage(): Storage | undefined {
   }
 }
 
-export function displayPlaceName(place: Pick<Place, 'properties'>, lang: Language): string {
-  if (lang === 'hi' && place.properties.name_hi) {
-    return place.properties.name_hi;
-  }
-  return place.properties.name;
+export function displayPlaceName({ properties }: { properties: Pick<Place['properties'], 'name' | 'name_hi'> }, lang: Language): string {
+  return (lang === 'hi' && properties.name_hi) || properties.name;
 }
 
 export function placeLabelTextField(lang: Language): ['get', 'name'] | ['coalesce', ['get', 'name_hi'], ['get', 'name']] {

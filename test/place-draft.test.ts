@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { newDraft, nearbyPlaces, openDrafts, restoreDraft, reviewPlace, type PlaceDraft } from '../src/place-draft.ts';
+import { newDraft, nearbyPlaces, openDrafts, restoreDraft, reviewPlace, sameDraft, type PlaceDraft } from '../src/place-draft.ts';
 import { formatPlaces, validatePlaces, type Place } from '../src/places.ts';
 
 const library: Place = {
@@ -222,4 +223,115 @@ test('same-draft saves and discards require a choice against the current version
   assert.equal(open().get(''), undefined);
   assert.deepEqual(await second.save(mine, undefined), { status: 'saved' });
   assert.deepEqual(open().get(''), mine);
+});
+
+test('Hindi name, nicknames and opening hours are validated, trimmed, deduplicated and reflected in GeoJSON and issue output', () => {
+  const fullDraft: PlaceDraft = {
+    ...draft,
+    name_hi: '  कला एवं शिल्प  ',
+    aliases: ' Arts,  arts ,  A.C. , , Club ',
+    opening_hours: ' Mo-Fr 09:00-17:00 ',
+  };
+  const { errors, result } = reviewPlace(fullDraft, [library]);
+  assert.deepEqual(errors, {});
+  assert.ok(result);
+  const props = JSON.parse(result.snippet.replace(/,$/, '')).properties;
+  assert.equal(props.name_hi, 'कला एवं शिल्प');
+  assert.deepEqual(props.aliases, ['Arts', 'A.C.', 'Club']);
+  assert.equal(props.opening_hours, 'Mo-Fr 09:00-17:00');
+  assert.match(result.details, /Hindi name: कला एवं शिल्प/);
+  assert.match(result.details, /Nicknames: Arts, A\.C\., Club/);
+  assert.match(result.details, /Opening hours: Mo-Fr 09:00-17:00/);
+
+  // Empty optional fields are omitted from GeoJSON and details.
+  const emptyOptional = reviewPlace({ ...draft, name_hi: ' ', aliases: ' , ', opening_hours: ' ' }, [library]).result!;
+  const emptyProps = JSON.parse(emptyOptional.snippet.replace(/,$/, '')).properties;
+  assert.equal('name_hi' in emptyProps, false);
+  assert.equal('aliases' in emptyProps, false);
+  assert.equal('opening_hours' in emptyProps, false);
+  assert.doesNotMatch(emptyOptional.details, /Hindi name:|Nicknames:|Opening hours:/);
+
+  // Field-level errors for non-Devanagari/Latin name_hi, duplicate alias, and invalid opening_hours.
+  const invalid = reviewPlace({
+    ...draft,
+    name_hi: 'Central पुस्तकालय',
+    aliases: 'm.g.c.l.',
+    opening_hours: '9 to 5',
+  }, [library]);
+  assert.equal(invalid.result, undefined);
+  assert.ok(invalid.errors.name_hi);
+  assert.ok(invalid.errors.aliases);
+  assert.ok(invalid.errors.opening_hours);
+  assert.ok(reviewPlace({ ...draft, name_hi: 'Central Library' }, [library]).errors.name_hi);
+});
+
+test('editing only Hindi name, nicknames or opening hours counts as a change and uses the matching place.yml option', () => {
+  const base = { ...newDraft(library), source: 'visit', confirmed: true };
+  assert.equal(sameDraft(base, { ...base, name_hi: 'पुस्तकालय' }), false);
+  assert.equal(sameDraft(base, { ...base, aliases: 'MGCL, Lib' }), false);
+  assert.equal(sameDraft(base, { ...base, opening_hours: 'Mo-Fr 08:00-20:00' }), false);
+
+  const metaEdit = { ...base, opening_hours: 'Mo-Fr 08:00-20:00', aliases: 'MGCL, Lib', name_hi: 'पुस्तकालय' };
+  const { result } = reviewPlace(metaEdit, [library]);
+  assert.ok(result);
+  const problem = new URL(result.url).searchParams.get('problem');
+  assert.equal(problem, 'Its hours, nicknames or Hindi name are wrong');
+  assert.match(result.details, /Hindi name: पुस्तकालय/);
+  assert.match(result.details, /Nicknames: MGCL, Lib/);
+  assert.match(result.details, /Opening hours: Mo-Fr 08:00-20:00/);
+
+  // Clearing optional fields removes them from GeoJSON and notes removal in details.
+  const cleared = reviewPlace({ ...base, aliases: '', opening_hours: '' }, [library]).result!;
+  const clearedProps = JSON.parse(cleared.snippet).properties;
+  assert.equal('aliases' in clearedProps, false);
+  assert.equal('opening_hours' in clearedProps, false);
+  assert.match(cleared.details, /Nicknames: \(removed\)/);
+  assert.match(cleared.details, /Opening hours: \(removed\)/);
+
+  const template = readFileSync(new URL('../.github/ISSUE_TEMPLATE/place.yml', import.meta.url), 'utf8');
+  for (const label of [
+    "It's missing",
+    "It's in the wrong spot",
+    'Its name or category is wrong',
+    'Its hours, nicknames or Hindi name are wrong',
+  ]) {
+    assert.ok(template.includes(`- ${label}`), `Missing option in place.yml: ${label}`);
+  }
+});
+
+test('old v2 drafts without the new fields restore cleanly and keep existing place metadata', () => {
+  const libWithHindi: Place = {
+    ...library,
+    properties: { ...library.properties, name_hi: 'केन्द्रीय पुस्तकालय' },
+  };
+  const oldCorrection = {
+    original: 'library',
+    name: 'Central Library Annex',
+    id: 'library',
+    category: 'academic',
+    source: 'visit',
+    osm: 'way/123',
+    confirmed: true,
+    pin: [77.895, 29.866],
+  };
+  const restored = restoreDraft(JSON.stringify(oldCorrection), [libWithHindi]);
+  assert.deepEqual(restored, {
+    ...oldCorrection,
+    name_hi: 'केन्द्रीय पुस्तकालय',
+    aliases: 'MGCL',
+    opening_hours: '24/7',
+  });
+
+  const db = memoryStorage();
+  db.setItem(storageKey, JSON.stringify([oldCorrection]));
+  assert.deepEqual(openDrafts([libWithHindi], () => db).get('library'), restored);
+
+  const oldNew = { ...oldCorrection, original: '', id: 'new-place', name: 'New Place' };
+  assert.deepEqual(restoreDraft(JSON.stringify(oldNew), [libWithHindi]), {
+    ...oldNew,
+    name_hi: '',
+    aliases: '',
+    opening_hours: '',
+  });
+  assert.equal(restoreDraft(JSON.stringify({ ...oldNew, aliases: 123 }), []), null);
 });

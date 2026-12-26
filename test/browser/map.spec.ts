@@ -982,6 +982,24 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
   });
 }
 
+test('search results say whether a place is open and keep up with the time', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T23:59:00+05:30') });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('em[data-state]');
+
+  await expect(status).toHaveAttribute('data-state', 'open');
+  // On a narrow phone the status goes below the name instead of squeezing it.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('combobox', { name: /search/i }).fill('state bank');
+  const bank = page.getByRole('option', { name: /State Bank of India/ });
+  expect((await bank.boundingBox())!.height).toBeLessThan(80);
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  await page.clock.fastForward('02:00');
+
+  await expect(status).toHaveAttribute('data-state', 'closed');
+});
+
 test.describe('category choice in the link', () => {
   const box = (page: import('@playwright/test').Page, name: string) =>
     page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
@@ -1017,4 +1035,144 @@ test.describe('category choice in the link', () => {
     await page.getByRole('button', { name: 'Show all' }).click();
     await expect.poll(() => categories(page)).toBe('all');
   });
+});
+
+test('search results say whether a place is open without WebGL2', async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) =>
+        args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+  await page.clock.setFixedTime(new Date('2026-12-21T12:00:00+05:30'));
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+
+  await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
+    .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
+});
+
+test('popup opens the place editor pre-filled for that place', async ({ page }) => {
+  const library = places.features.find(p => p.properties.id === 'central-library')!;
+  await page.goto('/#central-library');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText(library.properties.name);
+
+  await popup.getByRole('button', { name: 'Correct on map' }).click();
+  const editor = page.locator('#place-editor');
+  await expect(editor).toBeVisible();
+  await expect(editor.locator('#original')).toHaveValue('central-library');
+  await expect(editor.locator('#name')).toHaveValue(library.properties.name);
+  await expect(editor.locator('#name_hi')).toHaveValue(library.properties.name_hi ?? '');
+  await expect(editor.locator('#aliases')).toHaveValue(library.properties.aliases?.join(', ') ?? '');
+  await expect(editor.locator('#opening_hours')).toHaveValue(library.properties.opening_hours ?? '');
+
+  await editor.getByRole('button', { name: 'Close editor' }).click();
+  await expect(editor).toBeHidden();
+  await expect(popup).toContainText(library.properties.name);
+});
+
+test('closing the place editor on a 360x740 phone keeps the More menu closed and popup on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#central-library');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  const content = page.locator('.maplibregl-popup-content');
+  await expect(content).toBeVisible();
+  await expect.poll(() => content.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+  })).toBe(true);
+  const beforeBox = (await content.boundingBox())!;
+
+  await popup.getByRole('button', { name: 'Correct on map' }).click();
+  const editor = page.locator('#place-editor');
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Close editor' }).click();
+  await expect(editor).toBeHidden();
+
+  await expect(page.locator('#title-panel')).toBeHidden();
+  await expect(content).toBeVisible();
+  await expect.poll(() => content.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+  })).toBe(true);
+  const afterBox = (await content.boundingBox())!;
+  expect(Math.abs(afterBox.y - beforeBox.y)).toBeLessThanOrEqual(4);
+  await page.locator('.maplibregl-popup-close-button').click({ trial: true });
+  const correct = popup.getByRole('button', { name: 'Correct on map' });
+  await correct.scrollIntoViewIfNeeded();
+  await correct.click({ trial: true });
+  const correctBox = (await correct.boundingBox())!;
+  expect(correctBox.y + correctBox.height).toBeLessThanOrEqual(740);
+});
+
+test('exports and imports starred places and custom lists as a JSON backup', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#central-library');
+
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByRole('button', { name: /Add .* to starred/i }).click();
+  await popup.getByRole('button', { name: 'Add to list' }).click();
+
+  const picker = page.locator('#list-picker');
+  await picker.getByRole('button', { name: 'New list' }).click();
+  await picker.getByLabel('List name').fill('Study spots');
+  await picker.getByRole('button', { name: 'Create list' }).click();
+  await picker.getByLabel('Study spots').check();
+  await picker.locator('.place-list-close').click();
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  const downloadPromise = page.waitForEvent('download');
+  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^naksha-saved-places-\d{4}-\d{2}-\d{2}\.json$/);
+  const filePath = await download.path();
+
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeDisabled();
+
+  await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
+  await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 list and 1 starred place.');
+  await expect(listDialog.locator('.my-lists').first()).toContainText('Study spots');
+  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeEnabled();
+});
+
+test('exports and restores a starred mapped building with its name in a fresh browser', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const ring = [[77.896, 29.866], [77.897, 29.866], [77.897, 29.867], [77.896, 29.866]];
+  await page.route('**/buildings.json', route =>
+    route.fulfill({ json: [{ name: 'International Relations', osm: 'way/998877', geometry: { type: 'Polygon', coordinates: [ring] } }] }),
+  );
+  await page.goto('/#building/way/998877');
+
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('International Relations');
+  await popup.getByRole('button', { name: /Add International Relations to starred/i }).click();
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  const downloadPromise = page.waitForEvent('download');
+  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  const download = await downloadPromise;
+  const filePath = await download.path();
+
+  // Simulate a fresh browser where buildings.json fails or hasn't loaded yet
+  await page.unroute('**/buildings.json');
+  await page.route('**/buildings.json', route => route.fulfill({ status: 503 }));
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'List of places' }).click();
+  await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
+  await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 starred place.');
+  await listDialog.locator('.place-list-close').click();
+
+  await expect(page.locator('#saved-places')).toContainText('International Relations');
+  await expect(page.locator('#saved-places')).not.toContainText('Mapped building');
 });

@@ -70,15 +70,16 @@ for (const view of ['map', 'directory'] as const) {
     const closed = page.getByRole('button', { name: /^Closed \(/ });
     await browse.focus();
     await page.keyboard.press('Enter');
-    await expect(list.getByText('No upcoming events today.')).toBeVisible();
-    await expect(page.getByLabel('Date in Roorkee')).toHaveValue('2026-12-18');
+    await expect(list.getByRole('heading')).toHaveText(/Mon, 21 Dec/);
+    await expect(list.getByText('No events on this date.')).toBeVisible();
+    await expect(page.getByLabel('Date in Roorkee')).toHaveValue('2026-12-21');
 
     await chooseDate(page, saturday);
     await expect(list.getByRole('heading')).toHaveText(/Sat, 19 Dec/);
     await expect(list.locator('li strong')).toHaveText(['Printmaking', 'Paper crafts', 'Astronomy']);
     await expect(list.getByRole('button', { name: /Printmaking.*10:00 am.*Mahatma Gandhi Central Library/ })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`date=${saturday}`));
-    expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
+    expect(new URL(page.url()).searchParams.has('time')).toBe(false);
 
     await chooseDate(page, sunday);
     await expect(list.getByText('No events on this date.')).toBeVisible();
@@ -92,12 +93,12 @@ for (const view of ['map', 'directory'] as const) {
     await expect(browse).toBeFocused();
     await expect(closed).toBeHidden();
     await page.goBack();
-    await expect(closed).toBeHidden();
+    await expect(closed).toBeVisible();
 
     const sharedDay = page.url();
     await page.reload();
     await expect(browse).toBeEnabled();
-    await expect(closed).toBeHidden();
+    await expect(closed).toBeVisible();
     await browse.press('Enter');
     await expect(page.getByLabel('Date in Roorkee')).toHaveValue(saturday);
     await list.getByRole('button', { name: /Printmaking/ }).click();
@@ -105,7 +106,7 @@ for (const view of ['map', 'directory'] as const) {
     const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
     await expect(details.getByRole('heading', { name: venue })).toBeVisible();
     await expect(details.locator('.place-events')).toContainText('Printmaking');
-    await expect(details.locator('.place-closed')).toHaveCount(0);
+    await expect(details.locator('.place-closed')).toContainText('Closed 4:00 pm – 6:00 pm');
 
     await page.goto(sharedDay);
     await browse.click();
@@ -116,7 +117,7 @@ for (const view of ['map', 'directory'] as const) {
     await expect(list.getByRole('button', { name: /Printmaking.*On now/ })).toBeVisible();
     await expect(page.getByLabel('Date in Roorkee')).toBeFocused();
     expect(new URL(page.url()).searchParams.has('date')).toBe(false);
-    expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
+    expect(new URL(page.url()).searchParams.has('time')).toBe(false);
   });
 
   test(`finds an event by name in the ${view}`, async ({ page }) => {
@@ -180,7 +181,7 @@ for (const view of ['map', 'directory'] as const) {
       });
     }
     await page.clock.setFixedTime(wednesday);
-    await page.goto(`${url}?time=${timePreview}`);
+    await page.goto(`${url}?time=2026-12-16T12:00`);
     await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
 
     const browse = page.getByRole('button', { name: 'Browse events' });
@@ -190,7 +191,7 @@ for (const view of ['map', 'directory'] as const) {
 
     await browse.focus();
     await page.keyboard.press('Enter');
-    await expect(list.getByText('No upcoming events today.')).toBeVisible();
+    await expect(list.getByText('No events on this date.')).toBeVisible();
     await expect(nextButton).toBeVisible();
     await expect(nextButton).toHaveText('Next event day (Sat, 19 Dec)');
 
@@ -200,7 +201,7 @@ for (const view of ['map', 'directory'] as const) {
     await expect(list.locator('li strong')).toHaveText(['Printmaking', 'Paper crafts', 'Astronomy']);
     await expect(status).toHaveText("What's on Sat, 19 Dec. 3 events.");
     await expect(page).toHaveURL(new RegExp(`date=${saturday}`));
-    expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
+    expect(new URL(page.url()).searchParams.has('time')).toBe(false);
     await expect(nextButton).toBeVisible();
     await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
     await expect(nextButton).toBeFocused();
@@ -227,7 +228,7 @@ for (const view of ['map', 'directory'] as const) {
     await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
 
     await page.goBack();
-    await expect(list.getByRole('heading')).toHaveText("What's on today");
+    await expect(list.getByRole('heading')).toHaveText(/Wed, 16 Dec/);
     await expect(nextButton).toHaveText('Next event day (Sat, 19 Dec)');
 
     await page.goForward();

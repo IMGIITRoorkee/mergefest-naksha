@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAMPUS_BOUNDARY } from '../src/campus.ts';
-import { campusHeight, campusWidth, nearestDot, overviewView, projectCampusPoint } from '../src/campus-projection.ts';
+import { CAMPUS_BOUNDARY, CAMPUS_CENTER, distanceMeters, MAP_BOUNDS } from '../src/campus.ts';
+import {
+  campusHeight,
+  campusWidth,
+  isInOverview,
+  nearestDot,
+  overviewView,
+  projectCampusPoint,
+  unprojectCampusPoint,
+} from '../src/campus-projection.ts';
 
 test('reset fits the campus after a pan in both phone orientations', () => {
   for (const [width, height] of [[360, 266], [439, 315]] as const) {
@@ -34,4 +42,23 @@ test('a tap selects the nearer neighbour, and the hit radius stays fixed on scre
   assert.equal(nearestDot([a], { x: 10, y: 30 }, 1), a);
   assert.equal(nearestDot([a], { x: 10, y: 30 }, 2), undefined);
   assert.equal(nearestDot([], a, 1), undefined);
+});
+
+test('unprojectCampusPoint round-trips with projectCampusPoint and isInOverview matches SVG bounds', () => {
+  for (const point of [CAMPUS_CENTER, ...CAMPUS_BOUNDARY.slice(0, 5)]) {
+    const [x, y] = projectCampusPoint(...point);
+    assert.ok(isInOverview(x, y));
+    const back = unprojectCampusPoint(x, y);
+    assert.ok(distanceMeters(point, back) <= 1, `expected round-trip within 1 m for ${point}`);
+  }
+  assert.equal(isInOverview(0, 0), true);
+  assert.equal(isInOverview(campusWidth, campusHeight), true);
+  assert.equal(isInOverview(-1, 0), false);
+  assert.equal(isInOverview(0, -1), false);
+  assert.equal(isInOverview(campusWidth + 1, 0), false);
+  assert.equal(isInOverview(0, campusHeight + 1), false);
+  // A point inside MAP_BOUNDS but outside CAMPUS_BOUNDS lies outside campus.svg.
+  const [outsideLng, outsideLat] = [MAP_BOUNDS[0][0] + 0.001, CAMPUS_CENTER[1]];
+  const [ox, oy] = projectCampusPoint(outsideLng, outsideLat);
+  assert.equal(isInOverview(ox, oy), false);
 });

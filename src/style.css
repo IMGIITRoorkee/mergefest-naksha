@@ -246,6 +246,42 @@ body {
   font-size: 12px;
 }
 
+.campus-tour {
+  /* Raised above the map's credit on a phone. */
+  --tour-bottom: 12px;
+  position: fixed;
+  z-index: 3;
+  left: 12px;
+  bottom: var(--tour-bottom);
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: min(320px, calc(100vw - 24px));
+  /* No taller than the room below the title card. The description scrolls instead. */
+  max-height: calc(100dvh - var(--below-tools, 12px) - var(--tour-bottom));
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 12px #0003;
+}
+
+/* Not on .campus-tour itself, which would override hidden. */
+.campus-tour:not([hidden]) { display: flex; }
+
+body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
+
+/* While the tour loads, the first time it's opened. */
+#tour-open[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+
+.campus-tour h2,
+.campus-tour p { margin: 0 0 6px; }
+.campus-tour > div:first-child { display: flex; flex-direction: column; min-height: 0; }
+.campus-tour > div:last-child { display: flex; flex: none; flex-wrap: wrap; gap: 5px; }
+.campus-tour h2,
+#tour-position { flex: none; }
+#tour-description { min-height: 0; overflow-y: auto; }
+
 .map-status:not([hidden]) {
   display: flex;
   align-items: center;
@@ -535,6 +571,7 @@ body {
   padding-block: 6px;
 }
 
+.place-search [role='option']:has(em[data-state]),
 .place-search [id^='event-result-'] {
   flex-direction: column;
   align-items: flex-start;
@@ -756,8 +793,47 @@ body {
 }
 
 .my-lists {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup [hidden] {
+  display: none;
+}
+
+.my-lists-backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.my-lists-backup button {
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.my-lists-backup button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.my-lists-backup-status {
+  margin: 0 0 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.my-lists-backup-status:empty {
+  margin: 0;
+  padding-bottom: 12px;
 }
 
 .my-lists summary,
@@ -906,20 +982,47 @@ body {
   overflow-wrap: anywhere;
 }
 
-.place-report {
-  display: inline-block;
+.place-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   margin-top: 8px;
+}
+
+.place-report,
+.place-correct {
+  display: inline-block;
   font-size: 12px;
   color: var(--muted);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.place-report:hover {
+.place-report {
+  margin-top: 8px;
+}
+
+.place-footer .place-report {
+  margin-top: 0;
+}
+
+.place-correct {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.place-report:hover,
+.place-correct:hover {
   color: var(--navy);
 }
 
-.place-report:focus-visible {
+.place-report:focus-visible,
+.place-correct:focus-visible {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
   border-radius: 2px;
@@ -1120,6 +1223,37 @@ body {
   opacity: 0.4;
 }
 
+/* A building in the list on the map. The dot is in the middle, so the map can place it by its centre. */
+.list-building {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  padding: 0;
+  background: radial-gradient(circle, #4a5560 6px, #fff 7px 8px, transparent 9px);
+  cursor: pointer;
+}
+
+[data-theme='dark'] .list-building {
+  background-image: radial-gradient(circle, #b4bec8 6px, #14181d 7px 8px, transparent 9px);
+}
+
+.list-building span {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 132px;
+}
+
+.fallback-label,
+.list-building {
+  color: var(--ink);
+  font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-shadow: 0 1px 2px var(--surface), 1px 0 2px var(--surface), 0 -1px 2px var(--surface),
+    -1px 0 2px var(--surface);
+}
+
 .fallback-label {
   position: absolute;
   top: 0;
@@ -1127,12 +1261,8 @@ body {
   width: max-content;
   max-width: 132px;
   text-align: center;
-  color: var(--ink);
-  font: 12px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
   overflow-wrap: anywhere;
   pointer-events: none;
-  text-shadow: 0 1px 2px var(--surface), 1px 0 2px var(--surface), 0 -1px 2px var(--surface),
-    -1px 0 2px var(--surface);
 }
 
 .title-card button[hidden] {
@@ -1509,6 +1639,11 @@ body {
 }
 
 @media (max-width: 500px) {
+  .campus-tour {
+    right: 12px;
+    max-width: none;
+  }
+
   .map-tools.compact {
     max-height: 50dvh;
   }
@@ -1537,27 +1672,37 @@ body {
   color: var(--muted);
 }
 
-.place-hours[data-state='open'] {
+.place-search em {
+  font-style: normal;
+}
+
+.place-hours[data-state='open'],
+.place-search em[data-state='open'] {
   color: #166534;
 }
 
-.place-hours[data-state='closed'] {
+.place-hours[data-state='closed'],
+.place-search em[data-state='closed'] {
   color: #991b1b;
 }
 
-.place-hours[data-state='unsure'] {
+.place-hours[data-state='unsure'],
+.place-search em[data-state='unsure'] {
   color: #92400e;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='unsure'] {
+:root[data-theme='dark'] .place-hours[data-state='unsure'],
+:root[data-theme='dark'] .place-search em[data-state='unsure'] {
   color: #fbbf24;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='open'] {
+:root[data-theme='dark'] .place-hours[data-state='open'],
+:root[data-theme='dark'] .place-search em[data-state='open'] {
   color: #4ade80;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='closed'] {
+:root[data-theme='dark'] .place-hours[data-state='closed'],
+:root[data-theme='dark'] .place-search em[data-state='closed'] {
   color: #f87171;
 }
 
@@ -1682,11 +1827,21 @@ body {
 }
 
 @media (max-height: 500px) {
+  /* Wide enough for the controls on one row, with a smaller title: room is left for the description. */
+  .campus-tour {
+    max-width: min(400px, calc(100vw - 24px));
+  }
+
+  .campus-tour h2 {
+    font-size: 18px;
+  }
+
   .place:has(.weekly-hours[open]) {
     line-height: 16px;
   }
 
-  .place:has(.weekly-hours[open]) .place-report {
+  .place:has(.weekly-hours[open]) .place-report,
+  .place:has(.weekly-hours[open]) .place-footer {
     margin-top: 3px;
   }
 
@@ -2133,6 +2288,35 @@ body {
   background: var(--hover);
 }
 
+.print-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.print-match-filters {
+  background: var(--surface);
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 44px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.print-match-filters:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.print-match-filters:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .print-options {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2140,6 +2324,7 @@ body {
 }
 
 .print-options .legend-item,
+.print-toolbar label,
 #print-picker > label {
   font-weight: 600;
 }

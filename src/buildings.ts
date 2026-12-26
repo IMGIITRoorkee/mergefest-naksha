@@ -1,4 +1,5 @@
 import { isInsideCampus, type LngLat } from './campus.ts';
+import type { ListedBuilding } from './places.ts';
 
 export type Outline =
   | { type: 'Polygon'; coordinates: LngLat[][] }
@@ -58,13 +59,26 @@ export function buildingLabels(buildings: MappedBuilding[]): Map<string, string>
     [osm, detail === 'Building' ? name : `${name}, ${detail}`]));
 }
 
+/** A building as an entry in a list, with its dot in the middle of its outline. */
+export function listedBuilding(id: string, name: string, building: MappedBuilding): ListedBuilding {
+  return { properties: { id, name }, geometry: { type: 'Point', coordinates: middleOf(building) }, building };
+}
+
+function middleOf({ geometry }: MappedBuilding): LngLat {
+  const points = polygons(geometry).flatMap(part => part[0]!);
+  const middle = (axis: 0 | 1) => {
+    const values = points.map(p => p[axis]);
+    return (Math.min(...values) + Math.max(...values)) / 2;
+  };
+  return [middle(0), middle(1)];
+}
+
 function rowsForName(peers: MappedBuilding[]) {
   if (peers.length === 1) return [{ building: peers[0]!, detail: 'Building' }];
 
   const centres = peers.map(peer => {
-    const points = polygons(peer.geometry).flatMap(part => part[0]!);
-    const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
-    return { peer, x: middle(points.map(p => p[0])), y: middle(points.map(p => p[1])) };
+    const [x, y] = middleOf(peer);
+    return { peer, x, y };
   });
   const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
   const horizontal = spread(centres.map(c => c.x)) > spread(centres.map(c => c.y));

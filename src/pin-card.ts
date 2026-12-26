@@ -8,7 +8,13 @@ export function pinCardContent(
   pin: DroppedPin,
   places: readonly Place[],
   linkControl: HTMLElement,
-  { onRename, onRemove, onResize }: { onRename: (name: string) => void; onRemove: () => void; onResize?: () => void },
+  { star, onRename, onRemove, onResize }: {
+    /** Left out when this browser can't save anything. */
+    star?: HTMLElement;
+    onRename: (name: string) => void;
+    onRemove: () => void;
+    onResize?: () => void;
+  },
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): HTMLElement {
   const content = document.createElement('div');
@@ -77,6 +83,7 @@ export function pinCardContent(
     input.focus();
     input.select();
   });
+  if (star) actions.append(star);
   actions.append(linkControl, rename, remove);
   content.append(actions);
   return content;
