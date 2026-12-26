@@ -3,6 +3,7 @@ import type { LngLat } from './campus.ts';
 import type { SharedList } from './list-link.ts';
 import type { Place } from './places.ts';
 import type { ScreenRect } from './popup-placement.ts';
+import { en, type Text } from './text-en.ts';
 
 /** The places a search found, or the places in a list, shown together on the map. */
 export interface SearchHighlight {
@@ -15,11 +16,6 @@ export interface SearchHighlight {
 /** "Show all" is only worth offering when a search finds more than one place. */
 export function canShowAll(matches: readonly Place[]): boolean {
   return matches.length >= 2;
-}
-
-/** "Show all 11 on the map" */
-export function showAllLabel(count: number): string {
-  return `Show all ${count} on the map`;
 }
 
 /** The matches the map can show, and how many the category or Open now filters hide. */
@@ -35,12 +31,8 @@ export function splitByFilters(
  * 'Showing 11 places for "hostel"', or 'Showing 4 of 6, 2 are hidden by your
  * filters' when the legend or Open now hides some of them.
  */
-export function searchNoteText(query: string, total: number, shown: number): string {
-  const hidden = total - shown;
-  if (hidden > 0) {
-    return `Showing ${shown} of ${total}, ${hidden} ${hidden === 1 ? 'is' : 'are'} hidden by your filters`;
-  }
-  return `Showing ${total} ${total === 1 ? 'place' : 'places'} for "${query.trim()}"`;
+export function searchNoteText(query: string, total: number, shown: number, text: Text = en): string {
+  return shown < total ? text.showingSome(shown, total) : text.showing(query.trim(), total);
 }
 
 /** The south-west and north-east corners around the places, or undefined for none. */

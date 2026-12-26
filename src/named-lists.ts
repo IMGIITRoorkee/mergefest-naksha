@@ -2,6 +2,7 @@ import type { Place } from './places.ts';
 import { listShareUrl } from './list-link.ts';
 import { exportSavedBackup, formatBackupFilename, importSavedBackup, MAX_BACKUP_BYTES, type BackupResolvers, type NamedPlaceList, type NamedPlaceLists, type SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
+import { put, say } from './text.ts';
 
 /** A field for a name. `saveName` returns a message when the name can't be used. */
 export function nameForm(
@@ -98,7 +99,7 @@ export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceList
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'place-share-button add-to-list';
-    button.textContent = 'Add to list';
+    say(button, (text) => text.addToList);
     button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
       trigger = button;
@@ -236,7 +237,7 @@ export function setUpMyLists(
         const item = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = getPlaceName(place);
+        put(button, getPlaceName(place));
         button.addEventListener('click', () => choose(place));
         item.append(button);
         items.append(item);

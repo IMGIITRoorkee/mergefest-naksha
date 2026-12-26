@@ -1,5 +1,6 @@
 import { CATEGORIES } from './categories.ts';
 import { groupPlaces, type Place } from './places.ts';
+import { langOf } from './text.ts';
 
 function addOption(parent: HTMLElement, text: string): { input: HTMLInputElement; labelText: Text } {
   const label = document.createElement('label');
@@ -82,7 +83,10 @@ export function createPrintPicker(
 
   return (selectedIds?: ReadonlySet<string>) => {
     if (dialog.open) return;
-    for (const { place, labelText } of optionRows) labelText.data = placeLabel(place);
+    for (const { place, labelText } of optionRows) {
+      labelText.data = placeLabel(place);
+      if (labelText.parentElement) labelText.parentElement.lang = langOf(labelText.data);
+    }
     filteredIds = getFilteredIds?.();
     if (matchFilters) {
       if (filteredIds) {

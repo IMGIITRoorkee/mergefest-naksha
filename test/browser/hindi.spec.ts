@@ -1,0 +1,183 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ viewport: { width: 390, height: 800 } });
+
+/** False makes the Hindi file fail, like without a connection. */
+let online = true;
+let loads = 0;
+
+test.beforeEach(async ({ context, baseURL }) => {
+  online = true;
+  loads = 0;
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== baseURL) return route.abort();
+    if (url.pathname.startsWith('/map/')) return route.fulfill({ body: '' });
+    if (/\/text-hi\b/.test(url.pathname)) {
+      loads += 1;
+      if (!online) return route.abort();
+    }
+    return route.continue();
+  });
+});
+
+async function withoutMap(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) => args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+}
+
+const toggle = (page: Page) => page.locator('#lang-toggle');
+/** Pressed from a script, as opening More would cover the popup and move the focus. */
+const switchLanguage = (page: Page) => toggle(page).evaluate((button: HTMLButtonElement) => button.click());
+
+/** Visible words and labels whose `lang`, set on them or around them, isn't the language they're in. */
+const wrongLanguage = (page: Page) => page.evaluate(() => {
+  const wrong: string[] = [];
+  const check = (words: string | null | undefined, element: Element) => {
+    if (!words || !/\p{L}{2}/u.test(words)) return;
+    const lang = /[\u0900-\u097f]/.test(words) ? 'hi' : 'en';
+    if (element.closest('[lang]')!.getAttribute('lang') !== lang) wrong.push(words.trim());
+  };
+  for (const element of document.body.querySelectorAll('*')) {
+    if (!element.checkVisibility() || element.closest('svg, script, style')) continue;
+    check(element.getAttribute('aria-label'), element);
+    for (const node of element.childNodes) if (node.nodeType === Node.TEXT_NODE) check(node.textContent, element);
+  }
+  return wrong;
+});
+
+for (const view of ['map', 'text view'] as const) {
+  const card = (page: Page) => page.locator(view === 'map' ? '.maplibregl-popup .place' : '#no-webgl-place-details');
+
+  test(`an open place changes language in place in the ${view}`, async ({ page }) => {
+    if (view === 'text view') await withoutMap(page);
+    await page.goto('/#central-library');
+    const place = card(page);
+    const summary = place.locator('.weekly-hours summary');
+    await expect(summary).toHaveText('Weekly hours');
+    const english = await place.innerText();
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(place.getByRole('table')).toBeVisible();
+    // A mark that a redrawn card wouldn't have.
+    await place.evaluate(element => element.setAttribute('data-same', ''));
+
+    await switchLanguage(page);
+    await expect(summary).toHaveText('पूरे हफ़्ते का समय');
+    await expect(place).toHaveAttribute('data-same', '');
+    await expect(summary).toBeFocused();
+    await expect(place.getByRole('table')).toBeVisible();
+    await expect(place.locator('h2')).toHaveText('महात्मा गाँधी केन्द्रीय पुस्तकालय');
+    await expect(place.locator('.place-hours')).toHaveText(/^(खुला है|बंद है|आम तौर पर|24 घंटे|आज बंद)/);
+    expect(await place.locator('th').first().evaluate(day => getComputedStyle(day, '::after').content)).toContain('आज');
+    await expect(place.locator('th')).toHaveText([/वार$/, /वार$/, /वार$/, /वार$/, /वार$/, /वार$/, /वार$/]);
+    await expect(place.getByRole('button', { name: 'महात्मा गाँधी केन्द्रीय पुस्तकालय को तारांकित करें' })).toBeVisible();
+    await expect(place.getByRole('button', { name: 'सूची में जोड़ें' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+
+    await switchLanguage(page);
+    await expect(summary).toHaveText('Weekly hours');
+    await expect(summary).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect(await place.innerText()).toBe(english);
+  });
+
+  test(`each line is marked with its language in the ${view}`, async ({ page }) => {
+    if (view === 'text view') await withoutMap(page);
+    await page.goto('/#cafe-coffee-day');
+    await expect(card(page)).toBeVisible();
+    await switchLanguage(page);
+    await expect(toggle(page)).toHaveText('English');
+    await card(page).locator('details').evaluateAll(all => { for (const one of all) (one as HTMLDetailsElement).open = true; });
+    // The name only comes in English.
+    await expect(card(page).locator('h2')).toHaveAttribute('lang', 'en');
+    expect(await wrongLanguage(page)).toEqual([]);
+
+    await page.locator('#more-button').click();
+    await page.locator('.legend-toggle').first().click();
+    await expect(page.getByRole('checkbox', { name: /^खान-पान, \d+ स्थान$/ }).first()).toBeAttached();
+    expect(await wrongLanguage(page)).toEqual([]);
+    for (const button of ['#place-list-button', '#print-button', '#today-button']) {
+      await page.locator(button).click();
+      await expect(page.locator('dialog[open]')).toBeVisible();
+      expect(await wrongLanguage(page), button).toEqual([]);
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test(`the Hindi fits at 390 px in the ${view}`, async ({ page }) => {
+    if (view === 'text view') await withoutMap(page);
+    await page.addInitScript(() => localStorage.setItem('language', 'hi'));
+    await page.goto('/#central-library');
+    await expect(card(page).locator('.weekly-hours')).toBeVisible();
+    await expect(toggle(page)).toHaveText('English');
+    await card(page).locator('details').evaluateAll(all => { for (const one of all) (one as HTMLDetailsElement).open = true; });
+    await page.locator('#more-button').click();
+    const cut = await page.evaluate(() => [
+      ...(document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : []),
+      ...[...document.querySelectorAll('.title-card button, .place button, .place td, .place th, .legend-card button, #no-webgl button')]
+        .filter(element => element.checkVisibility() && element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0
+          && !element.closest('.saved-places, .place-list'))
+        .map(element => element.textContent),
+    ]);
+    expect(cut).toEqual([]);
+  });
+}
+
+test('the Hindi only loads when someone wants it, and is there again on the next visit', async ({ page }) => {
+  await page.goto('/');
+  await expect(toggle(page)).toHaveText('हिन्दी');
+  await page.locator('#more-button').click();
+  await expect(page.locator('#place-list-button')).toHaveText('List of places');
+  expect(loads).toBe(0);
+
+  await toggle(page).click();
+  await expect(page.locator('#place-list-button')).toHaveText('स्थानों की सूची');
+  await expect(toggle(page)).toBeFocused();
+  expect(loads).toBe(1);
+
+  await page.reload();
+  await expect(page.locator('#more-button')).toHaveText('और');
+  await expect(page.getByRole('combobox')).toHaveAttribute('placeholder', 'स्थान खोजें');
+});
+
+test('if the Hindi cannot load, the page stays in English and pressing the button tries again', async ({ page }) => {
+  await page.goto('/#central-library');
+  online = false;
+  await page.locator('#more-button').click();
+  await toggle(page).click();
+  const notice = page.locator('#place-notice');
+  await expect(notice).toContainText("Hindi couldn't load.");
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('.maplibregl-popup h2')).toHaveText('Mahatma Gandhi Central Library');
+  expect(await page.evaluate(() => localStorage.getItem('language'))).toBeNull();
+
+  online = true;
+  await toggle(page).click();
+  await expect(page.locator('#place-list-button')).toHaveText('स्थानों की सूची');
+  await expect(notice).toBeHidden();
+});
+
+test('search results and the note on the map are in Hindi', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('language', 'hi'));
+  await page.goto('/');
+  await expect(page.locator('#more-button')).toHaveText('और');
+  const search = page.getByRole('combobox');
+  await search.fill('hostel');
+  await expect(page.locator('#place-search-status')).toHaveText(/^\d+ परिणाम$/);
+  await expect(page.getByRole('option').nth(1)).toContainText('भवन (छात्रावास)');
+  expect(await wrongLanguage(page)).toEqual([]);
+  await page.getByRole('option', { name: /^सभी \d+ मानचित्र पर दिखाएँ$/ }).click();
+  const note = page.locator('#search-note');
+  await expect(note).toContainText(/^"hostel" के लिए \d+ स्थान दिख रहे हैं/);
+  await switchLanguage(page);
+  await expect(note).toContainText(/^Showing \d+ places for "hostel"/);
+  await search.fill('zzzz');
+  await switchLanguage(page);
+  await search.fill('zzzzz');
+  await expect(page.locator('#place-search-status')).toHaveText('कोई स्थान नहीं मिला।');
+});

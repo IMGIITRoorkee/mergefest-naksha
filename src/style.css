@@ -1762,7 +1762,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .weekly-hours [aria-current] th::after {
-  content: ' · Today';
+  content: ' · ' attr(data-today);
   font-size: 11px;
 }
 
