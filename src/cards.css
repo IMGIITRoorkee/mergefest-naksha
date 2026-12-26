@@ -113,9 +113,38 @@ button:disabled {
   max-width: 400px;
 }
 
-.card-filter-category {
+.card-filter-category,
+.card-filter-list {
   flex: 0 1 220px;
   min-width: 180px;
+}
+
+.card-list-banner:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.card-list-banner span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-list-banner button {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 12px;
 }
 
 label {
