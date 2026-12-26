@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CampusEvent } from '../src/events.ts';
+import { resolveViewTime } from '../src/preview-time.ts';
 import { setUpPlaceSearch, type BuildingSearch, type ShowAllOnMap } from '../src/place-search.ts';
 import type { Place } from '../src/places.ts';
 import type { MappedBuilding } from '../src/buildings.ts';
@@ -85,7 +86,7 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
   const chosen: Place[] = [];
   const digipins: string[] = [];
 
-  setUpPlaceSearch(
+  const controller = setUpPlaceSearch(
     input as unknown as HTMLInputElement,
     clearButton as unknown as HTMLButtonElement,
     list as unknown as HTMLUListElement,
@@ -110,6 +111,7 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     status,
     chosen,
     digipins,
+    refresh: controller.refresh,
     cleanup() {
       globalThis.document = previousDocument;
     },
@@ -728,4 +730,96 @@ test('a place with nothing to say yet still updates when it closes', (t) => {
   t.mock.timers.tick(15_000);
 
   assert.equal(detail().children[1]!.textContent, 'Closed now');
+});
+
+test('event search follows ?time= and ?date= previews via resolveViewTime and ?time= takes precedence', (t) => {
+  const liveNow = Date.parse('2026-12-26T16:00+05:30');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: liveNow });
+  let previewDay: string | null = null;
+  let previewTime: number | null = Date.parse('2026-12-25T10:30+05:30');
+  const { input, list, status, refresh, cleanup } = createSearchFixture(undefined, samplePlaces, undefined, undefined, undefined, {
+    all: [
+      workshop('early', 'Robotics Archive', '2026-12-24T10:00', '2026-12-24T12:00'),
+      workshop('yesterday', 'Robotics Workshop', '2026-12-25T10:00', '2026-12-25T12:00'),
+      workshop('future', 'Robotics Showcase', '2026-12-27T10:00', '2026-12-27T12:00'),
+    ],
+    choose() {},
+    getViewTime: () => resolveViewTime(previewDay, previewTime, Date.now()),
+  });
+  t.after(cleanup);
+  const shown = () => list.children[0]!.children.slice(1).map((row) => row.id.replace('event-result-', ''));
+
+  // ?time= before event end shows events already ended relative to live clock.
+  input.value = 'robotics';
+  input.dispatch('input');
+  assert.deepEqual(shown(), ['yesterday', 'future']);
+  assert.equal(status.textContent, '2 matches');
+
+  // ?time= after yesterday's event hides it.
+  previewTime = Date.parse('2026-12-25T13:00+05:30');
+  refresh();
+  assert.deepEqual(shown(), ['future']);
+
+  // ?date= only includes events on or after istMidnight(previewDay).
+  previewTime = null;
+  previewDay = '2026-12-25';
+  refresh();
+  assert.deepEqual(shown(), ['yesterday', 'future']);
+
+  // Combined ?date= + ?time=: ?time= takes precedence over ?date=.
+  previewDay = '2026-12-24';
+  previewTime = Date.parse('2026-12-25T13:00+05:30');
+  refresh();
+  assert.deepEqual(shown(), ['future']);
+
+  // Live view transitions from matching to no match and back when refreshed.
+  previewDay = null;
+  previewTime = null;
+  input.value = 'workshop';
+  input.dispatch('input');
+  assert.equal(list.hidden, true);
+  assert.equal(status.textContent, 'No matching places.');
+
+  previewTime = Date.parse('2026-12-25T10:30+05:30');
+  refresh();
+  assert.equal(list.hidden, false);
+  assert.equal(status.textContent, '1 match');
+  assert.deepEqual(shown(), ['yesterday']);
+});
+
+test('event auto-expiry timers are suppressed during ?time= and ?date= previews and active in live view', (t) => {
+  const startNow = Date.parse('2026-12-25T10:30+05:30');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: startNow });
+  let previewDay: string | null = null;
+  let previewTime: number | null = Date.parse('2026-12-25T10:30+05:30');
+  const { input, list, refresh, cleanup } = createSearchFixture(undefined, samplePlaces, undefined, undefined, undefined, {
+    all: [workshop('today', 'Quiz prelims', '2026-12-25T10:00', '2026-12-25T10:40')],
+    choose() {},
+    getViewTime: () => resolveViewTime(previewDay, previewTime, Date.now()),
+  });
+  t.after(cleanup);
+  const shown = () => (list.hidden ? [] : list.children[0]!.children.slice(1).map((row) => row.id.replace('event-result-', '')));
+
+  // Fixed ?time= preview: ticking past event end must not expire the result.
+  input.value = 'quiz';
+  input.dispatch('input');
+  assert.deepEqual(shown(), ['today']);
+  t.mock.timers.tick(20 * 60_000);
+  assert.deepEqual(shown(), ['today']);
+
+  // Fixed ?date= preview: ticking past event end must not expire the result.
+  previewTime = null;
+  previewDay = '2026-12-25';
+  refresh();
+  assert.deepEqual(shown(), ['today']);
+  t.mock.timers.tick(20 * 60_000);
+  assert.deepEqual(shown(), ['today']);
+
+  // Switching back to live view restores auto-expiry from the live clock.
+  previewDay = null;
+  t.mock.timers.setTime(startNow);
+  refresh();
+  assert.deepEqual(shown(), ['today']);
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(shown(), []);
 });

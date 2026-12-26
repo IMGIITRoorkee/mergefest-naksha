@@ -126,5 +126,5 @@ test('the map page never loads the QR code library', async ({ page }) => {
   await page.goto(`/${hash}`);
   await expect(page.locator('.dropped-pin-card')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  expect(files.filter(file => /card|qr/i.test(file))).toEqual([]);
+  expect(files.filter(file => /card|qr/i.test(file.replace(/-[A-Za-z0-9_-]{8}(?=\.(?:js|mjs|css)$)/, '')))).toEqual([]);
 });
