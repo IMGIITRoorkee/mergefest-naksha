@@ -2804,7 +2804,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
       selectionHold.start();
       openPlaceEditor(map, places.features, () => {
         mapTools.hidden = false;
-        showActions(true);
+        showActions(!initialPlaceId);
         if (!initialPlaceId) addButton.focus();
         selectionHold.end();
       }, initialPlaceId);
