@@ -1,3 +1,4 @@
+import type { MappedBuilding } from './buildings.ts';
 import { distanceMeters, distanceToCampusBoundary, isOnCampus, MAP_BOUNDS, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
@@ -24,6 +25,16 @@ export interface Place {
   properties: PlaceProperties;
   geometry: { type: 'Point'; coordinates: LngLat };
 }
+
+/** A building outside the directory, in the shape of a place, so that lists can hold both. It has no category. */
+export interface ListedBuilding {
+  properties: Pick<PlaceProperties, 'id' | 'name' | 'name_hi'> & { category?: undefined };
+  geometry: Place['geometry'];
+  building: MappedBuilding;
+}
+
+/** What a list can hold. */
+export type ListedPlace = Place | ListedBuilding;
 
 export interface PlaceCollection {
   type: 'FeatureCollection';

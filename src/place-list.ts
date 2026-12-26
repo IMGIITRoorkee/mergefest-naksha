@@ -1,8 +1,9 @@
 import { CATEGORIES } from './categories.ts';
 import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
-import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
-import { groupPlaces, type Place } from './places.ts';
-import type { BackupResolvers, NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists.ts';
+import { groupPlaces, type ListedPlace, type Place } from './places.ts';
+import type { BackupResolvers } from './backup.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -13,7 +14,8 @@ export function setUpPlaceList(
   dialog: HTMLDialogElement,
   places: Place[],
   lists: NamedPlaceLists,
-  onChoose: (place: Place) => void,
+  source: ListSource,
+  onChoose: (place: ListedPlace) => void,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
@@ -38,13 +40,13 @@ export function setUpPlaceList(
 
   const body = document.createElement('div');
   body.className = 'place-list-body';
-  function choosePlace(place: Place): void {
+  function choosePlace(place: ListedPlace): void {
     // Restore focus first, then let onChoose move it to the place details.
     dialog.close();
     onChoose(place);
   }
   const myLists = document.createElement('section');
-  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName, {
+  const refreshLists = setUpMyLists(myLists, lists, source, choosePlace, {
     available: showOnMap.available,
     show(list) {
       dialog.close();

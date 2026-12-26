@@ -64,7 +64,7 @@ export function resolveOverviewTap<T extends { x: number; y: number }>(
   return dot ? { type: 'place', dot } : undefined;
 }
 
-export interface OverviewMarker<T = unknown, P extends { properties: { category: string } } = { properties: { id: string; category: string; name: string } }> {
+export interface OverviewMarker<T = unknown, P extends { properties: { category?: string } } = { properties: { id: string; category?: string; name: string } }> {
   place: P;
   dot: T;
   x: number;
@@ -88,7 +88,8 @@ export function syncOverviewMarkers<
 ): M[] {
   const visible: M[] = [];
   for (const marker of markers) {
-    const shown = filters.isEnabled(marker.place.properties.category as never);
+    const { category } = marker.place.properties;
+    const shown = !category || filters.isEnabled(category as never);
     marker.visible = shown;
     marker.dot.hidden = !shown;
     if (marker.dot.style) marker.dot.style.display = shown ? '' : 'none';
