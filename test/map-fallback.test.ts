@@ -63,8 +63,9 @@ function directoryHarness(filters = openCategoryFilters(() => ({
   getItem: () => null,
   setItem: () => {},
 }))) {
-  const empty = { hidden: true } as HTMLElement;
-  const note = { hidden: true, textContent: '' } as HTMLElement;
+  const setAttribute = () => {};
+  const empty = { hidden: true, setAttribute } as unknown as HTMLElement;
+  const note = { hidden: true, textContent: '', setAttribute } as unknown as HTMLElement;
   const details = { parentElement: null as HTMLElement | null };
   const outsideList = { append: () => { details.parentElement = outsideList; } } as unknown as HTMLElement;
   const rows = new Map<string, DirectoryRow>();

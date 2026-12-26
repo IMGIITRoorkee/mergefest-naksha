@@ -5,4 +5,5 @@ export {
 } from 'maplibre-gl';
 export { default as workerUrl } from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 export { drawClosedRoads, roadGeometry } from './closed-roads.ts';
+export { showListBuildings } from './list-markers.ts';
 export { highlightBuilding, highlightOutline, updateBuildingHighlightTheme } from './building-highlight.ts';

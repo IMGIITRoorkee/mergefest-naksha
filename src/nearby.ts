@@ -1,5 +1,6 @@
 import { distanceMeters, type LngLat } from './campus.ts';
 import type { Place } from './places.ts';
+import { en, type Text } from './text-en.ts';
 
 export const NEARBY_RADIUS_METERS = 300;
 export const NEARBY_LIMIT = 3;
@@ -93,12 +94,13 @@ export function nearestPlace(
   };
 }
 /** "about 120 m south" */
-export function describeNearby({ meters, direction }: NearbyPlace): string {
-  return `about ${roundDistance(meters)} m ${direction}`;
+export function describeNearby({ meters, direction }: NearbyPlace, text: Text = en): string {
+  return text.near(roundDistance(meters), direction);
 }
 export function describeMapPlace(
   { place, meters, direction }: NearbyPlace,
   name = place.properties.name,
+  text: Text = en,
 ): string {
-  return `${name}, ${roundDistance(meters)} m ${direction}`;
+  return text.placeAt(name, roundDistance(meters), direction);
 }

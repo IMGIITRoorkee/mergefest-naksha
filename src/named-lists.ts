@@ -1,7 +1,11 @@
-import type { Place } from './places.ts';
+import type { ListedPlace } from './places.ts';
 import { listShareUrl } from './list-link.ts';
-import { exportSavedBackup, formatBackupFilename, importSavedBackup, MAX_BACKUP_BYTES, type BackupResolvers, type NamedPlaceList, type NamedPlaceLists, type SavedPlaces } from './saved-places.ts';
+import type { BackupResolvers } from './backup.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
+import { put, say } from './text.ts';
+
+const loadBackup = () => import('./backup.ts');
 
 /** A field for a name. `saveName` returns a message when the name can't be used. */
 export function nameForm(
@@ -94,15 +98,15 @@ export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceList
     if (!dialog.open) trigger?.focus({ preventScroll: true });
   });
 
-  return (place: Place): HTMLButtonElement => {
+  return (id: string): HTMLButtonElement => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'place-share-button add-to-list';
-    button.textContent = 'Add to list';
+    say(button, (text) => text.addToList);
     button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
       trigger = button;
-      placeId = place.properties.id;
+      placeId = id;
       clearForm();
       renderChoices();
       dialog.showModal();
@@ -111,6 +115,53 @@ export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceList
     });
     return button;
   };
+}
+
+/** Where a list's places come from. */
+export interface ListSource {
+  /** Undefined for a building until the building list has loaded. */
+  find(id: string): ListedPlace | undefined;
+  /** Loads the building list and says if that worked. Undefined when none of the ids need it. */
+  load(ids: readonly string[]): Promise<boolean> | undefined;
+  nameOf(place: ListedPlace): string;
+}
+
+/** A button for each place. Buildings that still have to load get theirs later, so nobody loses their place in the list. */
+export function listItems(
+  ids: readonly string[],
+  source: ListSource,
+  choose: (place: ListedPlace) => void,
+  onButton?: (place: ListedPlace, button: HTMLButtonElement) => void,
+): HTMLUListElement {
+  const items = document.createElement('ul');
+  items.setAttribute('role', 'list');
+  const waiting: { id: string; item: HTMLLIElement }[] = [];
+  function addButton(id: string, item: HTMLLIElement): boolean {
+    const place = source.find(id);
+    if (!place) return false;
+    const button = document.createElement('button');
+    button.type = 'button';
+    put(button, source.nameOf(place));
+    button.addEventListener('click', () => choose(place));
+    onButton?.(place, button);
+    item.replaceChildren(button);
+    return true;
+  }
+  for (const id of ids) {
+    const item = document.createElement('li');
+    items.append(item);
+    if (addButton(id, item)) continue;
+    item.textContent = 'Loading…';
+    waiting.push({ id, item });
+  }
+  void source.load(ids)?.then((loaded) => {
+    for (const { id, item } of waiting) {
+      if (addButton(id, item)) continue;
+      if (loaded) item.remove();
+      else item.textContent = "This building couldn't load. Open the list again to retry.";
+    }
+  });
+  return items;
 }
 
 /** Shows a whole list on the map, while there is a map to show it on. */
@@ -123,9 +174,8 @@ export interface ShowListOnMap {
 export function setUpMyLists(
   section: HTMLElement,
   lists: NamedPlaceLists,
-  places: readonly Place[],
-  choose: (place: Place) => void,
-  getPlaceName: (place: Place) => string,
+  source: ListSource,
+  choose: (place: ListedPlace) => void,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
   backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
@@ -167,17 +217,10 @@ export function setUpMyLists(
       exportButton.title = empty ? 'Star a place or create a list first to export a backup.' : '';
     };
 
-    exportButton.addEventListener('click', () => {
-      const payload = exportSavedBackup(backup.saved, lists);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = formatBackupFilename();
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setStatus(`Exported ${payload.lists.length} ${payload.lists.length === 1 ? 'list' : 'lists'} and ${payload.starred.length} starred ${payload.starred.length === 1 ? 'place' : 'places'}.`);
+    exportButton.addEventListener('click', async () => {
+      const module = await loadBackup().catch(() => undefined);
+      if (module) setStatus(module.downloadBackup(backup.saved, lists));
+      else setStatus("Couldn't export. Check your connection and try again.", true);
     });
 
     importButton.addEventListener('click', () => {
@@ -188,28 +231,18 @@ export function setUpMyLists(
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0];
       if (!file) return;
-      if (file.size > MAX_BACKUP_BYTES) {
-        setStatus('This backup file is too large.', true);
-        return;
-      }
-      try {
-        const result = importSavedBackup(await file.text(), backup.resolve, backup.saved, lists);
-        if (!result.ok) {
-          setStatus(result.error, true);
-          return;
-        }
-        renderLists();
-        backup.onImported?.();
-        setStatus(result.message, false);
-      } catch {
-        setStatus('Could not read the selected backup file.', true);
-      }
+      const module = await loadBackup().catch(() => undefined);
+      if (!module) return setStatus("Couldn't import. Check your connection and try again.", true);
+      const result = await module.importBackupFile(file, backup.resolve, backup.saved, lists);
+      if (!result.ok) return setStatus(result.error, true);
+      renderLists();
+      backup.onImported?.();
+      setStatus(result.message);
     });
 
     backupRow.append(exportButton, importButton, fileInput);
     section.append(backupRow, status);
   }
-  const placesById = new Map(places.map((place) => [place.properties.id, place]));
 
   function showEmpty(): void {
     const empty = document.createElement('p');
@@ -228,19 +261,7 @@ export function setUpMyLists(
       const details = document.createElement('details');
       const summary = document.createElement('summary');
       summary.textContent = list.name;
-      const items = document.createElement('ul');
-      items.setAttribute('role', 'list');
-      for (const id of list.placeIds) {
-        const place = placesById.get(id);
-        if (!place) continue;
-        const item = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = getPlaceName(place);
-        button.addEventListener('click', () => choose(place));
-        item.append(button);
-        items.append(item);
-      }
+      const items = listItems(list.placeIds, source, choose);
       const empty = document.createElement('p');
       empty.textContent = 'No places in this list.';
       const actions = document.createElement('div');

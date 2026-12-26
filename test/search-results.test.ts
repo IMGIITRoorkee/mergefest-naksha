@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { en } from '../src/text-en.ts';
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type { LngLat } from '../src/campus.ts';
 import type { Category } from '../src/categories.ts';
@@ -13,7 +14,6 @@ import {
   matchBounds,
   matchExpression,
   searchNoteText,
-  showAllLabel,
   splitByFilters,
 } from '../src/search-results.ts';
 
@@ -42,7 +42,7 @@ test('one match: no "Show all" row, but its note and bounds still work', () => {
 test('many matches: the row counts them and the bounds hold every one', () => {
   const found = [govind, canteen, azad, kasturba];
   assert.equal(canShowAll(found), true);
-  assert.equal(showAllLabel(found.length), 'Show all 4 on the map');
+  assert.equal(en.showAll(found.length), 'Show all 4 on the map');
   assert.equal(searchNoteText('  hostel ', 11, 11), 'Showing 11 places for "hostel"');
   assert.deepEqual(matchBounds(found), [[77.8914, 29.8605], [77.9002, 29.8711]]);
 });

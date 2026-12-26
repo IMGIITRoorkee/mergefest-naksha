@@ -1054,6 +1054,61 @@ test('search results say whether a place is open without WebGL2', async ({ page 
     .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });
 
+test('popup opens the place editor pre-filled for that place', async ({ page }) => {
+  const library = places.features.find(p => p.properties.id === 'central-library')!;
+  await page.goto('/#central-library');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText(library.properties.name);
+
+  await popup.getByRole('button', { name: 'Correct on map' }).click();
+  const editor = page.locator('#place-editor');
+  await expect(editor).toBeVisible();
+  await expect(editor.locator('#original')).toHaveValue('central-library');
+  await expect(editor.locator('#name')).toHaveValue(library.properties.name);
+  await expect(editor.locator('#name_hi')).toHaveValue(library.properties.name_hi ?? '');
+  await expect(editor.locator('#aliases')).toHaveValue(library.properties.aliases?.join(', ') ?? '');
+  await expect(editor.locator('#opening_hours')).toHaveValue(library.properties.opening_hours ?? '');
+
+  await editor.getByRole('button', { name: 'Close editor' }).click();
+  await expect(editor).toBeHidden();
+  await expect(popup).toContainText(library.properties.name);
+});
+
+test('closing the place editor on a 360x740 phone keeps the More menu closed and popup on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#central-library');
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  const content = page.locator('.maplibregl-popup-content');
+  await expect(content).toBeVisible();
+  await expect.poll(() => content.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+  })).toBe(true);
+  const beforeBox = (await content.boundingBox())!;
+
+  await popup.getByRole('button', { name: 'Correct on map' }).click();
+  const editor = page.locator('#place-editor');
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Close editor' }).click();
+  await expect(editor).toBeHidden();
+
+  await expect(page.locator('#title-panel')).toBeHidden();
+  await expect(content).toBeVisible();
+  await expect.poll(() => content.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+  })).toBe(true);
+  const afterBox = (await content.boundingBox())!;
+  expect(Math.abs(afterBox.y - beforeBox.y)).toBeLessThanOrEqual(4);
+  await page.locator('.maplibregl-popup-close-button').click({ trial: true });
+  const correct = popup.getByRole('button', { name: 'Correct on map' });
+  await correct.scrollIntoViewIfNeeded();
+  await correct.click({ trial: true });
+  const correctBox = (await correct.boundingBox())!;
+  expect(correctBox.y + correctBox.height).toBeLessThanOrEqual(740);
+});
+
 test('exports and imports starred places and custom lists as a JSON backup', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/#central-library');
