@@ -166,6 +166,24 @@ for (const view of ['map', 'text view'] as const) {
   });
 }
 
+test('the More button stays clear of the subtitle on a wide screen, in both languages', async ({ page }) => {
+  await withoutMap(page);
+  await page.setViewportSize({ width: 1000, height: 750 });
+  await page.goto('/');
+  // The panel is narrow beside the small map, which has no data here.
+  await page.evaluate(() => document.body.classList.add('has-overview'));
+  for (const more of ['More', 'और देखें']) {
+    await expect(page.locator('#more-button')).toHaveText(more);
+    const [words, button] = await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.title-card h1 + p')!);
+      return [range, document.querySelector('#more-button')!].map(part => part.getBoundingClientRect().toJSON() as DOMRect);
+    });
+    expect(words!.right).toBeLessThanOrEqual(button!.left);
+    await switchLanguage(page);
+  }
+});
+
 test('the Hindi only loads when someone wants it, and is there again on the next visit', async ({ page }) => {
   await page.goto('/');
   await expect(toggle(page)).toHaveText('हिन्दी');
