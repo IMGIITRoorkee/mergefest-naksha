@@ -2,7 +2,8 @@ import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import type { Place } from './places.ts';
 import type { PlaceStatus } from './place-status.ts';
 import { parseMapSearch, unlistedResults, type MapResult } from './map-search.ts';
-import { formatEventTime, type CampusEvent } from './events.ts';
+import { formatEventTime, istMidnight, type CampusEvent } from './events.ts';
+import { resolveViewTime, type ViewTime } from './preview-time.ts';
 import { findByMapName, findBuildings, findEvents, findPlaces, normalizePlaceQuery } from './search.ts';
 import { buildingRows, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
@@ -43,7 +44,7 @@ export function setUpPlaceSearch(
   buildings?: BuildingSearch,
   rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
   mapSearch?: { load: () => Promise<unknown>; choose: (row: MapResult) => void },
-  events?: { all: readonly CampusEvent[]; choose: (event: CampusEvent) => void },
+  events?: { all: readonly CampusEvent[]; choose: (event: CampusEvent) => void; getViewTime?: () => ViewTime },
   getStatus?: (place: Place) => PlaceStatus | undefined,
 ): { refresh: () => void } {
   let matches: Choice[] = [];
@@ -104,9 +105,15 @@ export function setUpPlaceSearch(
     showAllOnMap!.show(found, query);
   }
 
+  function eventViewTime(): ViewTime {
+    return events?.getViewTime?.() ?? resolveViewTime(null, null, Date.now());
+  }
+
   function eventChoices(allowTypos: boolean, keep?: string): Choice[] {
     if (!events) return [];
-    return findEvents(events.all, input.value, Date.now(), { allowTypos, keepId: keep?.replace(EVENT_ROW, '') })
+    const view = eventViewTime();
+    const at = view.now ?? istMidnight(view.day);
+    return findEvents(events.all, input.value, at, { allowTypos, keepId: keep?.replace(EVENT_ROW, '') })
       .map((event) => {
         const venue = places.find((place) => place.properties.id === event.place);
         return {
@@ -122,7 +129,9 @@ export function setUpPlaceSearch(
 
   /** Redraws when the next event in the results ends. */
   function watchEventEnds(): void {
-    const now = Date.now();
+    const view = eventViewTime();
+    if (!view.isLive) return;
+    const now = view.now ?? Date.now();
     const ends = matches.flatMap(({ end }) => (end && end > now ? [end - now] : []));
     // A timer can't wait for more than 24 days, so look again after one.
     if (ends.length) eventTimer = setTimeout(refreshMatches, Math.min(...ends, DAY_MS));
