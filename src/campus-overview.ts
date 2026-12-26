@@ -20,17 +20,20 @@ import type { MapResult } from './map-search.ts';
 import type { RoadClosure } from './closures.ts';
 import { roadGeometry } from './closed-roads.ts';
 import { featureZoom, pointsFrame, projectFeature, type OverviewFrame } from './overview-feature.ts';
-import type { Place } from './places.ts';
+import type { ListedBuilding, ListedPlace, Place } from './places.ts';
 import './campus-overview.css';
 
 const ns = 'http://www.w3.org/2000/svg';
+// For a building in a list, which has no category. The same as .list-building in style.css.
+const BUILDING_DOT = { color: '#4a5560', darkColor: '#b4bec8' };
 
 export type OverviewSelection = Place | MappedBuilding | MapResult | RoadClosure | DroppedPin;
 
 export interface OverviewControls {
   select: (selection?: OverviewSelection) => void;
   roads: (roads: RoadClosure[], selected?: RoadClosure) => void;
-  highlight: (placeIds?: readonly string[]) => void;
+  /** `buildings` are the ones in the list that have no dot of their own. */
+  highlight: (placeIds?: readonly string[], buildings?: readonly ListedBuilding[]) => void;
   filter: (filters: CategoryFilters) => void;
   refreshLabels: () => void;
   setDropMode: (active: boolean) => void;
@@ -39,9 +42,9 @@ export interface OverviewControls {
 export async function mountOverview(
   mapRoot: URL,
   places: Place[],
-  choose: (place: Place) => void,
+  choose: (place: ListedPlace) => void,
   initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
-  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  getPlaceName: (place: ListedPlace) => string = (place) => place.properties.name,
   onDropPin?: (point: LngLat) => void,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
@@ -57,22 +60,24 @@ export async function mountOverview(
   const stretches = document.createElementNS(ns, 'g');
   stretches.setAttribute('class', 'closed-roads');
   svg.append(stretches);
-  const dotTitles: Array<{ place: Place; title: SVGTitleElement }> = [];
-  const dots: OverviewMarker<SVGCircleElement, Place>[] = places.map(place => {
+  const dotTitles: Array<{ place: ListedPlace; title: SVGTitleElement }> = [];
+  const addDot = (place: ListedPlace): OverviewMarker<SVGCircleElement, ListedPlace> => {
     const [x, y] = projectCampusPoint(...place.geometry.coordinates);
     const dot = document.createElementNS(ns, 'circle');
     dot.setAttribute('cx', String(x));
     dot.setAttribute('cy', String(y));
-    const category = CATEGORIES[place.properties.category];
-    dot.style.setProperty('--dot-light', category.color);
-    dot.style.setProperty('--dot-dark', category.darkColor);
+    const { category } = place.properties;
+    const { color, darkColor } = category ? CATEGORIES[category] : BUILDING_DOT;
+    dot.style.setProperty('--dot-light', color);
+    dot.style.setProperty('--dot-dark', darkColor);
     const title = document.createElementNS(ns, 'title');
     title.textContent = getPlaceName(place);
     dotTitles.push({ place, title });
     dot.append(title);
     svg.append(dot);
     return { place, dot, x, y, visible: true };
-  });
+  };
+  const dots = places.map(addDot);
 
   if (initialFilters) syncOverviewMarkers(dots, initialFilters);
 
@@ -300,7 +305,14 @@ export async function mountOverview(
       if (zoom === 1) draw();
       else focusSelection();
     },
-    highlight(placeIds) {
+    highlight(placeIds, buildings = []) {
+      for (const { dot } of dots.splice(places.length)) dot.remove();
+      dotTitles.length = places.length;
+      for (const building of buildings) {
+        const marker = addDot(building);
+        marker.dot.setAttribute('r', String(6 / scale));
+        dots.push(marker);
+      }
       listIds = placeIds?.length ? new Set(placeIds) : undefined;
       const highlighted = renderList();
       renderSelection();

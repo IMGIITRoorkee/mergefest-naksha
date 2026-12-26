@@ -18,7 +18,7 @@ import placesText from '../data/places.geojson?raw';
 // A separate file, not part of the bundle: the landmarks are plain 3D blocks until it arrives.
 import landmarkModelsUrl from '../data/landmark-models.json?url';
 import retiredPlaceIds from '../data/retired-place-ids.json';
-import { buildingLabels, parseBuildings, polygons, type MappedBuilding } from './buildings.ts';
+import { buildingLabels, listedBuilding, parseBuildings, polygons, type MappedBuilding } from './buildings.ts';
 import { BUILDING_USES } from './building-use.ts';
 import { buildingControl, initialPitch } from './building-mode.ts';
 import { entranceMarkers } from './entrances.ts';
@@ -66,7 +66,7 @@ import { resolvePlaceId } from './place-ids.ts';
 import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
 import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, resolveSavedSelection, savedBuildingId, selectedPlaceId } from './place-link.ts';
 import { formatRoomHash, resolveRoomLink, roomShareUrl } from './room-link.ts';
-import { setUpListPicker } from './named-lists.ts';
+import { listItems, setUpListPicker, type ListSource } from './named-lists.ts';
 import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
 import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
@@ -108,7 +108,7 @@ import './print.css';
 import { setUpTodayList } from './today-list.ts';
 import type { MyRooms } from './my-rooms.ts';
 import { openNamedPlaceLists, openSavedPlaces, openSavedRooms, setUpSavedPlaces, type SavedBuilding, type SavedPlacesUi } from './saved-places.ts';
-import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
+import { countByCategory, rankPlaces, type ListedBuilding, type ListedPlace, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
 import { SolarLighting } from './solar-lighting.ts';
@@ -289,7 +289,7 @@ function placeFromLocation(): { place: Place | undefined; building?: string; not
   const { hash } = window.location;
   const building = resolveBuildingLink(hash, places.features);
   if (building) return building;
-  const listLink = resolveListLink(hash, resolveSavedId);
+  const listLink = resolveListLink(hash, resolveListedId);
   if (listLink) return { place: undefined, notice: listLinkProblem(listLink.list) };
   const eventLink = resolveEventLink(hash, events);
   if (eventLink) {
@@ -305,7 +305,7 @@ function placeFromLocation(): { place: Place | undefined; building?: string; not
 
 /** The list in the address, if it has places to show. */
 function listFromLocation(): SharedList | undefined {
-  const list = resolveListLink(window.location.hash, resolveSavedId)?.list;
+  const list = resolveListLink(window.location.hash, resolveListedId)?.list;
   return list?.placeIds.length ? list : undefined;
 }
 
@@ -323,6 +323,42 @@ function createSaveListButton(list: SharedList, onSaved: (message: string) => vo
   return save;
 }
 
+function findListed(id: string): ListedPlace | undefined {
+  return findPlace(id) ?? listedBuildings?.get(id);
+}
+
+function findAllListed(ids: readonly string[]): ListedPlace[] {
+  return ids.map(findListed).filter((place) => place !== undefined);
+}
+
+/** Loads the building list if one of the ids needs it, and says if that worked. */
+function loadListed(ids: readonly string[]): Promise<boolean> | undefined {
+  if (listedBuildings || !ids.some((id) => id.startsWith(savedBuildingId('')))) return undefined;
+  return loadBuildings().then(() => true, () => false);
+}
+
+const listSource: ListSource = {
+  find: findListed,
+  load: loadListed,
+  nameOf: (place) => displayPlaceName(place, currentLang),
+};
+
+/** Brings a list up to date once its buildings have loaded or failed. Some may turn out to be gone, or be places now. */
+function updateLoadedList(list: SharedList, hash: string, loaded: boolean): void {
+  list.failed = !loaded;
+  if (loaded) Object.assign(list, resolveListLink(hash, resolveListedId)?.list);
+}
+
+function printListed(ids: readonly string[], opener: HTMLElement): void {
+  const open = (loaded = true) => {
+    const buildings = ids.flatMap((id) => listedBuildings?.get(id) ?? []);
+    openListPrint(new Set(ids), opener, buildings, loaded ? '' : ". Some buildings couldn't load");
+  };
+  const loading = loadListed(ids);
+  if (loading) void loading.then(open);
+  else open();
+}
+
 function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
@@ -330,7 +366,7 @@ function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTM
   button.setAttribute('aria-label', `Print this list: ${list.name}`);
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', 'print-picker');
-  button.addEventListener('click', () => openListPrint(new Set(list.placeIds), button));
+  button.addEventListener('click', () => printListed(list.placeIds, button));
   return button;
 }
 
@@ -597,7 +633,7 @@ const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
 const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 let fallbackDroppedPin: DroppedPin | undefined;
-let fallbackListButtons: Array<{ place: Place; button: HTMLButtonElement }> = [];
+let fallbackListButtons: Array<{ place: ListedPlace; button: HTMLButtonElement }> = [];
 let activeFallbackList: { list: SharedList; note: HTMLParagraphElement; savedMessage?: string } | undefined;
 let fallbackSearchHighlight: { query: string; places: Place[] } | undefined;
 let notedFallbackHighlight: { query: string; places: Place[] } | undefined;
@@ -607,12 +643,18 @@ let fallbackPlace: Place | undefined;
 
 // By OSM id, for the buildings that aren't in the directory. Undefined until the list has loaded.
 let mappedLabels: ReadonlyMap<string, string> | undefined;
+// The same buildings by saved id, ready to go in a list.
+let listedBuildings: ReadonlyMap<string, ListedBuilding> | undefined;
 function resolveStarredId(id: string): string | undefined {
   const starredPin = savedPin(id);
-  return starredPin ? savedPinId(starredPin) : resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels);
+  return starredPin ? savedPinId(starredPin) : resolveListedId(id);
+}
+/** For the ids in lists, which can be places or buildings. */
+function resolveListedId(id: string): string | undefined {
+  return resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels);
 }
 const savedPlaces = openSavedPlaces(resolveStarredId);
-const namedLists = openNamedPlaceLists(resolveSavedId);
+const namedLists = openNamedPlaceLists(resolveListedId);
 // Undefined when localStorage is blocked: then rooms have no star and there's no My rooms.
 const savedRooms = openSavedRooms(resolveSavedId);
 const myRooms: MyRooms | undefined = savedRooms && {
@@ -848,7 +890,12 @@ let buildingRequest = 0;
 function loadBuildings() {
   return buildingIndex ??= loadMapIndex('buildings.json').then(data => {
     const buildings = parseBuildings(data);
-    const labels = mappedLabels = buildingLabels(unlistedBuildings(buildings, places.features));
+    const unlisted = unlistedBuildings(buildings, places.features);
+    const labels = mappedLabels = buildingLabels(unlisted);
+    listedBuildings = new Map(unlisted.map((building) => {
+      const { id, label } = savedBuilding(building);
+      return [id, listedBuilding(id, label, building)];
+    }));
     savedPlaces?.updateNames(id => labels.get(savedBuildingOsm(id)));
     savedPlacesUi?.refreshLabels();
     return buildings;
@@ -921,8 +968,9 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails | RoadC
       close.className = 'place-share-button';
       actions.append(close);
     }
-    const star = savedPlacesUi?.createStarButton(savedBuilding(feature));
-    if (star) actions.prepend(star);
+    const saved = savedBuilding(feature);
+    const star = savedPlacesUi?.createStarButton(saved);
+    actions.prepend(...(star ? [star] : []), createAddToListButton(saved.id));
     root.append(actions);
   }
   return root;
@@ -1010,8 +1058,8 @@ function fallbackCloseButton(): HTMLButtonElement {
   return close;
 }
 
-function filterFallbackPlaces(found: readonly Place[]): { shown: Place[]; hidden: number } {
-  return splitByFilters(found, (place) => categoryFilters.isEnabled(place.properties.category));
+function filterFallbackPlaces<P extends ListedPlace>(found: readonly P[]): { shown: P[]; hidden: number } {
+  return splitByFilters(found, ({ properties: { category } }) => !category || categoryFilters.isEnabled(category));
 }
 
 function clearFallbackSearchHighlight(): void {
@@ -1074,10 +1122,19 @@ function syncFallbackSearchNote(): void {
 function updateFallbackListNote(): void {
   if (!activeFallbackList) return;
   const { list, note, savedMessage } = activeFallbackList;
-  const found = list.placeIds.map((id) => findPlace(id)!);
+  const found = findAllListed(list.placeIds);
   const { shown } = filterFallbackPlaces(found);
-  const base = listNoteText(list, shown.length);
+  const base = listNoteText(list, shown.length, found.length);
   note.textContent = savedMessage ? `${base} · ${savedMessage}` : base;
+}
+
+function openFallbackListed(place: ListedPlace): void {
+  if ('building' in place) openFallbackFeature(place.building);
+  else openFallbackPlace(place);
+}
+
+function showListOnOverview({ placeIds }: SharedList): void {
+  syncOverviewList?.(placeIds, findAllListed(placeIds).filter((place) => 'building' in place));
 }
 
 /** Without the map, a shared list is a card with a button for each place. */
@@ -1089,19 +1146,15 @@ function openFallbackList(list: SharedList): void {
   note.setAttribute('role', 'status');
   activeFallbackList = { list, note };
   updateFallbackListNote();
-  const items = document.createElement('ul');
-  items.setAttribute('role', 'list');
-  for (const id of list.placeIds) {
-    const place = findPlace(id)!;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = displayPlaceName(place, currentLang);
-    button.addEventListener('click', () => openFallbackPlace(place));
-    fallbackListButtons.push({ place, button });
-    const item = document.createElement('li');
-    item.append(button);
-    items.append(item);
-  }
+  const items = listItems(list.placeIds, listSource, openFallbackListed, (place, button) => fallbackListButtons.push({ place, button }));
+  const { hash } = window.location;
+  void loadListed(list.placeIds)?.then((loaded) => {
+    if (activeFallbackList?.list !== list) return;
+    updateLoadedList(list, hash, loaded);
+    if (!list.placeIds.length) return syncFallbackFromLocation();
+    updateFallbackListNote();
+    showListOnOverview(list);
+  });
   const close = fallbackCloseButton();
   const save = createSaveListButton(list, (message) => {
     if (activeFallbackList) {
@@ -1117,7 +1170,7 @@ function openFallbackList(list: SharedList): void {
   fallbackPin.append(title, note, items, actions);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
-  syncOverviewList?.(list.placeIds);
+  showListOnOverview(list);
   title.focus({ preventScroll: true });
 }
 
@@ -1429,7 +1482,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   let highlight: OverviewControls['select'] | undefined;
   let overviewHighlight: OverviewControls['highlight'] | undefined;
   let overviewDropMode: OverviewControls['setDropMode'] | undefined;
-  let highlightedList: readonly string[] | undefined;
+  let highlightedList: Parameters<OverviewControls['highlight']> = [];
   let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
   let droppingPin = false;
@@ -1469,9 +1522,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     searchClear.hidden = !next;
     highlight?.(next);
   };
-  syncOverviewList = placeIds => {
-    highlightedList = placeIds;
-    overviewHighlight?.(placeIds);
+  syncOverviewList = (...list) => {
+    highlightedList = list;
+    overviewHighlight?.(...list);
   };
   onLanguageChange = () => {
     if (selection && 'properties' in selection) {
@@ -1480,7 +1533,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     refreshOverviewLabels?.();
   };
   showTextView();
-  setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
+  setUpPlaceList(listButton, listDialog, places.features, namedLists, listSource, openFallbackListed,
     {
       available: () => overviewHighlight !== undefined,
       show({ name, placeIds }) {
@@ -1489,13 +1542,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         syncFallbackFromLocation();
       },
     },
-    (list, opener) => openListPrint(new Set(list.placeIds), opener),
+    (list, opener) => printListed(list.placeIds, opener),
     (p) => displayPlaceName(p, currentLang), undefined, myRooms,
     {
       saved: savedPlaces,
       resolve: {
         resolveStar: resolveStarredId,
-        resolveList: resolveSavedId,
+        resolveList: resolveListedId,
       },
       onImported: () => savedPlacesUi?.refreshLabels(),
     });
@@ -1582,7 +1635,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       mountOverview(
         mapRoot,
         places.features,
-        openFallbackPlace,
+        openFallbackListed,
         categoryFilters,
         (p) => displayPlaceName(p, currentLang),
         (lngLat) => {
@@ -1609,7 +1662,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       overview.select(selection);
       renderRoads = overview.roads;
       refreshRoads();
-      if (highlightedList) overview.highlight(highlightedList);
+      overview.highlight(...highlightedList);
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {
@@ -1691,7 +1744,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 function startMap({
   FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map: MapLibreMap, Marker, NavigationControl, Popup, ScaleControl,
   setWorkerUrl, workerUrl, drawClosedRoads, roadGeometry,
-  highlightBuilding, highlightOutline, updateBuildingHighlightTheme,
+  highlightBuilding, highlightOutline, updateBuildingHighlightTheme, showListBuildings,
 }: typeof import('./maplibre.ts')): void {
   // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
   setWorkerUrl(workerUrl);
@@ -2079,20 +2132,21 @@ function startMap({
   }
 
   /** Whether the legend and Open now let the map show this place. */
-  function passesFilters(place: Place, openIds?: Set<string>): boolean {
-    return categoryFilters.isEnabled(place.properties.category)
-      && (!openIds || openIds.has(place.properties.id));
+  function passesFilters({ properties: { id, category } }: ListedPlace, openIds?: Set<string>): boolean {
+    return (!category || categoryFilters.isEnabled(category)) && (!openIds || openIds.has(id));
   }
 
   function syncSearchNote(openIds?: Set<string>): void {
     if (!searchHighlight) {
+      showListBuildings(map, [], () => {});
       searchNote.hidden = true;
       notedHighlight = undefined;
       return;
     }
     const { places: found, query, list } = searchHighlight;
     const { shown } = splitByFilters(found, (place) => passesFilters(place, openIds));
-    const text = list ? listNoteText(list, shown.length) : searchNoteText(query, found.length, shown.length);
+    showListBuildings(map, shown.filter((place) => 'building' in place), ({ building }) => selectMapped(building, map.getCanvas()));
+    const text = list ? listNoteText(list, shown.length, found.length) : searchNoteText(query, found.length, shown.length);
     const label = searchNote.querySelector('span');
     if (notedHighlight !== searchHighlight || !label) {
       notedHighlight = searchHighlight;
@@ -2172,9 +2226,18 @@ function startMap({
     closePopupWithoutHistory();
     removePin({ updateHistory: false });
     rememberHash(hash);
-    const found = list.placeIds.map((id) => findPlace(id)!);
-    searchHighlight = { query: list.name, places: found, list: { ...list, hash } };
-    showHighlight(found);
+    const shown = { ...list, hash };
+    const highlight = searchHighlight = { query: list.name, places: findAllListed(list.placeIds), list: shown };
+    showHighlight(highlight.places);
+    void loadListed(list.placeIds)?.then((loaded) => {
+      if (searchHighlight !== highlight) return;
+      updateLoadedList(shown, hash, loaded);
+      highlight.places = findAllListed(shown.placeIds);
+      // Something opened from the list meanwhile keeps the camera.
+      if (window.location.hash !== hash) return applyMapFilters();
+      if (shown.placeIds.length) showHighlight(highlight.places);
+      else showLocation();
+    });
   }
 
   /** The address once a popup or pin closes: back to the list on the map, if there is one. */
@@ -2183,10 +2246,10 @@ function startMap({
   }
 
   function leaveListLink(): void {
-    if (resolveListLink(window.location.hash, resolveSavedId)) rememberHash(clearedPlaceUrl(window.location));
+    if (resolveListLink(window.location.hash, resolveListedId)) rememberHash(clearedPlaceUrl(window.location));
   }
 
-  function showHighlight(found: Place[]): void {
+  function showHighlight(found: ListedPlace[]): void {
     // Search results and lists get their own camera, so the tour stops.
     cancelTourOnMap();
     applyMapFilters();
@@ -2704,7 +2767,8 @@ function startMap({
     listDialog,
     places.features,
     namedLists,
-    (place) => selectPlace(place, listButton),
+    listSource,
+    (place) => 'building' in place ? selectMapped(place.building, listButton) : selectPlace(place, listButton),
     {
       // While the map is interrupted only the list of places is on screen.
       available: () => noWebgl.hidden === true,
@@ -2714,7 +2778,7 @@ function startMap({
         map.getCanvas().focus({ preventScroll: true });
       },
     },
-    (list, opener) => openListPrint(new Set(list.placeIds), opener),
+    (list, opener) => printListed(list.placeIds, opener),
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
     myRooms,
@@ -2722,7 +2786,7 @@ function startMap({
 saved: savedPlaces,
 resolve: {
 resolveStar: resolveStarredId,
-resolveList: resolveSavedId,
+resolveList: resolveListedId,
 },
 onImported: () => savedPlacesUi?.refreshLabels(),
 },
@@ -3666,7 +3730,7 @@ function appendOsmLink(root: HTMLElement, osm?: string): void {
 /** The saved-place and share actions for the open place. */
 function createPlaceActions(place: Place): HTMLElement {
   const actions = createShareControl(place);
-  actions.prepend(createAddToListButton(place));
+  actions.prepend(createAddToListButton(place.properties.id));
   const star = savedPlacesUi?.createStarButton(place);
   if (star) actions.prepend(star);
   return actions;

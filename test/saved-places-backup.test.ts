@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { savedPin, savedPinId } from '../src/dropped-pin.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
+import { resolveSavedSelection } from '../src/place-link.ts';
 import {
   BACKUP_VERSION,
   exportSavedBackup,
   formatBackupFilename,
   importSavedBackup,
   MAX_BACKUP_BYTES,
-  openNamedPlaceLists,
-  openSavedPlaces,
-} from '../src/saved-places.ts';
+} from '../src/backup.ts';
+import { openNamedPlaceLists, openSavedPlaces } from '../src/saved-places.ts';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -307,4 +307,26 @@ test('starred pins are exported and imported with their names, and one outside t
   assert.deepEqual(to.saved.list().starred, ['pin=CPM235JP5L', 'pin=CPM235JP5M', 'central-library']);
   assert.equal(to.saved.nameOf('pin=CPM235JP5M'), 'Registration desk');
   assert.equal(to.saved.nameOf('pin=CPM235JP5L'), 'Tea');
+});
+
+test('a list with a building outside the directory comes back intact, before and after the buildings load', () => {
+  const openWith = (known?: Set<string>) => {
+    const resolve = (id: string) => resolveSavedSelection(id, [], (place) => (place === 'sbi' ? place : undefined), known);
+    const storage = memoryStorage();
+    return { resolve, lists: openNamedPlaceLists(resolve, () => storage) };
+  };
+  const from = openWith();
+  from.lists.saveCopy('First week', ['building/way/12', 'sbi', 'building/way/13']);
+  const raw = JSON.stringify(exportSavedBackup(undefined, from.lists));
+
+  const early = openWith();
+  assert.ok(importSavedBackup(raw, early.resolve, undefined, early.lists).ok);
+  assert.deepEqual(early.lists.all()[0]!.placeIds, ['building/way/12', 'sbi', 'building/way/13']);
+
+  // Once the buildings are known, one that's gone from the map is skipped and counted.
+  const late = openWith(new Set(['way/12']));
+  const result = importSavedBackup(raw, late.resolve, undefined, late.lists);
+  assert.ok(result.ok);
+  assert.match(result.message, /1 unknown place skipped/);
+  assert.deepEqual(late.lists.all()[0]!.placeIds, ['building/way/12', 'sbi']);
 });
