@@ -1,5 +1,4 @@
 import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
-import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import type { PlaceStatus } from './place-status.ts';
 import { parseMapSearch, unlistedResults, type MapResult } from './map-search.ts';
@@ -7,7 +6,8 @@ import { formatEventTime, type CampusEvent } from './events.ts';
 import { findByMapName, findBuildings, findEvents, findPlaces, normalizePlaceQuery } from './search.ts';
 import { buildingRows, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
-import { canShowAll, showAllLabel } from './search-results.ts';
+import { canShowAll } from './search-results.ts';
+import { put, text } from './text.ts';
 
 const EVENT_ROW = 'event-result-';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -112,8 +112,8 @@ export function setUpPlaceSearch(
         return {
           id: EVENT_ROW + event.id,
           label: event.title,
-          detail: [formatEventTime(event, true), ...(venue ? [getPlaceName(venue)] : [])].join(' · '),
-          group: 'Events',
+          detail: [formatEventTime(event, true, text()), ...(venue ? [getPlaceName(venue)] : [])].join(' · '),
+          group: text().events,
           end: Date.parse(event.end),
           choose: () => events.choose(event),
         };
@@ -149,7 +149,7 @@ export function setUpPlaceSearch(
     const features = findByMapName(mapIndex ?? [], input.value);
     const mapped = findBuildings(index ?? [], places, input.value);
     const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
-      ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
+      ? [{ id: 'place-result-show-all', label: text().showAll(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
       : [];
     return [
       ...showAll,
@@ -157,7 +157,7 @@ export function setUpPlaceSearch(
       ...found.map((place) => ({
         id: `place-result-${place.properties.id}`,
         label: getPlaceName(place),
-        detail: CATEGORIES[place.properties.category].label,
+        detail: text().category(place.properties.category),
         choose: () => onChoose(place),
         status: getStatus && (() => getStatus(place)),
       })),
@@ -169,20 +169,21 @@ export function setUpPlaceSearch(
       })),
       // An event a typo away is only a guess, so leave it out when a place matches.
       ...eventChoices(found.length === 0, keep),
-      ...buildingRows(mapped).map(({ building, detail }) => ({
+      ...buildingRows(mapped, text()).map(({ building, detail }) => ({
         id: `building-result-${building.osm.replace('/', '-')}`,
         label: building.name,
         detail,
-        group: 'Other mapped buildings',
+        group: text().otherBuildings,
         choose: () => buildings!.choose(building),
       })),
       ...features.map(row => {
         const peers = features.filter(other => other.kind === row.kind && other.name === row.name);
+        const kind = text().kind(row.kind);
         return {
           id: `map-result-${row.osm.replace('/', '-')}`,
           label: row.name,
-          detail: peers.length === 1 ? row.kind : `${row.kind} ${peers.indexOf(row) + 1} of ${peers.length}`,
-          group: 'Roads, paths and landmarks',
+          detail: peers.length === 1 ? kind : text().numbered(kind, peers.indexOf(row) + 1, peers.length),
+          group: text().mapFeatures,
           choose: () => mapSearch!.choose(row),
         };
       }),
@@ -245,16 +246,18 @@ export function setUpPlaceSearch(
     watchEventEnds();
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) {
-        if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';
-        else if (roomLoadFailed && roomQuery(input.value)) status.textContent = 'Room search unavailable. Please try again.';
-        else if (loadingMap) status.textContent = 'Searching the map...';
-        else status.textContent = loading ? 'Searching mapped buildings…' : 'No matching places.';
+        const words = text();
+        put(status, loadingRooms && roomQuery(input.value) ? words.searchingRooms
+          : roomLoadFailed && roomQuery(input.value) ? words.roomsUnavailable
+          : loadingMap ? words.searchingMap
+          : loading ? words.searchingBuildings
+          : words.noMatches);
       }
       return;
     }
 
     const count = matches.filter((match) => !match.showAll).length;
-    status.textContent = count === 1 ? '1 match' : `${count} matches`;
+    put(status, text().matches(count));
     let group: HTMLElement | undefined;
     let currentGroup: string | undefined;
     for (const match of matches) {
@@ -263,7 +266,8 @@ export function setUpPlaceSearch(
         group = document.createElement('li');
         group.setAttribute('role', 'group');
         const heading = document.createElement('div');
-        heading.textContent = match.group;
+        put(heading, match.group);
+        group.lang = heading.lang;
         heading.setAttribute('aria-hidden', 'true');
         group.setAttribute('aria-label', heading.textContent);
         group.append(heading);
@@ -273,17 +277,17 @@ export function setUpPlaceSearch(
       option.id = match.id;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
-      option.textContent = match.label;
+      put(option, match.label);
       if (match.showAll) {
         option.className = 'place-result-show-all';
       } else {
         const detail = document.createElement('span');
-        detail.textContent = match.detail;
+        put(detail, match.detail);
         const current = match.status?.();
         if (current) {
           const open = document.createElement('em');
           open.dataset.state = current.state;
-          open.textContent = current.text;
+          put(open, current.text);
           detail.append(' · ', open);
         }
         option.append(detail);

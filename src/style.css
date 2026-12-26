@@ -390,6 +390,11 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   padding: 3px 10px;
 }
 
+/* Keeps the subtitle clear of the More button. */
+.map-tools:not(.compact) .title-card h1 + p {
+  padding-right: 88px;
+}
+
 #title-panel:not([hidden]) {
   display: contents;
 }
@@ -1822,7 +1827,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .weekly-hours [aria-current] th::after {
-  content: ' · Today';
+  content: ' · ' attr(data-today);
   font-size: 11px;
 }
 
