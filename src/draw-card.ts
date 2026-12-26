@@ -1,5 +1,4 @@
-import { CARD, cardUrl, fitLink, fitName, paintQr, type FittedText, type Measure, type TextBox } from './qr-card.ts';
-import type { Place } from './places.ts';
+import { CARD, fitName, fitNote, paintQr, type Card, type FittedText, type Measure, type TextBox } from './qr-card.ts';
 
 /** Pixels per millimetre for downloads: about 400 dots per inch. */
 export const PRINT_SCALE = 16;
@@ -28,11 +27,7 @@ export function waitForDevanagariFont(): Promise<void> {
 }
 
 /** Draws one card. Everything is black on white, so it prints the same on any printer. */
-export function drawCard(
-  place: Place,
-  scale: number,
-  getPlaceName: (place: Place) => string = (p) => p.properties.name,
-): HTMLCanvasElement {
+export function drawCard(card: Card, scale: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CARD.width * scale;
   canvas.height = CARD.height * scale;
@@ -44,11 +39,10 @@ export function drawCard(
   context.fillStyle = '#000';
   context.strokeStyle = '#000';
 
-  const url = cardUrl(place.properties.id);
   const { qr, name, link } = CARD;
-  paintQr(url, qr.x * scale, qr.y * scale, qr.size * scale, (x, y, w, h) => context.fillRect(x, y, w, h));
-  drawText(context, fitName(getPlaceName(place), measureWith(context, 700)), name, 700, scale);
-  drawText(context, fitLink(url, measureWith(context, 400)), link, 400, scale);
+  paintQr(card.url, qr.x * scale, qr.y * scale, qr.size * scale, (x, y, w, h) => context.fillRect(x, y, w, h));
+  drawText(context, fitName(card.name, measureWith(context, 700)), name, 700, scale);
+  drawText(context, fitNote(card.note, measureWith(context, 400)), link, 400, scale);
   drawBrand(context, scale);
   return canvas;
 }

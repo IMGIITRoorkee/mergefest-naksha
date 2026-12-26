@@ -122,6 +122,10 @@ test.describe('offline PWA support', () => {
     // QR cards page also works offline.
     await page.goto('/cards.html');
     await expect(page.getByRole('heading', { name: 'QR cards' })).toBeVisible();
+    // So does the card for a dropped pin, with its PDF.
+    await page.goto('/cards.html#pin=CPM235JP5M/Tea');
+    await page.getByRole('button', { name: 'PDF, one card' }).click();
+    await expect(page.locator('#download-status')).toHaveText('naksha-pin-CPM235JP5M.pdf is ready.');
 
     await context.setOffline(false);
 

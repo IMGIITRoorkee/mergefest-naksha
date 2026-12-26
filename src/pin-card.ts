@@ -9,7 +9,8 @@ export function pinCardContent(
   pin: DroppedPin,
   places: readonly Place[],
   linkControl: HTMLElement,
-  { star, onRename, onRemove, onResize }: {
+  { qrCardUrl, star, onRename, onRemove, onResize }: {
+    qrCardUrl: string;
     /** Left out when this browser can't save anything. */
     star?: HTMLElement;
     onRename: (name: string) => void;
@@ -85,8 +86,12 @@ export function pinCardContent(
     input.focus();
     input.select();
   });
+  const qrCard = document.createElement('a');
+  qrCard.className = 'place-share-button';
+  qrCard.href = qrCardUrl;
+  qrCard.textContent = 'QR card';
   if (star) actions.append(star);
-  actions.append(linkControl, rename, remove);
+  actions.append(linkControl, qrCard, rename, remove);
   content.append(actions);
   return content;
 }
