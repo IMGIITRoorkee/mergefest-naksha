@@ -204,6 +204,13 @@ function mayDiffer(holiday: string, isToday: boolean, text: Text): string {
   return ` · ${isToday ? text.hoursMayDifferToday(holiday) : text.hoursMayDiffer(holiday)}`;
 }
 
+/** When a shift first has the place open, in minutes, or undefined if closures cover all of it. They must be merged. */
+function firstOpenMinute(shift: Shift, closures: readonly Shift[]): number | undefined {
+  const closure = closures.find((range) => range.openMinute <= shift.openMinute && shift.openMinute < range.closeMinute);
+  const minute = closure ? closure.closeMinute : shift.openMinute;
+  return minute < shift.closeMinute ? minute : undefined;
+}
+
 function mergeRanges(ranges: Shift[]): Shift[] {
   const merged: Shift[] = [];
   for (const range of ranges.sort((a, b) => a.openMinute - b.openMinute)) {
@@ -282,6 +289,7 @@ export interface OpeningStatus {
 
 /**
  * Checks whether a place is open at `now`, always using Indian Standard Time (UTC+5:30).
+ * The next opening time skips `closures`. One that is on at `now` is for placeStatus to say.
  */
 export function getOpeningStatus(
   schedule: Schedule,
@@ -289,8 +297,15 @@ export function getOpeningStatus(
   holidays: Holiday[] = [],
   isCustomTime = false,
   text: Text = en,
+  closures: readonly Pick<Closure, 'start' | 'end'>[] = [],
 ): OpeningStatus {
   const istTime = inIst(now);
+  const today = Math.floor(istTime.getTime() / DAY_MS) * DAY_MS - IST_OFFSET_MS;
+  // In minutes from today's midnight, like the shifts below.
+  const closureRanges = mergeRanges(closures.map(({ start, end }) => ({
+    openMinute: Math.floor((Date.parse(start) - today) / 60_000),
+    closeMinute: Math.ceil((Date.parse(end) - today) / 60_000),
+  })));
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
   let openUntil = currentMinute;
   // When the shift that is open right now started.
@@ -332,44 +347,48 @@ export function getOpeningStatus(
   // Fifth weekdays can be 119 days apart. Allow a year for holiday exceptions,
   // but keep the search bounded for schedules that never open.
   for (let offset = -1; offset <= 366; offset++) {
-    const { date, holiday, unsureHoliday, shifts } = dayAt(schedule, istTime, offset, holidays);
+    const { holiday, unsureHoliday, shifts } = dayAt(schedule, istTime, offset, holidays);
     const midnight = offset * 1440;
 
     for (const { openMinute, closeMinute } of shifts) {
       const start = midnight + openMinute;
-
-      // A gap means the previous continuous opening period has ended.
-      if (start > openUntil) {
-        if (openUntil > currentMinute) return currentShiftStatus();
-
-        const when =
-          offset === 0
-            ? ''
-            : offset <= 7
-              ? // A week from today is the same weekday as today.
-                text.weekday(date.getUTCDay(), offset === 7)
-              : text.dayAndMonth(date);
-
-        if (unsureHoliday !== undefined) {
-          return {
-            isOpen: false,
-            text: text.usuallyOpens(text.clock(start), when) + mayDiffer(unsureHoliday, offset === 0 && !isCustomTime, text),
-          };
-        }
-
-        return {
-          isOpen: false,
-          text: text.opens(text.clock(start), when),
-        };
-      }
-
-      // Extend the continuous opening period.
-      // This merges consecutive and overlapping shifts.
       const end =
         midnight +
         closeMinute +
         (closeMinute <= openMinute ? 1440 : 0);
 
+      // A gap means the previous continuous opening period has ended.
+      if (start > openUntil) {
+        if (openUntil > currentMinute) return currentShiftStatus();
+
+        const opens = firstOpenMinute({ openMinute: start, closeMinute: end }, closureRanges);
+        if (opens === undefined) continue;
+        // An overnight shift can open the day after it started, once a closure ends.
+        const daysAhead = Math.floor(opens / 1440);
+        const openingDate = new Date(istTime.getTime() + daysAhead * DAY_MS);
+        const when =
+          daysAhead === 0
+            ? ''
+            : daysAhead <= 7
+              ? // A week from today is the same weekday as today.
+                text.weekday(openingDate.getUTCDay(), daysAhead === 7)
+              : text.dayAndMonth(openingDate);
+
+        if (unsureHoliday !== undefined) {
+          return {
+            isOpen: false,
+            text: text.usuallyOpens(text.clock(opens), when) + mayDiffer(unsureHoliday, offset === 0 && !isCustomTime, text),
+          };
+        }
+
+        return {
+          isOpen: false,
+          text: text.opens(text.clock(opens), when),
+        };
+      }
+
+      // Extend the continuous opening period.
+      // This merges consecutive and overlapping shifts.
       if (start <= currentMinute && end > currentMinute) {
         if (unsureHoliday === undefined) isSure = true;
         else openShiftHoliday = { name: unsureHoliday, isToday: offset === 0 && !isCustomTime };

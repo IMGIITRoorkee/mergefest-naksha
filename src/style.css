@@ -2094,6 +2094,21 @@ a.place-share-button {
   clip-path: inset(50%);
 }
 
+.today-list h3:not([hidden]) {
+  margin: 0;
+  padding: 10px 8px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.today-list h3[hidden] {
+  display: none;
+}
+
+.closure-list-empty {
+  margin: 8px;
+  font-size: 13px;
+}
+
 .today-list li + li {
   border-top: 1px solid var(--line);
 }
@@ -2265,6 +2280,11 @@ a.place-share-button {
   border-left: 3px solid var(--closed);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+/* Not closed yet, so without the red. */
+.place-closed .is-planned {
+  border-left-color: var(--muted);
 }
 
 .place-closed a {
