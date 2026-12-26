@@ -22,14 +22,14 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-400/assets/index-M5yI4b14.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/i18n-CTrdsO7v.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-400/assets/index-C5lN37n4.css">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/maplibre-DXIkNY4n.js">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-400/assets/index-DhF3lYKK.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/i18n-bwBxfB6w.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-400/assets/index-CCFMDJg0.css">
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/maplibre-0SB_mQvK.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/maplibre-gl-dIyVrIMD.js">
     <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/closed-roads-dKuZMdm1.js">
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/index-M5yI4b14.js">
-  <link rel="manifest" href="/mergefest-naksha/pr-400/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/"><meta property="og:type" content="website"><meta property="og:title" content="State Bank of India · Services | Naksha"><meta property="og:description" content="Find State Bank of India (Services) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/"><meta name="twitter:title" content="State Bank of India · Services | Naksha"><meta name="twitter:description" content="Find State Bank of India (Services) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/preview.png?v=0747255c4d3fd8d9"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/preview.png?v=0747255c4d3fd8d9"><meta name="twitter:card" content="summary_large_image"></head>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-400/assets/index-DhF3lYKK.js">
+  <link rel="manifest" href="/mergefest-naksha/pr-400/manifest.webmanifest"><link rel="canonical" href="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/"><meta property="og:type" content="website"><meta property="og:title" content="State Bank of India · Services | Naksha"><meta property="og:description" content="Find State Bank of India (Services) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:url" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/"><meta name="twitter:title" content="State Bank of India · Services | Naksha"><meta name="twitter:description" content="Find State Bank of India (Services) at IIT Roorkee on Naksha&#39;s campus map."><meta property="og:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/preview.png?v=b191e248f054a4b6"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="https://imgiitroorkee.github.io/mergefest-naksha/pr-400/place/sbi/preview.png?v=b191e248f054a4b6"><meta name="twitter:card" content="summary_large_image"></head>
   <body>
     <div id="map"></div><noscript><main><h1>State Bank of India</h1><p>Services</p><p>Find State Bank of India (Services) at IIT Roorkee on Naksha&#39;s campus map.</p></main></noscript>
     <div id="map-crosshair" aria-hidden="true" hidden></div>
@@ -81,6 +81,7 @@
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button" aria-haspopup="dialog" aria-controls="print-picker">Print</button>
+            <button type="button" id="tour-open" aria-controls="campus-tour" aria-expanded="false">Campus tour</button>
             <button type="button" id="satellite-toggle" aria-pressed="false">🛰️ Satellite</button>
             <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
             <button type="button" id="theme-toggle" class="theme-toggle"></button>
@@ -118,6 +119,21 @@
         aria-atomic="true"
       ></div>
       <div id="locate-status" class="map-status" role="status" hidden></div>
+      <p id="tour-load-status" class="map-status" role="status" hidden>The campus tour couldn't load. Check your connection and press Campus tour again.</p>
+      <section id="campus-tour" class="campus-tour" aria-label="Campus tour" hidden>
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="tour-title"></h2>
+          <p id="tour-description"></p>
+          <p id="tour-position"></p>
+        </div>
+        <div>
+          <button type="button" id="tour-previous" aria-label="Previous tour stop">Previous</button>
+          <button type="button" id="tour-play" aria-label="Play campus tour">Play</button>
+          <button type="button" id="tour-pause" aria-label="Pause campus tour">Pause</button>
+          <button type="button" id="tour-next" aria-label="Next tour stop">Next</button>
+          <button type="button" id="tour-stop" aria-label="Stop campus tour">Stop</button>
+        </div>
+      </section>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
