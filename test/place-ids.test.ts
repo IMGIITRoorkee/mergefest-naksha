@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -53,10 +53,14 @@ test('checks place id history against the PR base snapshot and works without git
   writeFileSync(join(repo, 'data/photos.json'), '[]\n');
 
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
-  const check = (...args: string[]) => spawnSync(process.execPath, ['scripts/check-data.ts', ...args], {
-    cwd: repo,
-    encoding: 'utf8',
-  });
+  const check = (...args: string[]) => {
+    const places = JSON.parse(readFileSync(join(repo, 'data/places.geojson'), 'utf8')) as { features: { properties: { id: string } }[] };
+    const placeId = places.features[0]?.properties.id;
+    if (placeId) writeFileSync(join(repo, 'data/tour.json'), JSON.stringify(Array.from({ length: 8 }, (_, index) => ({
+      placeId, camera: { zoom: 17, bearing: index, pitch: 0 }, title: `Stop ${index + 1}`, description: 'A concise fixture description for a campus tour stop.',
+    }))));
+    return spawnSync(process.execPath, ['scripts/check-data.ts', ...args], { cwd: repo, encoding: 'utf8' });
+  };
   const writePlaces = (...features: Place[]) => writeFileSync(join(repo, 'data/places.geojson'), formatPlaces({
     type: 'FeatureCollection', features,
   }));

@@ -40,6 +40,7 @@ import { isOnNow, formatDay, previewDayFrom, type CampusEvent } from './events.t
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
+import type { CampusTour } from './tour.ts';
 import {
   describeMapPlace,
   describeNearby,
@@ -47,7 +48,6 @@ import {
   nearestPlace,
   nearbyPlaces,
 } from './nearby.ts';
-
 import { pathsInView, type PathDetails } from './path-details.ts';
 
 import {
@@ -433,6 +433,7 @@ function openLinkedRoom(hash: string, trigger: HTMLElement): boolean {
   if (!link?.room) return false;
   const place = findPlace(link.room.building);
   if (!place) return false;
+  stopCampusTour();
   openRoomPanel(
     { building: place.properties.id, name: displayPlaceName(place, currentLang), id: link.room.roomId },
     trigger,
@@ -442,11 +443,13 @@ function openLinkedRoom(hash: string, trigger: HTMLElement): boolean {
 }
 
 function openRoom(room: RoomMatch): void {
+  stopCampusTour();
   showActions(false);
   openRoomPanel(room, searchInput, { updateHistory: true });
 }
 
 function openBuildingRooms(place: Place, trigger: HTMLButtonElement): void {
+  stopCampusTour();
   showActions(false);
   openRoomPanel({ building: place.properties.id, name: displayPlaceName(place, currentLang) }, trigger, { updateHistory: true });
 }
@@ -613,11 +616,16 @@ const myRooms: MyRooms | undefined = savedRooms && {
     const place = findPlace(building);
     return place ? displayPlaceName(place, currentLang) : name;
   },
-  open: openRoomPanel,
+  open(room, returnFocusTo, options) {
+    stopCampusTour();
+    openRoomPanel(room, returnFocusTo, options);
+  },
 };
 const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
+// Set once the map starts. Room panels open from outside it, and must stop the campus tour too.
+let stopCampusTour = (): void => {};
 
 const DESKTOP_COMPACT_KEY = 'naksha:desktop-compact';
 
@@ -1693,6 +1701,48 @@ function startMap({
   });
   mapStarted = true;
 
+  // The tour's code and stops are only loaded the first time it's wanted: few visitors take it, and the
+  // rest shouldn't wait for it. Until then nothing can be playing, so there's nothing to stop.
+  const tourOpen = document.querySelector<HTMLButtonElement>('#tour-open')!;
+  const tourLoadStatus = document.querySelector<HTMLElement>('#tour-load-status')!;
+  let campusTour: CampusTour | undefined;
+  let loadingTour: Promise<CampusTour | undefined> | undefined;
+  function loadTour(): Promise<CampusTour | undefined> {
+    if (loadingTour) return loadingTour;
+    tourOpen.setAttribute('aria-busy', 'true');
+    tourLoadStatus.hidden = true;
+    loadingTour = import('./tour.ts')
+      .then(({ setUpTour }) => (campusTour = setUpTour({
+        map, findPlace, mapTools, tourOpen, titlePanel, compact, showActions, prefersReducedMotion,
+      })))
+      .catch(() => {
+        // Pressing Campus tour again tries again.
+        loadingTour = undefined;
+        tourLoadStatus.hidden = false;
+        return undefined;
+      })
+      .finally(() => tourOpen.removeAttribute('aria-busy'));
+    return loadingTour;
+  }
+  tourOpen.addEventListener('click', () => {
+    if (campusTour) return campusTour.toggle();
+    // A second press while it loads would close the tour as soon as it opened.
+    if (!loadingTour) void loadTour().then((loaded) => loaded?.toggle());
+  });
+  const cancelTourOnMap = () => campusTour?.cancel();
+  stopCampusTour = cancelTourOnMap;
+  map.on('dragstart', cancelTourOnMap);
+  map.getCanvas().addEventListener('wheel', cancelTourOnMap, { passive: true });
+  // A tap or a pinch: MapLibre's touch zoom doesn't start a drag.
+  map.getCanvas().addEventListener('touchstart', cancelTourOnMap, { passive: true });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') cancelTourOnMap();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='].includes(event.key)) cancelTourOnMap();
+  });
+  document.querySelector<HTMLInputElement>('#place-search')!.addEventListener('input', cancelTourOnMap);
+  // It loads after the rest of the map is set up, so the Categories card is there to keep clear of.
+  if (new URLSearchParams(location.search).has('tour')) void loadTour().then((loaded) => loaded?.startFromLink());
+
   const mapCanvas = map.getCanvas();
   let lastAnnouncement = '';
   let lastAnnouncementTime = 0;
@@ -2127,6 +2177,8 @@ function startMap({
   }
 
   function showHighlight(found: Place[]): void {
+    // Search results and lists get their own camera, so the tour stops.
+    cancelTourOnMap();
     applyMapFilters();
     positionBelowTitleCard();
     // On a phone, put the keyboard away so the map can be seen.
@@ -2352,7 +2404,8 @@ function startMap({
   map.on('style.load', () => {
     pathButton.hidden = !noWebgl.hidden || !map.getLayer('walkways');
     const pitch = map.getLayer('buildings-3d') ? buildingPitch : 0;
-    if (map.getPitch() !== pitch) map.setPitch(pitch);
+    // A new style (the background map arriving, a theme or satellite switch) mustn't tip the tour's stop away.
+    if (map.getPitch() !== pitch && !campusTour?.showing) map.setPitch(pitch);
     if (!usingRemoteStyle && map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -2624,6 +2677,7 @@ function startMap({
   }
 
   function selectPlace(place: Place, returnFocusTo: HTMLElement): void {
+    cancelTourOnMap();
     showActions(false);
     if (!noWebgl.hidden) return openFallbackPlace(place);
     cancelMove?.();
@@ -2798,6 +2852,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
   );
 
   function selectMapped(feature: MappedBuilding | MapResult | RoadClosure, returnFocusTo: HTMLElement = searchInput): void {
+    cancelTourOnMap();
     showActions(false);
     if (!noWebgl.hidden) return openFallbackFeature(feature);
     cancelMove?.();
@@ -2872,6 +2927,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     } },
     { load: () => loadMapIndex('map-search.json'), choose: selectMapped },
     { all: events, choose(event) {
+      cancelTourOnMap();
       showActions(false);
       rememberHash(formatEventHash(event.id));
       if (noWebgl.hidden) showLocation(searchInput);
@@ -2881,7 +2937,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
   );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
-    (p) => displayPlaceName(p, currentLang), openSavedBuilding,
+    (p) => displayPlaceName(p, currentLang), openSavedBuilding, cancelTourOnMap,
   );
   refreshSavedBuildings();
 
@@ -3069,6 +3125,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     returnFocusTo: HTMLElement,
     { updateHistory = true, focus = true }: { updateHistory?: boolean; focus?: boolean } = {},
   ): void {
+    cancelTourOnMap();
     hidePlaceNotFound();
     closePopupWithoutHistory();
     closePinCard();

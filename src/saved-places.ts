@@ -382,6 +382,8 @@ export function setUpSavedPlaces(
   focusWhenEmpty: () => HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   onChooseBuilding?: (id: string, chip: HTMLButtonElement) => void,
+  /** Called first on any press of a chip or star, which takes the map over from the campus tour. */
+  onInteract: () => void = () => {},
 ): SavedPlacesUi | undefined {
   if (!saved) return undefined;
 
@@ -446,7 +448,11 @@ export function setUpSavedPlaces(
     open.className = 'saved-place-open';
     open.textContent = shown;
     open.title = shown;
-    open.addEventListener('click', () => (place ? onChoose(place, open) : onChooseBuilding?.(id, open)));
+    open.addEventListener('click', () => {
+      onInteract();
+      if (place) onChoose(place, open);
+      else onChooseBuilding?.(id, open);
+    });
 
     const unstar = document.createElement('button');
     unstar.type = 'button';
@@ -454,6 +460,7 @@ export function setUpSavedPlaces(
     unstar.textContent = '★';
     unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
+      onInteract();
       const index = [...starredList.children].indexOf(item);
       saved!.toggleStar(id, place ? undefined : labelOf(id));
       render();
@@ -514,6 +521,7 @@ export function setUpSavedPlaces(
       };
       syncStarButton();
       button.addEventListener('click', () => {
+        onInteract();
         saved.toggleStar(id, nameToSave(target));
         render();
       });
