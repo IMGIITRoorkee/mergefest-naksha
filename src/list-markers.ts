@@ -1,5 +1,6 @@
 import { Marker, type Map as MapLibreMap } from 'maplibre-gl';
 import type { ListedBuilding } from './places.ts';
+import { put } from './text.ts';
 
 const shown = new WeakMap<MapLibreMap, Map<string, Marker>>();
 
@@ -27,7 +28,7 @@ export function showListBuildings(
     element.type = 'button';
     element.className = 'list-building';
     const label = document.createElement('span');
-    label.textContent = name;
+    put(label, name);
     element.append(label);
     element.addEventListener('click', (event) => {
       // The map would also take it as a tap on the ground.
@@ -36,7 +37,7 @@ export function showListBuildings(
     });
     const marker = new Marker({ element }).setLngLat(building.geometry.coordinates).addTo(map);
     // MapLibre calls every marker "Map marker".
-    element.setAttribute('aria-label', name);
+    put(element, name, 'aria-label');
     markers.set(id, marker);
   }
 }
