@@ -126,8 +126,8 @@ export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const BUILDING_PATTERN = /^(way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'name_hi', 'category', 'osm', 'buildings', 'opening_hours', 'aliases', 'keywords', 'importance']);
-const DEVANAGARI_PATTERN = /[\u0900-\u097F]/u;
-const LATIN_PATTERN = /[A-Za-z]/;
+export const DEVANAGARI_PATTERN = /[\u0900-\u097F]/u;
+export const LATIN_PATTERN = /[A-Za-z]/;
 
 export function isImportance(value: unknown): value is Importance {
   return value === 1 || value === 2 || value === 3;
