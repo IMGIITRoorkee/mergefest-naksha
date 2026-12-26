@@ -69,7 +69,7 @@ import { formatListHash, listCardsUrl, listLinkProblem, listNoteText, resolveLis
 import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, resolveSavedSelection, savedBuildingId, selectedPlaceId } from './place-link.ts';
 import { formatRoomHash, resolveRoomLink, roomShareUrl } from './room-link.ts';
 import { listItems, setUpListPicker, type ListSource } from './named-lists.ts';
-import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
+import { setUpPlaceList, showChoices, showPlaceChoices } from './place-list.ts';
 import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
 import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
@@ -282,6 +282,7 @@ const redrawEvents = () => {
 };
 const eventWatch = watchEvents(events, previewDay, redrawEvents, chosenTime?.getTime() ?? null);
 let shownClosures: Closure[] = [];
+let activeRoads: RoadClosure[] = [];
 let openRoad: { road: RoadClosure; close: () => void } | undefined;
 let renderRoads: OverviewControls['roads'] | undefined;
 
@@ -290,7 +291,16 @@ function refreshRoads(): void {
   const view = currentViewTime();
   const roads = shownClosures.filter((c): c is RoadClosure =>
     !!c.line && (view.now === null || c === selected || isOnNow(c, view.now)));
+  activeRoads = roads;
   renderRoads?.(roads, selected);
+}
+
+function chooseRoadClosure(
+  roads: RoadClosure[],
+  open: (road: RoadClosure) => void,
+  returnFocusTo: HTMLElement,
+): void {
+  showChoices('Choose a road closure', roads, open, returnFocusTo, (road) => road.title);
 }
 
 const resolveSavedId = (id: string) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds);
@@ -1703,6 +1713,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
           setFallbackDropMode(false);
           openFallbackPin({ pin: next });
         },
+        (roads) => chooseRoadClosure(roads, (road) => {
+          showActions(false);
+          openFallbackFeature(road);
+        }, noWebgl),
       ),
     )
     .then(overview => {
@@ -1802,7 +1816,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 /** Runs once MapLibre has been downloaded. */
 function startMap({
   FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map: MapLibreMap, Marker, NavigationControl, Popup, ScaleControl,
-  setWorkerUrl, workerUrl, drawClosedRoads, roadGeometry,
+  setWorkerUrl, workerUrl, CLOSED_ROAD_LAYERS, drawClosedRoads, roadGeometry, roadsFromFeatures,
   highlightBuilding, highlightOutline, updateBuildingHighlightTheme, showListBuildings,
 }: typeof import('./maplibre.ts')): void {
   // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
@@ -2649,6 +2663,22 @@ function startMap({
     pathDialog.showModal();
   });
 
+  function closedRoadsAt(point: ScreenPoint, radius: number): RoadClosure[] {
+    const layers = CLOSED_ROAD_LAYERS.filter((id) => map.getLayer(id));
+    if (!layers.length || !activeRoads.length) return [];
+    const features = radius
+      ? map.queryRenderedFeatures([[point.x - radius, point.y - radius], [point.x + radius, point.y + radius]], { layers })
+      : map.queryRenderedFeatures([point.x, point.y], { layers });
+    return roadsFromFeatures(features, activeRoads);
+  }
+
+  function inspectClosedRoad(point: ScreenPoint, radius: number): boolean {
+    const hits = closedRoadsAt(point, radius);
+    if (!hits.length) return false;
+    chooseRoadClosure(hits, (road) => selectMapped(road, map.getCanvas()), map.getCanvas());
+    return true;
+  }
+
   function inspectPath(point: ScreenPoint, radius: number): void {
     const [hit] = visiblePaths(point, radius);
     if (hit) selectPath(hit.path, hit.point, map.getCanvas());
@@ -2730,7 +2760,10 @@ function startMap({
       return;
     }
     if (!lastInputWasTouch) {
-      if (!map.queryRenderedFeatures(event.point, { layers: ['places'] }).length) inspectPath(event.point, 6);
+      if (!map.queryRenderedFeatures(event.point, { layers: ['places'] }).length
+        && !inspectClosedRoad(event.point, 8)) {
+        inspectPath(event.point, 6);
+      }
       return;
     }
 
@@ -2756,7 +2789,10 @@ function startMap({
     }
 
     const result = findNearestDot(event.point, dots, hitRadius);
-    if (!result) return inspectPath(event.point, hitRadius);
+    if (!result) {
+      if (!inspectClosedRoad(event.point, hitRadius)) inspectPath(event.point, hitRadius);
+      return;
+    }
 
     const choices = result.overlaps.map((dot) => dot.value);
     if (choices.length > 1) {
@@ -2770,7 +2806,17 @@ function startMap({
       openPopup(result.nearest.value, map.getCanvas());
     }
   });
+  const hasPointerFeatureAt = (point: ScreenPoint): boolean => {
+    const layers = ['places', ...CLOSED_ROAD_LAYERS].filter((id) => map.getLayer(id));
+    return layers.length > 0 && map.queryRenderedFeatures([point.x, point.y], { layers }).length > 0;
+  };
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
+  map.on('mouseleave', 'places', (event) => {
+    if (!hasPointerFeatureAt(event.point)) map.getCanvas().style.cursor = '';
+  });
+  map.on('mousemove', (event) => {
+    map.getCanvas().style.cursor = hasPointerFeatureAt(event.point) ? 'pointer' : '';
+  });
   // A press close to a place's dot is meant for the dot, not for a pin.
   const DOT_HIT_PX = 12;
   function isOnPlaceDot({ x, y }: ScreenPoint, radius = DOT_HIT_PX): boolean {
@@ -2780,7 +2826,6 @@ function startMap({
       { layers: ['places'] },
     ).length > 0;
   }
-  map.on('mouseleave', 'places', () => (map.getCanvas().style.cursor = ''));
 
   const opened = new OpenedPlace<Popup>();
   let cancelMove: (() => void) | undefined;

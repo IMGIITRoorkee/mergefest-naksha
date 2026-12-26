@@ -5,11 +5,13 @@ export function roadGeometry(road: RoadClosure) {
   return { type: 'MultiLineString' as const, coordinates: [road.line] };
 }
 
+export const CLOSED_ROAD_LAYERS = ['road-edge', 'road-dashes', 'road-ends'] as const;
+
 /** Use the notice coordinates directly. Several notices can cover the same stretch. */
 export function roadFeatures(roads: RoadClosure[], selected?: RoadClosure): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
-  for (const road of roads) {
-    const properties = { selected: road === selected };
+  for (const [index, road] of roads.entries()) {
+    const properties = { index, selected: road === selected };
     features.push({ type: 'Feature', properties, geometry: roadGeometry(road) });
     features.push({
       type: 'Feature', properties,
@@ -17,6 +19,21 @@ export function roadFeatures(roads: RoadClosure[], selected?: RoadClosure): GeoJ
     });
   }
   return { type: 'FeatureCollection', features };
+}
+
+/** Resolve rendered closed-road features back to unique closures in deterministic order. */
+export function roadsFromFeatures(
+  features: ReadonlyArray<{ properties?: Record<string, unknown> | null }>,
+  roads: readonly RoadClosure[],
+): RoadClosure[] {
+  const indices = new Set<number>();
+  for (const feature of features) {
+    const index = feature.properties?.index;
+    if (typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < roads.length) {
+      indices.add(index);
+    }
+  }
+  return [...indices].sort((a, b) => a - b).map((index) => roads[index]!);
 }
 
 const source = 'closed-roads';

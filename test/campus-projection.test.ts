@@ -6,9 +6,12 @@ import {
   campusWidth,
   isInOverview,
   nearestDot,
+  nearestRoads,
   overviewView,
   projectCampusPoint,
+  resolveOverviewTap,
   unprojectCampusPoint,
+  type OverviewRoad,
 } from '../src/campus-projection.ts';
 
 test('reset fits the campus after a pan in both phone orientations', () => {
@@ -61,4 +64,48 @@ test('unprojectCampusPoint round-trips with projectCampusPoint and isInOverview 
   const [outsideLng, outsideLat] = [MAP_BOUNDS[0][0] + 0.001, CAMPUS_CENTER[1]];
   const [ox, oy] = projectCampusPoint(outsideLng, outsideLat);
   assert.equal(isInOverview(ox, oy), false);
+});
+
+test('nearestRoads hits stretches and endpoints with touch radius, scale invariance, and overlap ordering', () => {
+  const stretchA: OverviewRoad<string> = { road: 'A', points: [[10, 100], [110, 100]] };
+  const stretchB: OverviewRoad<string> = { road: 'B', points: [[10, 102], [110, 102]] };
+  const parallel: OverviewRoad<string> = { road: 'P', points: [[10, 111], [110, 111]] };
+
+  // Direct hit on a single road and endpoint hit.
+  assert.deepEqual(nearestRoads([stretchA], { x: 50, y: 100 }, 1, 12), ['A']);
+  assert.deepEqual(nearestRoads([stretchA], { x: 0, y: 100 }, 1, 12), ['A']);
+  assert.deepEqual(nearestRoads([stretchA], { x: -3, y: 100 }, 1, 12), []);
+
+  // Phone touch radius (22 px) catches taps that mouse radius (12 px) misses.
+  assert.deepEqual(nearestRoads([stretchA], { x: 50, y: 118 }, 1, 12), []);
+  assert.deepEqual(nearestRoads([stretchA], { x: 50, y: 118 }, 1, 22), ['A']);
+
+  // Scale invariance: at scale 2, 18 SVG units is 36 screen px (outside 22 px radius).
+  assert.deepEqual(nearestRoads([stretchA], { x: 50, y: 118 }, 2, 22), []);
+  assert.deepEqual(nearestRoads([stretchA], { x: 50, y: 109 }, 2, 22), ['A']);
+
+  // Overlapping stretches within margin return in distance then input order; distant parallel stretch does not.
+  assert.deepEqual(nearestRoads([stretchA, stretchB, parallel], { x: 50, y: 101 }, 1, 12), ['A', 'B']);
+  assert.deepEqual(nearestRoads([stretchB, stretchA], { x: 50, y: 101 }, 1, 12), ['B', 'A']);
+  assert.deepEqual(nearestRoads([stretchA, stretchB], { x: 50, y: 102 }, 1, 12), ['B', 'A']);
+  assert.deepEqual(nearestRoads([stretchA, parallel], { x: 50, y: 100 }, 1, 12), ['A']);
+});
+
+test('resolveOverviewTap prioritises drop mode, then place dots, then closed roads', () => {
+  const dot = { x: 50, y: 100 };
+  const road: OverviewRoad<string> = { road: 'R', points: [[10, 100], [110, 100]] };
+  const other: OverviewRoad<string> = { road: 'R2', points: [[10, 100], [110, 100]] };
+
+  // Drop mode always wins over both dots and closed roads.
+  assert.equal(resolveOverviewTap([dot], { x: 50, y: 100 }, 1, true, [road], 22)?.type, 'drop');
+
+  // Place dot wins when tapping on/near a dot sitting on a closed road.
+  assert.deepEqual(resolveOverviewTap([dot], { x: 55, y: 100 }, 1, false, [road], 22), { type: 'place', dot });
+
+  // Away from the dot, tapping the road returns all overlapping closures deterministically.
+  assert.deepEqual(resolveOverviewTap([dot], { x: 90, y: 100 }, 1, false, [road, other], 12), { type: 'road', roads: ['R', 'R2'] });
+
+  // Touch radius hits slightly off the stretch while mouse radius misses.
+  assert.equal(resolveOverviewTap([dot], { x: 90, y: 118 }, 1, false, [road], 12), undefined);
+  assert.deepEqual(resolveOverviewTap([dot], { x: 90, y: 118 }, 1, false, [road], 22), { type: 'road', roads: ['R'] });
 });

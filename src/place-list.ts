@@ -129,23 +129,24 @@ export function setUpPlaceList(
   };
 }
 
-/** Shows an accessible chooser when multiple place dots overlap. */
-export function showPlaceChoices(
-  places: Place[],
-  onChoose: (place: Place) => void,
+/** Shows an accessible chooser dialog for overlapping items. */
+export function showChoices<T>(
+  heading: string,
+  items: T[],
+  onChoose: (item: T) => void,
   returnFocusTo: HTMLElement,
-  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  getLabel: (item: T) => string,
 ): void {
-  if (places.length === 0) return;
-  if (places.length === 1) {
-    onChoose(places[0]!);
+  if (items.length === 0) return;
+  if (items.length === 1) {
+    onChoose(items[0]!);
     return;
   }
 
   const dialog = document.createElement('dialog');
   dialog.className = 'place-list';
   const title = document.createElement('h2');
-  title.textContent = 'Choose a place';
+  title.textContent = heading;
   title.tabIndex = -1;
   const close = document.createElement('button');
   close.type = 'button';
@@ -162,13 +163,13 @@ export function showPlaceChoices(
   const list = document.createElement('ul');
   list.setAttribute('role', 'list');
 
-  for (const place of places) {
+  for (const itemData of items) {
     const button = document.createElement('button');
     button.type = 'button';
-    put(button, getPlaceName(place));
+    put(button, getLabel(itemData));
     button.addEventListener('click', () => {
       dialog.close();
-      onChoose(place);
+      onChoose(itemData);
     });
     const item = document.createElement('li');
     item.append(button);
@@ -188,4 +189,14 @@ export function showPlaceChoices(
 
   dialog.showModal();
   title.focus();
+}
+
+/** Shows an accessible chooser when multiple place dots overlap. */
+export function showPlaceChoices(
+  places: Place[],
+  onChoose: (place: Place) => void,
+  returnFocusTo: HTMLElement,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+): void {
+  showChoices('Choose a place', places, onChoose, returnFocusTo, getPlaceName);
 }

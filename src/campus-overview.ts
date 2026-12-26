@@ -10,6 +10,7 @@ import {
   syncOverviewList,
   syncOverviewMarkers,
   type OverviewMarker,
+  type OverviewRoad,
 } from './campus-projection.ts';
 import type { LngLat } from './campus.ts';
 import type { CategoryFilters } from './category-filters.ts';
@@ -52,6 +53,7 @@ export async function mountOverview(
   initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
   getPlaceName: (place: ListedPlace) => string = (place) => place.properties.name,
   onDropPin?: (point: LngLat) => void,
+  onChooseRoad?: (roads: RoadClosure[]) => void,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
   if (!svg) return;
@@ -98,6 +100,7 @@ export async function mountOverview(
   const halo = document.createElementNS(ns, 'circle');
   halo.setAttribute('class', 'halo');
   let feature: ReturnType<typeof projectFeature> | undefined;
+  let activeRoads: OverviewRoad<RoadClosure>[] = [];
   let pinPos: { x: number; y: number } | undefined;
   let frame: OverviewFrame | undefined;
   let listIds: Set<string> | undefined;
@@ -225,9 +228,11 @@ export async function mountOverview(
     if (!drag || drag.id !== event.pointerId || drag.moved) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
     const visibleDots = dots.filter(marker => marker.visible);
-    const tap = resolveOverviewTap(visibleDots, point, scale, dropMode);
+    const roadRadius = event.pointerType === 'touch' ? 22 : 12;
+    const tap = resolveOverviewTap(visibleDots, point, scale, dropMode, activeRoads, roadRadius);
     if (tap?.type === 'drop') onDropPin?.(tap.point);
     else if (tap?.type === 'place') choose(tap.dot.place);
+    else if (tap?.type === 'road') onChooseRoad?.(tap.roads);
   });
 
   document.querySelector('#no-webgl')!.before(panel);
@@ -235,10 +240,14 @@ export async function mountOverview(
   new ResizeObserver(draw).observe(svg);
   return {
     roads(roads, selected) {
+      activeRoads = roads.map(road => ({ road, points: road.line.map(point => projectCampusPoint(...point)) }));
       stretches.replaceChildren();
       for (const road of roads) {
         const group = document.createElementNS(ns, 'g');
         group.classList.toggle('selected', road === selected);
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = road.title;
+        group.append(title);
         const path = document.createElementNS(ns, 'path');
         path.setAttribute('d', projectFeature(roadGeometry(road)).paths[0]!);
         group.append(path, path.cloneNode());
