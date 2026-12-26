@@ -1,6 +1,8 @@
 // What goes on a printed QR card and where. No canvas or page code here, so the tests can run all of it.
 import { encode } from 'uqr';
 import type { Category } from './categories.ts';
+import { formatDigipin } from './digipin.ts';
+import { formatPinHash, type DroppedPin } from './dropped-pin.ts';
 import { formatPlaceHash } from './place-link.ts';
 import type { Place } from './places.ts';
 import { findPlaces } from './search.ts';
@@ -10,6 +12,33 @@ export const LIVE_SITE = 'https://imgiitroorkee.github.io/mergefest-naksha/';
 
 export function cardUrl(id: string): string {
   return LIVE_SITE + formatPlaceHash(id);
+}
+
+/** What one card says. */
+export interface Card {
+  /** Used in file names. */
+  id: string;
+  name: string;
+  /** What the QR code opens. */
+  url: string;
+  /** The line under the code, in pieces that stay whole when it wraps. */
+  note: string[];
+}
+
+export function placeCard(place: Place, name = place.properties.name): Card {
+  const url = cardUrl(place.properties.id);
+  // Breaks only after a "/", so a line never ends in a hyphen that could look added.
+  return { id: place.properties.id, name, url, note: url.match(/[^/]*\/+|[^/]+/gu) ?? [] };
+}
+
+/** A pin's card has its DIGIPIN under the code, for anyone who can't scan it. */
+export function pinCard(pin: DroppedPin): Card {
+  return {
+    id: `pin-${pin.code}`,
+    name: pin.name ?? 'Dropped pin',
+    url: LIVE_SITE + formatPinHash(pin),
+    note: [`DIGIPIN ${formatDigipin(pin.code)}`],
+  };
 }
 
 // All sizes are in millimetres.
@@ -93,9 +122,23 @@ export function fitName(name: string, measure: Measure): FittedText {
   return fitText(name.match(/\S+\s*/gu) ?? [], CARD.name, measure);
 }
 
-/** Breaks the link only after a "/", so a line never ends in a hyphen that could look added. */
-export function fitLink(url: string, measure: Measure): FittedText {
-  return fitText(url.match(/[^/]*\/+|[^/]+/gu) ?? [], CARD.link, measure);
+export function fitNote(note: string[], measure: Measure): FittedText {
+  return fitText(note, CARD.link, measure);
+}
+
+/** The most squares across a code that keeps each one at least 0.4 mm wide, which phones read easily. */
+const MAX_MODULES = Math.floor(CARD.qr.size / 0.4);
+
+function encodeQr(text: string): boolean[][] {
+  // Level M still reads with about 15% of the code damaged, such as by a scuff or a fold.
+  const { data } = encode(text, { ecc: 'M', border: 0 });
+  // A long Hindi name fills a link nine times as fast as an English one. Level L (7%) keeps its squares larger.
+  return data.length <= MAX_MODULES ? data : encode(text, { ecc: 'L', border: 0 }).data;
+}
+
+/** Whether the squares of a link's code come out smaller than 0.4 mm. */
+export function isDense(url: string): boolean {
+  return encodeQr(url).length > MAX_MODULES;
 }
 
 /**
@@ -109,8 +152,7 @@ export function paintQr(
   size: number,
   fillRect: (x: number, y: number, width: number, height: number) => void,
 ): void {
-  // Level M still reads with about 15% of the code damaged, such as by a scuff or a fold.
-  const { data } = encode(text, { ecc: 'M', border: 0 });
+  const data = encodeQr(text);
   const edge = (start: number, i: number) => Math.round(start + (i * size) / data.length);
   data.forEach((row, r) => {
     row.forEach((dark, c) => {

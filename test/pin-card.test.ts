@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { CAMPUS_CENTER } from '../src/campus.ts';
 import { formatDigipin } from '../src/digipin.ts';
-import { pinAt, type DroppedPin } from '../src/dropped-pin.ts';
+import { formatPinHash, namePin, pinAt, type DroppedPin } from '../src/dropped-pin.ts';
 import { displayPlaceName } from '../src/i18n.ts';
 import { pinCardContent } from '../src/pin-card.ts';
 import type { Place } from '../src/places.ts';
@@ -12,6 +12,7 @@ class FakeElement {
   className = '';
   type = '';
   tabIndex = 0;
+  href = '';
   textContent = '';
   children: FakeElement[] = [];
   listeners = new Map<string, () => void>();
@@ -50,9 +51,16 @@ const pin = pinAt(CAMPUS_CENTER)!;
 
 function card(places: Place[], onRemove = () => {}, shown: DroppedPin = pin, getPlaceName?: (place: Place) => string) {
   const link = new FakeElement('div');
-  const content = pinCardContent(shown, places, link as unknown as HTMLElement, { onRename() {}, onRemove }, getPlaceName);
+  const content = pinCardContent(shown, places, link as unknown as HTMLElement, { qrCardUrl: `cards.html${formatPinHash(shown)}`, onRename() {}, onRemove }, getPlaceName);
   return { link, parts: (content as unknown as FakeElement).all() };
 }
+
+test('the QR card link keeps the pin\'s name', () => {
+  const { parts } = card([], undefined, namePin(pin, 'पंजीकरण / desk 🧺'));
+  const link = parts.find((part) => part.textContent === 'QR card')!;
+  assert.equal(link.tag, 'a');
+  assert.equal(link.href, `cards.html#pin=${pin.code}/${encodeURIComponent('पंजीकरण / desk 🧺')}`);
+});
 
 test('the card gives the pin\'s DIGIPIN, coordinates, nearest place and link', () => {
   const here = {
@@ -105,11 +113,11 @@ test('the star comes first, and is left out when nothing can be saved', () => {
   const link = new FakeElement('div');
   const star = new FakeElement('button');
   const actions = (withStar: boolean) => {
-    const options = { onRename() {}, onRemove() {}, ...(withStar ? { star: star as unknown as HTMLElement } : {}) };
+    const options = { qrCardUrl: '', onRename() {}, onRemove() {}, ...(withStar ? { star: star as unknown as HTMLElement } : {}) };
     const content = pinCardContent(pin, [], link as unknown as HTMLElement, options) as unknown as FakeElement;
     return content.all().find(({ className }) => className === 'dropped-pin-actions')!.children;
   };
   assert.equal(actions(true)[0], star);
-  assert.equal(actions(true).length, 4);
+  assert.equal(actions(true).length, 5);
   assert.equal(actions(false)[0], link);
 });

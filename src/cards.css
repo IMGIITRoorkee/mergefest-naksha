@@ -22,6 +22,10 @@
   --line: #34404c;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   box-sizing: border-box;
   max-width: 1100px;
@@ -149,7 +153,8 @@ select {
   list-style: none;
 }
 
-#cards canvas {
+#cards canvas,
+#pin-card canvas {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -165,4 +170,14 @@ select {
 
 .card-actions button {
   flex: 1;
+}
+
+#pin-card {
+  max-width: 340px;
+  margin-bottom: 20px;
+}
+
+#pin-card .card-actions {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
