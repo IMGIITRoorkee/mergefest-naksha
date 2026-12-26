@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
     "test:browser": "playwright test --config test/browser/playwright.config.ts",
+    "text-table": "node scripts/text-table.ts",
     "check-data": "node scripts/check-data.ts",
     "check-osm": "node scripts/check-osm.ts",
     "find-missing": "node scripts/find-missing.ts",

@@ -3,6 +3,7 @@ import { listShareUrl } from './list-link.ts';
 import type { BackupResolvers } from './backup.ts';
 import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
+import { put, say } from './text.ts';
 
 const loadBackup = () => import('./backup.ts');
 
@@ -101,7 +102,7 @@ export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceList
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'place-share-button add-to-list';
-    button.textContent = 'Add to list';
+    say(button, (text) => text.addToList);
     button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
       trigger = button;
@@ -140,7 +141,7 @@ export function listItems(
     if (!place) return false;
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = source.nameOf(place);
+    put(button, source.nameOf(place));
     button.addEventListener('click', () => choose(place));
     onButton?.(place, button);
     item.replaceChildren(button);
