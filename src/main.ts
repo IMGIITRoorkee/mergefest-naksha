@@ -80,6 +80,8 @@ import {
   namePin,
   pinFromHash,
   pinShareUrl,
+  savedPin,
+  savedPinId,
   type DroppedPin,
   type PinLookup,
 } from './dropped-pin.ts';
@@ -605,7 +607,11 @@ let fallbackPlace: Place | undefined;
 
 // By OSM id, for the buildings that aren't in the directory. Undefined until the list has loaded.
 let mappedLabels: ReadonlyMap<string, string> | undefined;
-const savedPlaces = openSavedPlaces((id) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels));
+function resolveStarredId(id: string): string | undefined {
+  const starredPin = savedPin(id);
+  return starredPin ? savedPinId(starredPin) : resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels);
+}
+const savedPlaces = openSavedPlaces(resolveStarredId);
 const namedLists = openNamedPlaceLists(resolveSavedId);
 // Undefined when localStorage is blocked: then rooms have no star and there's no My rooms.
 const savedRooms = openSavedRooms(resolveSavedId);
@@ -973,6 +979,7 @@ function openFallbackPin(found: PinLookup, updateHistory = true): void {
     places.features,
     createPinLinkControl(found.pin),
     {
+      star: savedPlacesUi?.createStarButton(found.pin),
       onRename: (name) => openFallbackPin({ pin: renamePin(found.pin, name) }, false),
       onRemove() {
         clearFallbackPin();
@@ -1134,6 +1141,7 @@ function renamePin(pin: DroppedPin, name: string): DroppedPin {
   const named = namePin(pin, name);
   history.replaceState(null, '', formatPinHash(named));
   lastHandledHash = window.location.hash;
+  savedPlacesUi?.pinRenamed(named);
   return named;
 }
 
@@ -1486,7 +1494,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     {
       saved: savedPlaces,
       resolve: {
-        resolveStar: (id: string) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels),
+        resolveStar: resolveStarredId,
         resolveList: resolveSavedId,
       },
       onImported: () => savedPlacesUi?.refreshLabels(),
@@ -1554,6 +1562,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     focusWhenNoChips,
     (p) => displayPlaceName(p, currentLang),
     (id) => {
+      const starredPin = savedPin(id, savedPlaces?.nameOf(id));
+      if (starredPin) return openFallbackPin({ pin: starredPin });
       rememberHash(buildingHash(savedBuildingOsm(id)));
       syncFallbackFromLocation();
     },
@@ -2711,7 +2721,7 @@ function startMap({
     {
 saved: savedPlaces,
 resolve: {
-resolveStar: (id: string) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels),
+resolveStar: resolveStarredId,
 resolveList: resolveSavedId,
 },
 onImported: () => savedPlacesUi?.refreshLabels(),
@@ -2886,9 +2896,11 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     showPopup(feature, point, returnFocusTo);
   }
 
-  function openSavedBuilding(id: string, chip: HTMLButtonElement): void {
-    const osm = savedBuildingOsm(id);
+  function openSavedPinOrBuilding(id: string, chip: HTMLButtonElement): void {
     showActions(false);
+    const starredPin = savedPin(id, savedPlaces?.nameOf(id));
+    if (starredPin) return showFoundPin({ pin: starredPin }, chip);
+    const osm = savedBuildingOsm(id);
     rememberHash(buildingHash(osm));
     if (!noWebgl.hidden) return syncFallbackFromLocation();
     // Loading can take a while or fail, so don't leave the last selection open meanwhile.
@@ -2937,7 +2949,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
   );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
-    (p) => displayPlaceName(p, currentLang), openSavedBuilding, cancelTourOnMap,
+    (p) => displayPlaceName(p, currentLang), openSavedPinOrBuilding, cancelTourOnMap,
   );
   refreshSavedBuildings();
 
@@ -3385,6 +3397,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
       places.features,
       createPinLinkControl(shown),
       {
+        star: savedPlacesUi?.createStarButton(shown),
         onRename: (name) => dropPin(renamePin(shown, name), returnFocusTo, { updateHistory: false }),
         onRemove: () => removePin(),
         onResize: () => keepPopupClear(card),

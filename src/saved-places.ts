@@ -1,3 +1,4 @@
+import { pinLabel, savedPin, savedPinId, type DroppedPin } from './dropped-pin.ts';
 import type { Place } from './places.ts';
 
 export const RECENT_LIMIT = 5;
@@ -29,7 +30,7 @@ interface SavedIds {
 }
 
 interface SavedData extends SavedIds {
-  /** What to call the saved buildings before their list has loaded. Places aren't in here. */
+  /** The names of starred pins, and what to call saved buildings before their list has loaded. */
   names: Record<string, string>;
 }
 
@@ -42,18 +43,20 @@ export interface SavedPlaces {
   /** What to show as chips. A starred place isn't repeated among the recent ones. */
   list(): SavedIds;
   isStarred(id: string): boolean;
-  /** `name` is only for a building that isn't in the directory. */
+  /** `name` is only for a pin, or a building that isn't in the directory. */
   toggleStar(id: string, name?: string): void;
   opened(id: string, name?: string): void;
   clearRecent(): void;
-  /** The name a building was saved with. */
+  /** The name a building or pin was saved with. */
   nameOf(id: string): string | undefined;
+  /** Changes the name of a starred pin, or takes it away. */
+  rename(id: string, name: string | undefined): void;
   /** Saves the current names, and drops what `resolve` now says is gone. */
   updateNames(current: (id: string) => string | undefined): void;
 }
 
 /**
- * Starred and recently opened places and buildings, kept only in this browser.
+ * Starred places, buildings and pins, and recently opened places and buildings, kept only in this browser.
  * `resolve` gives the current id, or undefined if it's gone.
  * Returns undefined when storage is blocked or full.
  */
@@ -124,6 +127,12 @@ export function openSavedPlaces(
       write({ ...read(), recent: [] });
     },
     nameOf: (id) => read().names[id],
+    rename(id, name) {
+      const data = read();
+      if (!data.starred.includes(id)) return;
+      const { [id]: _, ...names } = data.names;
+      write({ ...data, names: name ? { ...names, [id]: name } : names });
+    },
     updateNames(current) {
       const data = read();
       const names = Object.fromEntries(Object.entries(data.names).map(([id, name]) => [id, current(id) ?? name]));
@@ -368,7 +377,9 @@ export interface SavedPlacesUi {
   /** Call when the details of a place or building open. */
   opened(target: Place | SavedBuilding): void;
   /** A star button for what's open. Only the last one made is kept up to date. */
-  createStarButton(target: Place | SavedBuilding): HTMLButtonElement;
+  createStarButton(target: Place | SavedBuilding | DroppedPin): HTMLButtonElement;
+  /** Call when a pin gets another name. Its chip follows if it's starred. */
+  pinRenamed(pin: DroppedPin): void;
   /** Redraws the chips when the display language changes or the buildings have loaded. */
   refreshLabels(): void;
 }
@@ -381,7 +392,8 @@ export function setUpSavedPlaces(
   onChoose: (place: Place, chip: HTMLButtonElement) => void,
   focusWhenEmpty: () => HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
-  onChooseBuilding?: (id: string, chip: HTMLButtonElement) => void,
+  /** For a starred pin, or a building that isn't in the directory. */
+  onChooseOther?: (id: string, chip: HTMLButtonElement) => void,
   /** Called first on any press of a chip or star, which takes the map over from the campus tour. */
   onInteract: () => void = () => {},
 ): SavedPlacesUi | undefined {
@@ -394,15 +406,20 @@ export function setUpSavedPlaces(
 
   function labelOf(id: string): string {
     const place = placesById.get(id);
-    return place ? getPlaceName(place) : saved!.nameOf(id) ?? 'Mapped building';
+    if (place) return getPlaceName(place);
+    const name = saved!.nameOf(id);
+    const pin = savedPin(id, name);
+    return pin ? pinLabel(pin) : name ?? 'Mapped building';
   }
 
-  function describe(target: Place | SavedBuilding): SavedBuilding {
+  function describe(target: Place | SavedBuilding | DroppedPin): SavedBuilding {
+    if ('code' in target) return { id: savedPinId(target), label: pinLabel(target) };
     return 'properties' in target ? { id: target.properties.id, label: getPlaceName(target) } : target;
   }
 
-  /** Only a building's name has to be saved, as a place's comes with the page. */
-  function nameToSave(target: Place | SavedBuilding): string | undefined {
+  /** A place's name comes with the page, so only the others have to be saved. */
+  function nameToSave(target: Place | SavedBuilding | DroppedPin): string | undefined {
+    if ('code' in target) return target.name;
     return 'properties' in target ? undefined : target.label;
   }
 
@@ -446,12 +463,13 @@ export function setUpSavedPlaces(
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'saved-place-open';
+    open.dir = 'auto';
     open.textContent = shown;
     open.title = shown;
     open.addEventListener('click', () => {
       onInteract();
       if (place) onChoose(place, open);
-      else onChooseBuilding?.(id, open);
+      else onChooseOther?.(id, open);
     });
 
     const unstar = document.createElement('button');
@@ -462,7 +480,7 @@ export function setUpSavedPlaces(
     unstar.addEventListener('click', () => {
       onInteract();
       const index = [...starredList.children].indexOf(item);
-      saved!.toggleStar(id, place ? undefined : labelOf(id));
+      saved!.toggleStar(id, saved!.nameOf(id));
       render();
       // The chip stays, among the recent ones, if the place was opened lately.
       if (item.isConnected) open.focus();
@@ -526,6 +544,10 @@ export function setUpSavedPlaces(
         render();
       });
       return button;
+    },
+    pinRenamed(pin) {
+      saved.rename(savedPinId(pin), pin.name);
+      render();
     },
     refreshLabels() {
       // Redrawing takes the focus off a chip, and this can happen while someone is on one.

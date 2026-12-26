@@ -100,3 +100,16 @@ test('the card renders Hindi nearest-place text via getPlaceName and falls back 
   assert.ok(card([withHindi], () => {}, pin, hi).parts.map((part) => part.textContent).includes('At दीक्षान्त भवन'));
   assert.ok(card([withoutHindi], () => {}, pin, hi).parts.map((part) => part.textContent).includes('At Cafe Coffee Day'));
 });
+
+test('the star comes first, and is left out when nothing can be saved', () => {
+  const link = new FakeElement('div');
+  const star = new FakeElement('button');
+  const actions = (withStar: boolean) => {
+    const options = { onRename() {}, onRemove() {}, ...(withStar ? { star: star as unknown as HTMLElement } : {}) };
+    const content = pinCardContent(pin, [], link as unknown as HTMLElement, options) as unknown as FakeElement;
+    return content.all().find(({ className }) => className === 'dropped-pin-actions')!.children;
+  };
+  assert.equal(actions(true)[0], star);
+  assert.equal(actions(true).length, 4);
+  assert.equal(actions(false)[0], link);
+});
