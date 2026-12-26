@@ -19,9 +19,9 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/pr-303/assets/cards-BKIugKH0.js"></script>
-    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-303/assets/i18n-iotfqeoN.js">
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-303/assets/cards-uZBGt_6P.css">
+    <script type="module" crossorigin src="/mergefest-naksha/pr-303/assets/cards-LX3YPUod.js"></script>
+    <link rel="modulepreload" crossorigin href="/mergefest-naksha/pr-303/assets/offline-aleCfuOB.js">
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/pr-303/assets/cards-CLLHJaRH.css">
   <link rel="manifest" href="/mergefest-naksha/pr-303/manifest.webmanifest"></head>
   <body>
     <header>
@@ -30,8 +30,8 @@
         <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
       </div>
       <h1>QR cards</h1>
-      <p>Stick a card on a building, and anyone who scans it sees that building on the map.</p>
-      <p>Print the PDF at 100% (“Actual size”), so each QR code comes out 3 cm wide. Then cut along the grey lines.</p>
+      <p id="cards-intro">Stick a card on a building, and anyone who scans it sees that building on the map.</p>
+      <p id="cards-printing">Print the PDF at 100% (“Actual size”), so each QR code comes out 3 cm wide. Then cut along the grey lines.</p>
       <div class="download-all">
         <button type="button" id="all-pdf">All as PDF</button>
         <button type="button" id="all-png">All as PNG</button>
@@ -50,6 +50,16 @@
             <option value="">All categories</option>
           </select>
         </div>
+        <div class="card-filter-field card-filter-list" id="card-list-field" hidden>
+          <label for="card-list">Saved list</label>
+          <select id="card-list">
+            <option value="">All places</option>
+          </select>
+        </div>
+      </div>
+      <div id="card-list-banner" class="card-list-banner" role="status" hidden>
+        <span id="card-list-text"></span>
+        <button type="button" id="card-list-clear">Show all places</button>
       </div>
       <p id="card-count" role="status"></p>
       <ul id="cards"></ul>
