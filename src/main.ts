@@ -1557,7 +1557,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       },
     },
     (list, opener) => printListed(list.placeIds, opener),
-    (p) => displayPlaceName(p, currentLang), undefined, myRooms,
+    (p) => displayPlaceName(p, currentLang), undefined, myRooms, undefined,
     {
       saved: savedPlaces,
       resolve: {
