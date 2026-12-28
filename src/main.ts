@@ -1146,7 +1146,22 @@ function effectiveTime(): Date {
 }
 let openNowOnly = chosenTime !== undefined;
 let onMapTimeChange: (() => void) | undefined;
+let fallbackOpenNowTimer: number | undefined;
 const mapToolbar: MapToolbar = { buttons: [openNowButton, pinButton], openNowNote };
+function currentOpenIds() {
+  return openNowOnly ? new Set(openPlaceIds(effectiveTime())) : undefined;
+}
+function isOpenUnderActiveFilter(place: Place): boolean {
+  const openIds = currentOpenIds();
+  return !openIds || openIds.has(place.properties.id);
+}
+function syncFallbackTime(): void {
+  syncMapToolbar(mapToolbar, true, openNowOnly);
+  pinButton.hidden = true;
+  window.clearInterval(fallbackOpenNowTimer);
+  fallbackOpenNowTimer = openNowOnly && !chosenTime ? window.setInterval(() => refreshTextDirectory(), 15_000) : undefined;
+  refreshTextDirectory();
+}
 
 function syncChosenTimeUi(): void {
   openAtBanner.hidden = !chosenTime;
@@ -1174,14 +1189,7 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
   syncChosenTimeUi();
   refreshClosureTime?.(chosenTime?.getTime() ?? null);
   if (noWebgl.hidden) onMapTimeChange?.();
-  else {
-    refreshTextDirectory();
-    if (fallbackPlace) {
-      const title = placeDetails.querySelector('h2');
-      if (title?.nextElementSibling) replaceClosed(placeDetails, fallbackPlace, title.nextElementSibling);
-    }
-    fallbackHours?.updateStatus();
-  }
+  else syncFallbackTime();
   positionBelowTitleCard();
 }
 
@@ -1210,7 +1218,8 @@ openNowButton.addEventListener('click', () => {
   else {
     openNowOnly = !openNowOnly;
     syncChosenTimeUi();
-    onMapTimeChange?.();
+    if (noWebgl.hidden) onMapTimeChange?.();
+    else syncFallbackTime();
   }
 });
 openAtButton.addEventListener('click', () => setPickerOpen(Boolean(openAtPicker.hidden)));
@@ -1235,7 +1244,8 @@ openAtReset.addEventListener('click', () => {
 syncChosenTimeUi();
 
 function showTextView(): void {
-  syncMapToolbar(mapToolbar, false, false);
+  syncMapToolbar(mapToolbar, true, openNowOnly);
+  pinButton.hidden = true;
   noWebgl.hidden = false;
   noWebgl.scrollTop = 0;
   positionBelowTitleCard();
@@ -1263,19 +1273,31 @@ function buildDirectoryRows(): void {
   });
 }
 
-let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
+let updateOverviewFilters: ((filters: CategoryFilters, openIds?: ReadonlySet<string>) => void) | undefined;
+let refreshFallbackLists: (() => void) | undefined;
+let refreshFallbackSearch: (() => void) | undefined;
 
 function refreshTextDirectory(): void {
-  updateOverviewFilters?.(categoryFilters);
+  const noteText = openNowNoteText(effectiveTime(), holidays, Boolean(chosenTime));
+  if (openNowNote.textContent !== noteText) openNowNote.textContent = noteText;
+  const openIds = currentOpenIds();
+  updateOverviewFilters?.(categoryFilters, openIds);
+  refreshFallbackLists?.();
+  refreshFallbackSearch?.();
   updateFallbackListNote();
   syncFallbackSearchNote();
+  if (fallbackPlace) {
+    const title = placeDetails.querySelector('h2');
+    if (title?.nextElementSibling) replaceClosed(placeDetails, fallbackPlace, title.nextElementSibling);
+  }
+  fallbackHours?.updateStatus();
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
     details: placeDetails,
     outsideList: filteredSelection,
     note: filteredSelectionNote,
-  }, chosenTime && new Set(openPlaceIds(chosenTime)));
+  }, openIds);
 }
 
 function syncFallbackFromLocation(): void {
@@ -1464,7 +1486,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     refreshOverviewLabels?.();
   };
   showTextView();
-  setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
+  syncFallbackTime();
+  const fallbackListController = setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
     {
       available: () => overviewHighlight !== undefined,
       show({ name, placeIds }) {
@@ -1474,7 +1497,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       },
     },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
-    (p) => displayPlaceName(p, currentLang), undefined, myRooms);
+    (p) => displayPlaceName(p, currentLang), isOpenUnderActiveFilter, myRooms);
+  refreshFallbackLists = () => fallbackListController.refresh();
   function showFallbackSearchResults(found: Place[], query: string): void {
     hidePlaceNotFound();
     setFallbackDropMode(false);
@@ -1501,7 +1525,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       show: showFallbackSearchResults,
       reset: clearFallbackSearchHighlight,
     },
-    undefined, { load: loadBuildings, choose: openFallbackFeature },
+    isOpenUnderActiveFilter, { load: loadBuildings, choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
     {
       load: () => loadMapIndex('map-search.json'),
@@ -1579,7 +1603,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       overview.refreshLabels();
       updateOverviewFilters = overview.filter;
       // Re-apply current filters in case categories changed while campus.svg was loading.
-      overview.filter(categoryFilters);
+      overview.filter(categoryFilters, currentOpenIds());
       overview.select(selection);
       renderRoads = overview.roads;
       refreshRoads();
@@ -2070,14 +2094,6 @@ function startMap({
       const printResults = searchNote.querySelector<HTMLButtonElement>('.search-print-results');
       if (printResults) printResults.hidden = shown.length === 0;
     }
-  }
-
-  function currentOpenIds(): Set<string> | undefined {
-    return openNowOnly ? new Set(openPlaceIds(effectiveTime())) : undefined;
-  }
-  function isOpenUnderActiveFilter(place: Place): boolean {
-    const openIds = currentOpenIds();
-    return !openIds || openIds.has(place.properties.id);
   }
 
   /** The title card, legend and map buttons: the parts of the map that are covered. */
@@ -2674,10 +2690,13 @@ function startMap({
       window.clearInterval(openNowTimer);
       contextStatus.textContent = 'Map interrupted. Search or choose a place below while the map recovers.';
       showTextView();
+      syncFallbackTime();
       syncFallbackFromLocation();
     } else {
       const focusedList = listPicker.open || noWebgl.contains(document.activeElement);
       listPicker.close();
+      window.clearInterval(fallbackOpenNowTimer);
+      fallbackOpenNowTimer = undefined;
       contextStatus.textContent = '';
       clearFallbackPlace();
       clearFallbackPin();

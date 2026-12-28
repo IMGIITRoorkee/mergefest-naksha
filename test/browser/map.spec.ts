@@ -1053,3 +1053,26 @@ test('search results say whether a place is open without WebGL2', async ({ page 
   await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
     .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });
+
+test('turning Open now on in WebGL mode and losing WebGL keeps the filter active in text view', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-20T10:00:00+05:30') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/campus.svg', route => route.abort());
+
+  await page.goto('/');
+  const openNow = page.getByRole('button', { name: 'Open now' });
+  await expect(openNow).toBeVisible();
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('canvas').dispatchEvent('webglcontextlost');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await expect(openNow).toBeVisible();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Drop a pin' })).toBeHidden();
+
+  await expect(page.locator('#places-list li:visible')).toHaveText([
+    'Mahatma Gandhi Central Library',
+    'Institute Hospital',
+  ]);
+});

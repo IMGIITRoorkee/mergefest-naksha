@@ -492,3 +492,52 @@ test('dropping a pin replaces an active search highlight on the 2D overview', as
   await expect(map.locator('circle.list-member')).toHaveCount(0);
   await expect(map.locator('circle.dimmed')).toHaveCount(0);
 });
+
+test('Open now and Open at filter directory, List of places, Search, and 2D overview dots in text view', async ({ page }) => {
+  // Sunday 2026-12-20 at 10:00 IST: State Bank of India is closed on Sunday, Central Library is open.
+  await page.clock.install({ time: new Date('2026-12-20T10:00:00+05:30') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  const openNow = page.getByRole('button', { name: 'Open now' });
+  await expect(openNow).toBeVisible();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'false');
+
+  const sbiDot = page.locator('.campus-overview circle').filter({ has: page.locator('title', { hasText: 'State Bank of India' }) });
+  const libDot = page.locator('.campus-overview circle').filter({ has: page.locator('title', { hasText: 'Mahatma Gandhi Central Library' }) });
+  await expect(sbiDot).toBeVisible();
+  await expect(libDot).toBeVisible();
+
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+
+  // 1. Text directory hides closed SBI while keeping open Central Library
+  await expect(page.locator('#places-list li:visible')).toHaveText([
+    'Mahatma Gandhi Central Library',
+    'Institute Hospital',
+  ]);
+
+  // 2. List of places hides closed SBI
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  await expect(listDialog).not.toContainText('State Bank of India');
+  await expect(listDialog).toContainText('Mahatma Gandhi Central Library');
+  await listDialog.locator('.place-list-close').click();
+
+  // 3. Search hides closed SBI
+  const searchInput = page.locator('#place-search');
+  await searchInput.fill('State Bank of India');
+  await expect(page.getByRole('option', { name: 'State Bank of India' })).toHaveCount(0);
+  await searchInput.fill('');
+
+  // 4. 2D campus overview SVG dot for closed SBI is hidden while open library dot stays visible
+  await expect(sbiDot).toBeHidden();
+  await expect(libDot).toBeVisible();
+
+  // Toggling Open now OFF restores SBI across all four surfaces
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+  await expect(sbiDot).toBeVisible();
+});

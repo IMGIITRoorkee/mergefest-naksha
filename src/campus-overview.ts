@@ -31,7 +31,7 @@ export interface OverviewControls {
   select: (selection?: OverviewSelection) => void;
   roads: (roads: RoadClosure[], selected?: RoadClosure) => void;
   highlight: (placeIds?: readonly string[]) => void;
-  filter: (filters: CategoryFilters) => void;
+  filter: (filters: CategoryFilters, openIds?: ReadonlySet<string>) => void;
   refreshLabels: () => void;
   setDropMode: (active: boolean) => void;
 }
@@ -43,6 +43,7 @@ export async function mountOverview(
   initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   onDropPin?: (point: LngLat) => void,
+  initialOpenIds?: ReadonlySet<string>,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
   if (!svg) return;
@@ -74,7 +75,7 @@ export async function mountOverview(
     return { place, dot, x, y, visible: true };
   });
 
-  if (initialFilters) syncOverviewMarkers(dots, initialFilters);
+  if (initialFilters) syncOverviewMarkers(dots, initialFilters, initialOpenIds);
 
   const ring = document.createElementNS(ns, 'circle');
   ring.setAttribute('class', 'selection-ring');
@@ -313,8 +314,8 @@ export async function mountOverview(
       }
       draw();
     },
-    filter(filters: CategoryFilters) {
-      syncOverviewMarkers(dots, filters);
+    filter(filters: CategoryFilters, openIds?: ReadonlySet<string>) {
+      syncOverviewMarkers(dots, filters, openIds);
       const highlighted = renderList();
       renderSelection();
       if (listIds) {
