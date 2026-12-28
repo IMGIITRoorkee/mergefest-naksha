@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pinFromHash } from '../src/dropped-pin.ts';
 import { resolveEventLink } from '../src/event-link.ts';
-import { formatListHash, listLinkProblem, listNoteText, listShareUrl, resolveListLink } from '../src/list-link.ts';
+import { formatListHash, listCardsUrl, listLinkProblem, listNoteText, listShareUrl, resolveListLink } from '../src/list-link.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
 import { parsePlaceId } from '../src/place-link.ts';
 
@@ -22,6 +22,25 @@ test('a list shared from a place page links to the map instead of that place', (
   for (const pathname of ['/naksha/place/sbi/', '/naksha/place/sbi']) {
     assert.equal(listShareUrl({ origin: 'https://example.org', pathname }, 'Banks', ['sbi']), 'https://example.org/naksha/#list=Banks/sbi');
   }
+});
+
+test('listCardsUrl builds a cards.html link from root, preview subpath, place page, or html page', () => {
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/' }, 'First week', ['sbi', 'main-building']),
+    'https://example.org/cards.html#list=First%20week/sbi,main-building',
+  );
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/mergefest-naksha/pr-12/' }, 'Banks', ['sbi']),
+    'https://example.org/mergefest-naksha/pr-12/cards.html#list=Banks/sbi',
+  );
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/naksha/place/sbi/' }, 'Banks', ['sbi']),
+    'https://example.org/naksha/cards.html#list=Banks/sbi',
+  );
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/naksha/index.html' }, 'Banks', ['sbi']),
+    'https://example.org/naksha/cards.html#list=Banks/sbi',
+  );
 });
 
 test('names survive the round trip through a URL', () => {
@@ -57,6 +76,18 @@ test('a damaged link or one with no places left says so', () => {
   assert.equal(listLinkProblem({ name: 'Trip', placeIds: ['sbi'], skipped: 1 }), undefined);
 });
 
+test('buildings outside the directory survive the round trip, also when an app unescapes the link', () => {
+  const placeIds = ['sbi', 'building/way/12', 'building/relation/7', 'main-building'];
+  const any = (id: string) => id;
+  for (const name of ['First week', 'Food / chai, snacks', 'building/way']) {
+    const list = { name, placeIds, skipped: 0 };
+    const hash = formatListHash(name, placeIds);
+    assert.deepEqual(resolveListLink(hash, any), { list });
+    assert.deepEqual(resolveListLink(decodeURIComponent(hash), any), { list }, name);
+  }
+  assert.deepEqual(resolveListLink('#list=Trip/building/way/12', any), { list: { name: 'Trip', placeIds: ['building/way/12'], skipped: 0 } });
+});
+
 test('list links are separate from place, pin and event links', () => {
   const hash = formatListHash('Banks', ['sbi']);
   assert.equal(parsePlaceId(hash), undefined);
@@ -71,4 +102,10 @@ test('the note counts the places, and those hidden or skipped', () => {
   assert.equal(listNoteText(list, 1), 'Trip · 2 places · 1 hidden by your filters');
   assert.equal(listNoteText({ ...list, placeIds: ['sbi'], skipped: 1 }), 'Trip · 1 place · 1 place skipped, no longer on the map');
   assert.equal(listNoteText({ ...list, skipped: 3 }, 0), 'Trip · 2 places · 2 hidden by your filters · 3 places skipped, no longer on the map');
+});
+
+test('the note says when buildings are still loading or could not load, and does not call them hidden or gone', () => {
+  const list = { name: 'Trip', placeIds: ['sbi', 'building/way/12', 'building/way/13'], skipped: 0 };
+  assert.equal(listNoteText(list, 1, 1), 'Trip · 3 places · loading 2 more…');
+  assert.equal(listNoteText({ ...list, failed: true }, 0, 1), "Trip · 3 places · 2 couldn't load, open the list again to retry · 1 hidden by your filters");
 });

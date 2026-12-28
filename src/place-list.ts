@@ -1,8 +1,10 @@
 import { CATEGORIES } from './categories.ts';
 import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
-import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
-import { groupPlaces, type Place } from './places.ts';
-import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
+import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists.ts';
+import { groupPlaces, type ListedPlace, type Place } from './places.ts';
+import type { BackupResolvers } from './backup.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import { put } from './text.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -13,12 +15,14 @@ export function setUpPlaceList(
   dialog: HTMLDialogElement,
   places: Place[],
   lists: NamedPlaceLists,
-  onChoose: (place: Place) => void,
+  source: ListSource,
+  onChoose: (place: ListedPlace) => void,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
   myRooms?: MyRooms,
+  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -37,19 +41,19 @@ export function setUpPlaceList(
 
   const body = document.createElement('div');
   body.className = 'place-list-body';
-  function choosePlace(place: Place): void {
+  function choosePlace(place: ListedPlace): void {
     // Restore focus first, then let onChoose move it to the place details.
     dialog.close();
     onChoose(place);
   }
   const myLists = document.createElement('section');
-  const refreshLists = setUpMyLists(myLists, lists, places, choosePlace, getPlaceName, {
+  const refreshLists = setUpMyLists(myLists, lists, source, choosePlace, {
     available: showOnMap.available,
     show(list) {
       dialog.close();
       showOnMap.show(list);
     },
-  }, printList);
+  }, printList, backup);
 
   const saved = document.createElement('div');
   saved.append(myLists);
@@ -81,7 +85,7 @@ export function setUpPlaceList(
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.placeId = place.properties.id;
-        choose.textContent = getPlaceName(place);
+        put(choose, getPlaceName(place));
         choose.addEventListener('click', () => choosePlace(place));
         const item = document.createElement('li');
         item.append(choose);
@@ -101,7 +105,7 @@ export function setUpPlaceList(
     refreshRooms?.();
     for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
       const found = places.find((p) => p.properties.id === btn.dataset.placeId);
-      if (found) btn.textContent = getPlaceName(found);
+      if (found) put(btn, getPlaceName(found));
     }
     // A modal <dialog> closes on Escape and returns focus to the button by itself.
     dialog.showModal();
@@ -125,23 +129,24 @@ export function setUpPlaceList(
   };
 }
 
-/** Shows an accessible chooser when multiple place dots overlap. */
-export function showPlaceChoices(
-  places: Place[],
-  onChoose: (place: Place) => void,
+/** Shows an accessible chooser dialog for overlapping items. */
+export function showChoices<T>(
+  heading: string,
+  items: T[],
+  onChoose: (item: T) => void,
   returnFocusTo: HTMLElement,
-  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  getLabel: (item: T) => string,
 ): void {
-  if (places.length === 0) return;
-  if (places.length === 1) {
-    onChoose(places[0]!);
+  if (items.length === 0) return;
+  if (items.length === 1) {
+    onChoose(items[0]!);
     return;
   }
 
   const dialog = document.createElement('dialog');
   dialog.className = 'place-list';
   const title = document.createElement('h2');
-  title.textContent = 'Choose a place';
+  title.textContent = heading;
   title.tabIndex = -1;
   const close = document.createElement('button');
   close.type = 'button';
@@ -158,13 +163,13 @@ export function showPlaceChoices(
   const list = document.createElement('ul');
   list.setAttribute('role', 'list');
 
-  for (const place of places) {
+  for (const itemData of items) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = getPlaceName(place);
+    put(button, getLabel(itemData));
     button.addEventListener('click', () => {
       dialog.close();
-      onChoose(place);
+      onChoose(itemData);
     });
     const item = document.createElement('li');
     item.append(button);
@@ -184,4 +189,14 @@ export function showPlaceChoices(
 
   dialog.showModal();
   title.focus();
+}
+
+/** Shows an accessible chooser when multiple place dots overlap. */
+export function showPlaceChoices(
+  places: Place[],
+  onChoose: (place: Place) => void,
+  returnFocusTo: HTMLElement,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+): void {
+  showChoices('Choose a place', places, onChoose, returnFocusTo, getPlaceName);
 }

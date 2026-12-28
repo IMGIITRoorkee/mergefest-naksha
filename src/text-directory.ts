@@ -1,4 +1,5 @@
-import { CATEGORIES, type Category } from './categories.ts';
+import { say } from './text.ts';
+import type { Category } from './categories.ts';
 import type { CategoryFilters } from './category-filters.ts';
 
 export interface DirectoryRow {
@@ -26,22 +27,17 @@ export function syncTextDirectory(
     if (!item.hidden) hasMatches = true;
   }
   empty.hidden = hasMatches;
-  const emptyMessage = openIds
-    ? 'No places with known hours are open at this time in the selected categories.'
-    : 'No places match your category filters.';
-  if (empty.textContent !== emptyMessage) empty.textContent = emptyMessage;
+  say(empty, (text) => (openIds ? text.noneOpenInCategories : text.noneInCategories));
 
   if (!selection) return;
   const { row, details, outsideList, note } = selection;
   if (row.item.hidden) {
-    const reasons: string[] = [];
-    if (!filters.isEnabled(row.category)) {
-      reasons.push(`The ${CATEGORIES[row.category].label} category is hidden by your filters.`);
-    }
-    if (openIds?.has(row.id) === false) {
-      reasons.push('This place has no matching opening hours for the selected time.');
-    }
-    note.textContent = reasons.join(' ');
+    const hidden = !filters.isEnabled(row.category);
+    const notOpen = openIds?.has(row.id) === false;
+    say(note, (text) => [
+      ...(hidden ? [text.categoryHidden(text.category(row.category))] : []),
+      ...(notOpen ? [text.notOpenThen] : []),
+    ].join(' '));
     note.hidden = false;
     if (details.parentElement !== outsideList) outsideList.append(details);
   } else {

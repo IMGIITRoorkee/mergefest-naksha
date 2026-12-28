@@ -47,7 +47,8 @@ test('add-event writes only after validation and preserves unrelated entries', t
   const root = mkdtempSync(join(tmpdir(), 'naksha-events-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['scripts', 'src', 'data']) mkdirSync(join(root, dir));
-  for (const path of ['package.json', 'scripts/add-event.ts', 'scripts/event-data.ts', 'src/events.ts']) {
+  for (const path of ['package.json', 'scripts/add-event.ts', 'scripts/event-data.ts', 'src/events.ts', 'src/text-en.ts',
+    'src/building-use.ts', 'src/categories.ts']) {
     copyFileSync(new URL('../' + path, import.meta.url), join(root, path));
   }
   const features = [...ids].map(id => ({ properties: { id } }));

@@ -1,4 +1,6 @@
+import { pinLabel, savedPin, savedPinId, type DroppedPin } from './dropped-pin.ts';
 import type { Place } from './places.ts';
+import { put, say, text } from './text.ts';
 
 export const RECENT_LIMIT = 5;
 const SAVED_PLACES = 'naksha.saved-places.v1';
@@ -29,11 +31,11 @@ interface SavedIds {
 }
 
 interface SavedData extends SavedIds {
-  /** What to call the saved buildings before their list has loaded. Places aren't in here. */
+  /** The names of starred pins, and what to call saved buildings before their list has loaded. */
   names: Record<string, string>;
 }
 
-function savedNames(value: unknown): Record<string, string> {
+export function savedNames(value: unknown): Record<string, string> {
   if (typeof value !== 'object' || value === null) return {};
   return Object.fromEntries(Object.entries(value).filter(([, name]) => typeof name === 'string' && name.trim()));
 }
@@ -42,18 +44,20 @@ export interface SavedPlaces {
   /** What to show as chips. A starred place isn't repeated among the recent ones. */
   list(): SavedIds;
   isStarred(id: string): boolean;
-  /** `name` is only for a building that isn't in the directory. */
+  /** `name` is only for a pin, or a building that isn't in the directory. */
   toggleStar(id: string, name?: string): void;
   opened(id: string, name?: string): void;
   clearRecent(): void;
-  /** The name a building was saved with. */
+  /** The name a building or pin was saved with. */
   nameOf(id: string): string | undefined;
+  /** Changes the name of a starred pin, or takes it away. */
+  rename(id: string, name: string | undefined): void;
   /** Saves the current names, and drops what `resolve` now says is gone. */
   updateNames(current: (id: string) => string | undefined): void;
 }
 
 /**
- * Starred and recently opened places and buildings, kept only in this browser.
+ * Starred places, buildings and pins, and recently opened places and buildings, kept only in this browser.
  * `resolve` gives the current id, or undefined if it's gone.
  * Returns undefined when storage is blocked or full.
  */
@@ -124,6 +128,12 @@ export function openSavedPlaces(
       write({ ...read(), recent: [] });
     },
     nameOf: (id) => read().names[id],
+    rename(id, name) {
+      const data = read();
+      if (!data.starred.includes(id)) return;
+      const { [id]: _, ...names } = data.names;
+      write({ ...data, names: name ? { ...names, [id]: name } : names });
+    },
     updateNames(current) {
       const data = read();
       const names = Object.fromEntries(Object.entries(data.names).map(([id, name]) => [id, current(id) ?? name]));
@@ -368,7 +378,9 @@ export interface SavedPlacesUi {
   /** Call when the details of a place or building open. */
   opened(target: Place | SavedBuilding): void;
   /** A star button for what's open. Only the last one made is kept up to date. */
-  createStarButton(target: Place | SavedBuilding): HTMLButtonElement;
+  createStarButton(target: Place | SavedBuilding | DroppedPin): HTMLButtonElement;
+  /** Call when a pin gets another name. Its chip follows if it's starred. */
+  pinRenamed(pin: DroppedPin): void;
   /** Redraws the chips when the display language changes or the buildings have loaded. */
   refreshLabels(): void;
 }
@@ -381,7 +393,10 @@ export function setUpSavedPlaces(
   onChoose: (place: Place, chip: HTMLButtonElement) => void,
   focusWhenEmpty: () => HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
-  onChooseBuilding?: (id: string, chip: HTMLButtonElement) => void,
+  /** For a starred pin, or a building that isn't in the directory. */
+  onChooseOther?: (id: string, chip: HTMLButtonElement) => void,
+  /** Called first on any press of a chip or star, which takes the map over from the campus tour. */
+  onInteract: () => void = () => {},
 ): SavedPlacesUi | undefined {
   if (!saved) return undefined;
 
@@ -392,28 +407,32 @@ export function setUpSavedPlaces(
 
   function labelOf(id: string): string {
     const place = placesById.get(id);
-    return place ? getPlaceName(place) : saved!.nameOf(id) ?? 'Mapped building';
+    if (place) return getPlaceName(place);
+    const name = saved!.nameOf(id);
+    const pin = savedPin(id, name);
+    return pin ? pinLabel(pin) : name ?? 'Mapped building';
   }
 
-  function describe(target: Place | SavedBuilding): SavedBuilding {
+  function describe(target: Place | SavedBuilding | DroppedPin): SavedBuilding {
+    if ('code' in target) return { id: savedPinId(target), label: pinLabel(target) };
     return 'properties' in target ? { id: target.properties.id, label: getPlaceName(target) } : target;
   }
 
-  /** Only a building's name has to be saved, as a place's comes with the page. */
-  function nameToSave(target: Place | SavedBuilding): string | undefined {
+  /** A place's name comes with the page, so only the others have to be saved. */
+  function nameToSave(target: Place | SavedBuilding | DroppedPin): string | undefined {
+    if ('code' in target) return target.name;
     return 'properties' in target ? undefined : target.label;
   }
 
-  function createList(label: string): HTMLUListElement {
+  function createList(key: 'starredPlaces' | 'recentPlaces'): HTMLUListElement {
     const list = document.createElement('ul');
     // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
     list.setAttribute('role', 'list');
-    list.setAttribute('aria-label', label);
-    return list;
+    return say(list, (text) => text[key], 'aria-label');
   }
 
-  const starredList = createList('Starred places');
-  const recentList = createList('Recent places');
+  const starredList = createList('starredPlaces');
+  const recentList = createList('recentPlaces');
   const scroller = document.createElement('div');
   scroller.className = 'saved-places-scroll';
   scroller.append(starredList, recentList);
@@ -421,8 +440,8 @@ export function setUpSavedPlaces(
   const clear = document.createElement('button');
   clear.type = 'button';
   clear.className = 'saved-places-clear';
-  clear.textContent = 'Clear';
-  clear.setAttribute('aria-label', 'Clear recent places');
+  say(clear, (text) => text.clear);
+  say(clear, (text) => text.clearRecent, 'aria-label');
   clear.addEventListener('click', () => {
     saved.clearRecent();
     render();
@@ -440,22 +459,24 @@ export function setUpSavedPlaces(
     if (existing) return existing;
 
     const place = placesById.get(id);
-    const shown = labelOf(id);
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'saved-place-open';
-    open.textContent = shown;
-    open.title = shown;
-    open.addEventListener('click', () => (place ? onChoose(place, open) : onChooseBuilding?.(id, open)));
+    open.dir = 'auto';
+    open.addEventListener('click', () => {
+      onInteract();
+      if (place) onChoose(place, open);
+      else onChooseOther?.(id, open);
+    });
 
     const unstar = document.createElement('button');
     unstar.type = 'button';
     unstar.className = 'saved-place-unstar';
     unstar.textContent = '★';
-    unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
+      onInteract();
       const index = [...starredList.children].indexOf(item);
-      saved!.toggleStar(id, place ? undefined : labelOf(id));
+      saved!.toggleStar(id, saved!.nameOf(id));
       render();
       // The chip stays, among the recent ones, if the place was opened lately.
       if (item.isConnected) open.focus();
@@ -475,9 +496,9 @@ export function setUpSavedPlaces(
       ...ids.map((id) => {
         const { item, open, unstar } = chipFor(id);
         const shown = labelOf(id);
-        open.textContent = shown;
+        put(open, shown);
         open.title = shown;
-        unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
+        put(unstar, text().removeStar(shown), 'aria-label');
         unstar.hidden = !starred;
         return item;
       }),
@@ -503,21 +524,26 @@ export function setUpSavedPlaces(
       render();
     },
     createStarButton(target) {
-      const { id, label: shown } = describe(target);
+      const { id } = describe(target);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'place-share-button';
       syncStarButton = () => {
         const starred = saved.isStarred(id);
-        button.textContent = starred ? '★ Starred' : '☆ Star';
-        button.setAttribute('aria-label', starred ? `Remove ${shown} from starred` : `Add ${shown} to starred`);
+        say(button, (text) => (starred ? text.starred : text.star));
+        say(button, (text) => text[starred ? 'removeStar' : 'addStar'](describe(target).label), 'aria-label');
       };
       syncStarButton();
       button.addEventListener('click', () => {
+        onInteract();
         saved.toggleStar(id, nameToSave(target));
         render();
       });
       return button;
+    },
+    pinRenamed(pin) {
+      saved.rename(savedPinId(pin), pin.name);
+      render();
     },
     refreshLabels() {
       // Redrawing takes the focus off a chip, and this can happen while someone is on one.

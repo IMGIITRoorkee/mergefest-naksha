@@ -10,6 +10,7 @@ import {
   syncOverviewList,
   syncOverviewMarkers,
   type OverviewMarker,
+  type OverviewRoad,
 } from './campus-projection.ts';
 import type { LngLat } from './campus.ts';
 import type { CategoryFilters } from './category-filters.ts';
@@ -20,29 +21,39 @@ import type { MapResult } from './map-search.ts';
 import type { RoadClosure } from './closures.ts';
 import { roadGeometry } from './closed-roads.ts';
 import { featureZoom, pointsFrame, projectFeature, type OverviewFrame } from './overview-feature.ts';
-import type { Place } from './places.ts';
+import type { ListedBuilding, ListedPlace, Place } from './places.ts';
 import './campus-overview.css';
+import { langOf } from './text.ts';
 
 const ns = 'http://www.w3.org/2000/svg';
+// For a building in a list, which has no category. The same as .list-building in style.css.
+const BUILDING_DOT = { color: '#4a5560', darkColor: '#b4bec8' };
 
 export type OverviewSelection = Place | MappedBuilding | MapResult | RoadClosure | DroppedPin;
 
 export interface OverviewControls {
   select: (selection?: OverviewSelection) => void;
   roads: (roads: RoadClosure[], selected?: RoadClosure) => void;
-  highlight: (placeIds?: readonly string[]) => void;
+  /** `buildings` are the ones in the list that have no dot of their own. */
+  highlight: (placeIds?: readonly string[], buildings?: readonly ListedBuilding[]) => void;
   filter: (filters: CategoryFilters, openIds?: ReadonlySet<string>) => void;
   refreshLabels: () => void;
   setDropMode: (active: boolean) => void;
 }
 
+function nameDot(title: SVGTitleElement, name: string): void {
+  title.textContent = name;
+  title.setAttribute('lang', langOf(name));
+}
+
 export async function mountOverview(
   mapRoot: URL,
   places: Place[],
-  choose: (place: Place) => void,
+  choose: (place: ListedPlace) => void,
   initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
-  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  getPlaceName: (place: ListedPlace) => string = (place) => place.properties.name,
   onDropPin?: (point: LngLat) => void,
+  onChooseRoad?: (roads: RoadClosure[]) => void,
   initialOpenIds?: ReadonlySet<string>,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
@@ -50,6 +61,7 @@ export async function mountOverview(
 
   const panel = document.createElement('div');
   panel.className = 'campus-overview';
+  panel.lang = 'en';
   const credit = document.createElement('a');
   credit.href = 'https://www.openstreetmap.org/copyright';
   credit.textContent = '© OpenStreetMap contributors';
@@ -58,22 +70,24 @@ export async function mountOverview(
   const stretches = document.createElementNS(ns, 'g');
   stretches.setAttribute('class', 'closed-roads');
   svg.append(stretches);
-  const dotTitles: Array<{ place: Place; title: SVGTitleElement }> = [];
-  const dots: OverviewMarker<SVGCircleElement, Place>[] = places.map(place => {
+  const dotTitles: Array<{ place: ListedPlace; title: SVGTitleElement }> = [];
+  const addDot = (place: ListedPlace): OverviewMarker<SVGCircleElement, ListedPlace> => {
     const [x, y] = projectCampusPoint(...place.geometry.coordinates);
     const dot = document.createElementNS(ns, 'circle');
     dot.setAttribute('cx', String(x));
     dot.setAttribute('cy', String(y));
-    const category = CATEGORIES[place.properties.category];
-    dot.style.setProperty('--dot-light', category.color);
-    dot.style.setProperty('--dot-dark', category.darkColor);
+    const { category } = place.properties;
+    const { color, darkColor } = category ? CATEGORIES[category] : BUILDING_DOT;
+    dot.style.setProperty('--dot-light', color);
+    dot.style.setProperty('--dot-dark', darkColor);
     const title = document.createElementNS(ns, 'title');
-    title.textContent = getPlaceName(place);
+    nameDot(title, getPlaceName(place));
     dotTitles.push({ place, title });
     dot.append(title);
     svg.append(dot);
     return { place, dot, x, y, visible: true };
-  });
+  };
+  const dots = places.map(addDot);
 
   if (initialFilters) syncOverviewMarkers(dots, initialFilters, initialOpenIds);
 
@@ -87,6 +101,7 @@ export async function mountOverview(
   const halo = document.createElementNS(ns, 'circle');
   halo.setAttribute('class', 'halo');
   let feature: ReturnType<typeof projectFeature> | undefined;
+  let activeRoads: OverviewRoad<RoadClosure>[] = [];
   let pinPos: { x: number; y: number } | undefined;
   let frame: OverviewFrame | undefined;
   let listIds: Set<string> | undefined;
@@ -214,9 +229,11 @@ export async function mountOverview(
     if (!drag || drag.id !== event.pointerId || drag.moved) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
     const visibleDots = dots.filter(marker => marker.visible);
-    const tap = resolveOverviewTap(visibleDots, point, scale, dropMode);
+    const roadRadius = event.pointerType === 'touch' ? 22 : 12;
+    const tap = resolveOverviewTap(visibleDots, point, scale, dropMode, activeRoads, roadRadius);
     if (tap?.type === 'drop') onDropPin?.(tap.point);
     else if (tap?.type === 'place') choose(tap.dot.place);
+    else if (tap?.type === 'road') onChooseRoad?.(tap.roads);
   });
 
   document.querySelector('#no-webgl')!.before(panel);
@@ -224,10 +241,14 @@ export async function mountOverview(
   new ResizeObserver(draw).observe(svg);
   return {
     roads(roads, selected) {
+      activeRoads = roads.map(road => ({ road, points: road.line.map(point => projectCampusPoint(...point)) }));
       stretches.replaceChildren();
       for (const road of roads) {
         const group = document.createElementNS(ns, 'g');
         group.classList.toggle('selected', road === selected);
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = road.title;
+        group.append(title);
         const path = document.createElementNS(ns, 'path');
         path.setAttribute('d', projectFeature(roadGeometry(road)).paths[0]!);
         group.append(path, path.cloneNode());
@@ -301,7 +322,14 @@ export async function mountOverview(
       if (zoom === 1) draw();
       else focusSelection();
     },
-    highlight(placeIds) {
+    highlight(placeIds, buildings = []) {
+      for (const { dot } of dots.splice(places.length)) dot.remove();
+      dotTitles.length = places.length;
+      for (const building of buildings) {
+        const marker = addDot(building);
+        marker.dot.setAttribute('r', String(6 / scale));
+        dots.push(marker);
+      }
       listIds = placeIds?.length ? new Set(placeIds) : undefined;
       const highlighted = renderList();
       renderSelection();
@@ -325,7 +353,7 @@ export async function mountOverview(
     },
     refreshLabels() {
       for (const { place, title } of dotTitles) {
-        title.textContent = getPlaceName(place);
+        nameDot(title, getPlaceName(place));
       }
     },
     setDropMode(active) {

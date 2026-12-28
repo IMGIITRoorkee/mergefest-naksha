@@ -88,6 +88,7 @@ class FakeElement {
     this.dispatch('click', { target: this });
   }
 
+  setAttribute(): void {}
   focus(): void {}
   showModal(): void {
     this.open = true;

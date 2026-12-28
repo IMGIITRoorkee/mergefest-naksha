@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
-import { campusHeight, campusWidth } from '../../src/campus-projection.ts';
+import { campusHeight, campusWidth, projectCampusPoint } from '../../src/campus-projection.ts';
 
 const liveTime = new Date('2026-12-23T12:00:00+05:30');
 const closureDay = '2027-01-04';
@@ -147,13 +147,13 @@ for (const view of ['map', 'directory'] as const) {
     await expect(closedButton).toHaveText('Closed (1)');
     await expectClosedDialog(page, 'Closed Mon, 4 Jan', 'Closed 12:00 pm – 2:00 pm');
 
-    // 7. Combined ?date= and ?time=: ?time= wins for closures and hours; Browse events still follows ?date=
+    // 7. Combined ?date= and ?time=: ?time= wins for closures, hours, and Browse events
     await page.goto(`${url}?date=${closureDay}&time=${nextDay}T12:30#sbi`);
     await expect(details.getByRole('heading', { name: sbiName })).toBeVisible();
     await expect(details.locator('.place-hours')).toContainText('Open · closes at 4 pm');
     await expect(details.locator('.place-closed')).toHaveCount(0);
     await expect(closedButton).toBeHidden();
-    await expectEventsHeading(page, "What's on Mon, 4 Jan");
+    await expectEventsHeading(page, "What's on Tue, 5 Jan");
 
     await page.goto(`${url}?date=2026-12-23&time=${closureDay}T12:30#sbi`);
     await expect(details.getByRole('heading', { name: sbiName })).toBeVisible();
@@ -163,7 +163,7 @@ for (const view of ['map', 'directory'] as const) {
     await expect(closedButton).toBeVisible();
     await expect(closedButton).toHaveText('Closed (1)');
     await expectClosedDialog(page, 'Closed Mon, 4 Jan', 'Closed until 2:00 pm');
-    await expectEventsHeading(page, "What's on Wed, 23 Dec");
+    await expectEventsHeading(page, "What's on Mon, 4 Jan");
 
     // 8. Back/Forward restores Closed button, dialog, notice and hours without reloading
     await page.evaluate(
@@ -255,6 +255,138 @@ test('a touch selection in the 2D overview survives midnight and expires with th
     await expect(page.locator('.closed-roads path')).toHaveCount(0);
     await expect(page.locator('#no-webgl-pin')).toBeHidden();
     await expect(page.locator('#closed-button')).toHaveJSProperty('hidden', true);
+  } finally {
+    await page.close();
+  }
+});
+
+const centerRoad = {
+  title: 'Central stretch closure',
+  line: [[77.8954, 29.8664], [77.8970, 29.8664]],
+  reason: 'Cable trenching',
+  start: `${closureDay}T09:00+05:30`,
+  end: `${closureDay}T18:00+05:30`,
+  url: 'https://example.com/road-notice',
+};
+
+const overlappingCenterRoad = {
+  ...centerRoad,
+  title: 'Second stretch closure',
+  reason: 'Surface patching',
+};
+
+const sbiRoad = {
+  ...centerRoad,
+  title: 'SBI road stretch',
+  line: [[77.8953, 29.864516], [77.8966, 29.864516]],
+  reason: 'Drain repair',
+};
+
+async function waitForRoadHover(
+  page: Page,
+  canvas: ReturnType<Page['locator']>,
+  x: number,
+  y: number,
+): Promise<void> {
+  await expect(async () => {
+    await page.mouse.move(x + 1, y);
+    await page.mouse.move(x, y);
+    await expect(canvas).toHaveCSS('cursor', 'pointer', { timeout: 250 });
+  }).toPass({ timeout: 5000 });
+}
+
+test('hovering and clicking a closed road on the WebGL map shows pointer cursor and opens its notice', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await setup(page, 'map', [centerRoad]);
+  await page.clock.setFixedTime(liveTime);
+  await page.goto(`${url}?date=${closureDay}`);
+  const canvas = page.locator('.maplibregl-canvas');
+  await expect(canvas).toBeVisible();
+  await expect(page.locator('#closed-button')).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+
+  await waitForRoadHover(page, canvas, cx, cy);
+  await page.mouse.move(cx, cy + 120);
+  await expect(canvas).not.toHaveCSS('cursor', 'pointer');
+
+  await page.mouse.click(cx, cy);
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup).toContainText(centerRoad.title);
+  await expect(popup).toContainText(centerRoad.reason);
+  await expect(popup.getByRole('link', { name: 'Notice' })).toHaveAttribute('href', centerRoad.url);
+});
+
+test('clicking a place dot sitting on a closed road selects the place first on the WebGL map', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await setup(page, 'map', [sbiRoad]);
+  await page.clock.setFixedTime(liveTime);
+  await page.goto(`${url}?date=${closureDay}#sbi`);
+  const popup = page.locator('.maplibregl-popup');
+  await expect(popup.getByRole('heading', { name: sbiName })).toBeVisible();
+  await expect(page.locator('#closed-button')).toBeVisible();
+  await popup.getByRole('button', { name: /close/i }).first().click();
+  await expect(popup).toBeHidden();
+
+  const canvas = page.locator('.maplibregl-canvas');
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await waitForRoadHover(page, canvas, cx, cy);
+  await page.mouse.click(cx, cy);
+  await expect(popup.getByRole('heading', { name: sbiName })).toBeVisible();
+  await expect(popup).not.toContainText(sbiRoad.reason);
+});
+
+test('overlapping closed road stretches open the chooser dialog on the WebGL map', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await setup(page, 'map', [centerRoad, overlappingCenterRoad]);
+  await page.clock.setFixedTime(liveTime);
+  await page.goto(`${url}?date=${closureDay}`);
+  const canvas = page.locator('.maplibregl-canvas');
+  await expect(canvas).toBeVisible();
+  await expect(page.locator('#closed-button')).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+
+  await waitForRoadHover(page, canvas, cx, cy);
+  await page.mouse.click(cx, cy);
+  const dialog = page.getByRole('dialog', { name: 'Choose a road closure' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: overlappingCenterRoad.title }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.maplibregl-popup')).toContainText(overlappingCenterRoad.reason);
+});
+
+test('tapping near a closed road stretch in the 2D overview opens its card and highlights it', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true });
+  try {
+    await setup(page, 'directory', [centerRoad]);
+    await page.route('**/campus.svg', route => route.fulfill({ body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${campusWidth} ${campusHeight}">
+      <path class="campus-boundary" d="M0 0 1 1Z"/>
+      <path class="campus-roads" d="M0 0 1 1"/>
+      <path class="campus-paths" d="M0 0 1 1"/>
+      <g class="campus-buildings"><path d="M0 0 1 1Z"/></g>
+    </svg>` }));
+    await page.clock.setFixedTime(liveTime);
+    await page.goto(`${url}?date=${closureDay}`);
+    await expect(page.locator('.closed-roads circle')).toHaveCount(2);
+
+    const [mx, my] = projectCampusPoint(77.8962, 29.8664);
+    const point = await page.locator('.campus-overview > svg').evaluate(
+      (el, coords) => {
+        const svg = el as SVGSVGElement;
+        const p = new DOMPoint(coords[0], coords[1]).matrixTransform(svg.getScreenCTM()!);
+        return { x: p.x, y: p.y };
+      },
+      [mx, my] as const,
+    );
+    // Tap 18 px off the thin dashed line (outside 12 px mouse radius, inside 22 px touch radius).
+    await page.touchscreen.tap(point.x, point.y + 18);
+    await expect(page.locator('#no-webgl-pin')).toContainText(centerRoad.reason);
+    await expect(page.locator('.closed-roads g.selected')).toHaveCount(1);
   } finally {
     await page.close();
   }

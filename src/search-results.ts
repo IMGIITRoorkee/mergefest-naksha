@@ -1,13 +1,14 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import type { SharedList } from './list-link.ts';
-import type { Place } from './places.ts';
+import type { ListedPlace, Place } from './places.ts';
 import type { ScreenRect } from './popup-placement.ts';
+import { en, type Text } from './text-en.ts';
 
 /** The places a search found, or the places in a list, shown together on the map. */
 export interface SearchHighlight {
   query: string;
-  places: Place[];
+  places: ListedPlace[];
   /** Set for a list, with the hash that shows it again. */
   list?: SharedList & { hash: string };
 }
@@ -17,16 +18,11 @@ export function canShowAll(matches: readonly Place[]): boolean {
   return matches.length >= 2;
 }
 
-/** "Show all 11 on the map" */
-export function showAllLabel(count: number): string {
-  return `Show all ${count} on the map`;
-}
-
 /** The matches the map can show, and how many the category or Open now filters hide. */
-export function splitByFilters(
-  matches: readonly Place[],
-  isShown: (place: Place) => boolean,
-): { shown: Place[]; hidden: number } {
+export function splitByFilters<P extends ListedPlace>(
+  matches: readonly P[],
+  isShown: (place: P) => boolean,
+): { shown: P[]; hidden: number } {
   const shown = matches.filter(isShown);
   return { shown, hidden: matches.length - shown.length };
 }
@@ -35,16 +31,12 @@ export function splitByFilters(
  * 'Showing 11 places for "hostel"', or 'Showing 4 of 6, 2 are hidden by your
  * filters' when the legend or Open now hides some of them.
  */
-export function searchNoteText(query: string, total: number, shown: number): string {
-  const hidden = total - shown;
-  if (hidden > 0) {
-    return `Showing ${shown} of ${total}, ${hidden} ${hidden === 1 ? 'is' : 'are'} hidden by your filters`;
-  }
-  return `Showing ${total} ${total === 1 ? 'place' : 'places'} for "${query.trim()}"`;
+export function searchNoteText(query: string, total: number, shown: number, text: Text = en): string {
+  return shown < total ? text.showingSome(shown, total) : text.showing(query.trim(), total);
 }
 
 /** The south-west and north-east corners around the places, or undefined for none. */
-export function matchBounds(places: readonly Place[]): [LngLat, LngLat] | undefined {
+export function matchBounds(places: readonly ListedPlace[]): [LngLat, LngLat] | undefined {
   if (!places.length) return undefined;
   let west = Infinity;
   let south = Infinity;
@@ -60,7 +52,7 @@ export function matchBounds(places: readonly Place[]): [LngLat, LngLat] | undefi
 }
 
 /** True for the dots and labels of the highlighted places. */
-export function matchExpression(places: readonly Place[]): ExpressionSpecification {
+export function matchExpression(places: readonly ListedPlace[]): ExpressionSpecification {
   return ['in', ['get', 'id'], ['literal', places.map((place) => place.properties.id)]];
 }
 

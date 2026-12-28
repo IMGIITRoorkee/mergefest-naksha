@@ -1,7 +1,9 @@
 // What goes on a printed QR card and where. No canvas or page code here, so the tests can run all of it.
 import { encode } from 'uqr';
 import type { Category } from './categories.ts';
-import { formatPlaceHash } from './place-link.ts';
+import { formatDigipin } from './digipin.ts';
+import { formatPinHash, type DroppedPin } from './dropped-pin.ts';
+import { formatPlaceHash, resolveBuildingLink } from './place-link.ts';
 import type { Place } from './places.ts';
 import { findPlaces } from './search.ts';
 
@@ -10,6 +12,33 @@ export const LIVE_SITE = 'https://imgiitroorkee.github.io/mergefest-naksha/';
 
 export function cardUrl(id: string): string {
   return LIVE_SITE + formatPlaceHash(id);
+}
+
+/** What one card says. */
+export interface Card {
+  /** Used in file names. */
+  id: string;
+  name: string;
+  /** What the QR code opens. */
+  url: string;
+  /** The line under the code, in pieces that stay whole when it wraps. */
+  note: string[];
+}
+
+export function placeCard(place: Place, name = place.properties.name): Card {
+  const url = cardUrl(place.properties.id);
+  // Breaks only after a "/", so a line never ends in a hyphen that could look added.
+  return { id: place.properties.id, name, url, note: url.match(/[^/]*\/+|[^/]+/gu) ?? [] };
+}
+
+/** A pin's card has its DIGIPIN under the code, for anyone who can't scan it. */
+export function pinCard(pin: DroppedPin): Card {
+  return {
+    id: `pin-${pin.code}`,
+    name: pin.name ?? 'Dropped pin',
+    url: LIVE_SITE + formatPinHash(pin),
+    note: [`DIGIPIN ${formatDigipin(pin.code)}`],
+  };
 }
 
 // All sizes are in millimetres.
@@ -93,9 +122,23 @@ export function fitName(name: string, measure: Measure): FittedText {
   return fitText(name.match(/\S+\s*/gu) ?? [], CARD.name, measure);
 }
 
-/** Breaks the link only after a "/", so a line never ends in a hyphen that could look added. */
-export function fitLink(url: string, measure: Measure): FittedText {
-  return fitText(url.match(/[^/]*\/+|[^/]+/gu) ?? [], CARD.link, measure);
+export function fitNote(note: string[], measure: Measure): FittedText {
+  return fitText(note, CARD.link, measure);
+}
+
+/** The most squares across a code that keeps each one at least 0.4 mm wide, which phones read easily. */
+const MAX_MODULES = Math.floor(CARD.qr.size / 0.4);
+
+function encodeQr(text: string): boolean[][] {
+  // Level M still reads with about 15% of the code damaged, such as by a scuff or a fold.
+  const { data } = encode(text, { ecc: 'M', border: 0 });
+  // A long Hindi name fills a link nine times as fast as an English one. Level L (7%) keeps its squares larger.
+  return data.length <= MAX_MODULES ? data : encode(text, { ecc: 'L', border: 0 }).data;
+}
+
+/** Whether the squares of a link's code come out smaller than 0.4 mm. */
+export function isDense(url: string): boolean {
+  return encodeQr(url).length > MAX_MODULES;
 }
 
 /**
@@ -109,8 +152,7 @@ export function paintQr(
   size: number,
   fillRect: (x: number, y: number, width: number, height: number) => void,
 ): void {
-  // Level M still reads with about 15% of the code damaged, such as by a scuff or a fold.
-  const { data } = encode(text, { ecc: 'M', border: 0 });
+  const data = encodeQr(text);
   const edge = (start: number, i: number) => Math.round(start + (i * size) / data.length);
   data.forEach((row, r) => {
     row.forEach((dark, c) => {
@@ -136,13 +178,88 @@ export function cardPosition(index: number): { page: number; x: number; y: numbe
   };
 }
 
-/** Filters places by optional category and search query, preserving the input order. */
-export function filterCardPlaces(places: readonly Place[], query: string, category: Category | '' = ''): Place[] {
-  const inCategory = category ? places.filter((place) => place.properties.category === category) : [...places];
+/** Filters places by optional list IDs, category, and search query, preserving the input order. */
+export function filterCardPlaces(
+  places: readonly Place[],
+  query: string,
+  category: Category | '' = '',
+  listPlaceIds?: ReadonlySet<string>,
+): Place[] {
+  const inList = listPlaceIds ? places.filter((place) => listPlaceIds.has(place.properties.id)) : places;
+  const inCategory = category ? inList.filter((place) => place.properties.category === category) : [...inList];
   const trimmed = query.trim();
   if (!trimmed) return inCategory;
   const matched = new Set(findPlaces(inCategory, trimmed));
   return inCategory.filter((place) => matched.has(place));
+}
+
+export interface CardListPartition {
+  placeIds: string[];
+  omittedBuildings: number;
+  skipped: number;
+}
+
+/**
+ * Splits a list's IDs into directory places that have QR cards, valid non-directory
+ * buildings (which have no QR card), and retired/missing/malformed IDs.
+ */
+export function partitionCardListIds(
+  ids: readonly string[],
+  places: readonly Place[],
+  resolvePlace: (id: string) => string | undefined,
+): CardListPartition {
+  const placeIdSet = new Set<string>();
+  const omittedBuildingSet = new Set<string>();
+  let skipped = 0;
+
+  for (const id of new Set(ids)) {
+    const link = resolveBuildingLink(`#${id}`, places);
+    if (link) {
+      if (link.place) placeIdSet.add(link.place.properties.id);
+      else if (link.building) omittedBuildingSet.add(link.building);
+      else skipped += 1;
+      continue;
+    }
+    const resolved = resolvePlace(id);
+    if (resolved) placeIdSet.add(resolved);
+    else skipped += 1;
+  }
+
+  return { placeIds: [...placeIdSet], omittedBuildings: omittedBuildingSet.size, skipped };
+}
+
+/** Status text for an active list filter on `cards.html`, including omitted non-directory buildings. */
+export function cardListNoticeText({
+  name,
+  cardCount,
+  omittedBuildings,
+  skipped,
+}: {
+  name: string;
+  cardCount: number;
+  omittedBuildings: number;
+  skipped: number;
+}): string {
+  const extras: string[] = [];
+  if (omittedBuildings > 0) {
+    extras.push(
+      omittedBuildings === 1
+        ? '1 building not in the directory left out (no QR card)'
+        : `${omittedBuildings} buildings not in the directory left out (no QR cards)`,
+    );
+  }
+  if (skipped > 0) {
+    extras.push(
+      skipped === 1
+        ? '1 place skipped, no longer on the map'
+        : `${skipped} places skipped, no longer on the map`,
+    );
+  }
+  if (cardCount === 0) {
+    const lead = `None of the places in "${name}" have QR cards`;
+    return extras.length ? `${lead} · ${extras.join(' · ')}` : `${lead}.`;
+  }
+  return [name, ...extras].join(' · ');
 }
 
 export interface BulkDownloadState {

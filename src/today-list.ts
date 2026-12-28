@@ -2,11 +2,12 @@
 import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type Schedule } from './events.ts';
 import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
+import { resolveViewTime } from './preview-time.ts';
+import { put, say } from './text.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
 export interface ListText<T> {
   /** The button's words, before the count. */
-  label: string;
   heading(previewDay: string | null): string;
   rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
   onDay?(events: T[], day: string): T[];
@@ -85,13 +86,9 @@ export function resolveTodayList<T extends Schedule>(
   liveNow: number,
   onDay: (events: T[], day: string) => T[] = eventsOnDay,
 ): ResolvedTodayList<T> {
-  if (previewTime !== null) {
-    return { shown: eventsToShow(events, previewTime), headingDay: istDay(previewTime), noteNow: previewTime, isLive: false };
-  }
-  if (previewDay !== null) {
-    return { shown: onDay(events, previewDay), headingDay: previewDay, noteNow: null, isLive: false };
-  }
-  return { shown: eventsToShow(events, liveNow), headingDay: null, noteNow: liveNow, isLive: true };
+  const view = resolveViewTime(previewDay, previewTime, liveNow);
+  const shown = view.now !== null ? eventsToShow(events, view.now) : onDay(events, view.day);
+  return { shown, headingDay: view.headingDay, noteNow: view.now, isLive: view.isLive };
 }
 
 /** Keeps the list up to date. A list with a date picker is available even on quiet days. */
@@ -145,8 +142,9 @@ export function setUpTodayList<T extends Schedule>(
   dialog.append(body);
   if (picker) dialog.append(status);
   button.addEventListener('click', () => {
-    picker?.sync(previewDay);
-    picker?.syncNext(nextEventDay(events, previewDay ?? istDay(Date.now())), () => title.focus());
+    const view = resolveViewTime(previewDay, previewTime, Date.now());
+    picker?.sync(view.headingDay);
+    picker?.syncNext(nextEventDay(events, view.day), () => title.focus());
     if (picker) status.textContent = '';
     dialog.showModal();
     body.scrollTop = 0;
@@ -157,17 +155,18 @@ export function setUpTodayList<T extends Schedule>(
   let lastShownCount = 0;
   function refresh(): void {
     const now = Date.now();
+    const view = resolveViewTime(previewDay, previewTime, now);
     const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now, text.onDay);
-    const upcoming = picker ? nextEventDay(events, previewDay ?? istDay(now)) : null;
+    const upcoming = picker ? nextEventDay(events, view.day) : null;
     lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
     title.textContent = text.heading(headingDay);
-    button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
+    say(button, (words) => (picker ? words.browseEvents : words.closedPlaces(shown.length)));
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
-      empty.textContent = shown.length ? '' : previewDay ? 'No events on this date.' : 'No upcoming events today.';
+      empty.textContent = shown.length ? '' : headingDay ? 'No events on this date.' : 'No upcoming events today.';
       empty.hidden = shown.length > 0;
     }
     list.replaceChildren(
@@ -184,7 +183,7 @@ export function setUpTodayList<T extends Schedule>(
         time.textContent = row.time;
         const place = document.createElement('span');
         place.className = 'today-row-place';
-        place.textContent = row.placeName ? `· ${row.placeName}` : '';
+        put(place, row.placeName ? `· ${row.placeName}` : '');
         const details = document.createElement('span');
         details.className = 'today-row-details';
         details.append(time, place);
@@ -233,7 +232,7 @@ export function setUpTodayList<T extends Schedule>(
   return {
     setDay(day) {
       previewDay = day;
-      picker?.sync(day);
+      picker?.sync(resolveViewTime(previewDay, previewTime, Date.now()).headingDay);
       refresh();
       if (picker && dialog.open) {
         status.textContent =
@@ -242,6 +241,7 @@ export function setUpTodayList<T extends Schedule>(
     },
     setTime(time) {
       previewTime = time;
+      picker?.sync(resolveViewTime(previewDay, previewTime, Date.now()).headingDay);
       refresh();
     },
   };
