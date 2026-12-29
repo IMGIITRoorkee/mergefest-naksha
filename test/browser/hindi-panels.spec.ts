@@ -77,6 +77,7 @@ for (const view of ['map', 'text view'] as const) {
       await expect.poll(() => wordsOn(page, at)).not.toContain('Loading…');
       const english = await wordsOn(page, at);
       expect(english.length).toBeGreaterThan(0);
+      expect(await cutOff(page, at)).toEqual([]);
       // A mark that a panel drawn again wouldn't have, and words someone is still typing.
       await panel.evaluate((element) => element.setAttribute('data-same', ''));
       const field = panel.locator('input[type="text"]').filter({ visible: true }).first();
@@ -160,7 +161,10 @@ for (const font of [true, false]) {
     await page.goto('/cards.html#list=Trip/central-library,cafe-coffee-day');
     await expect(toggle(page)).toHaveText('English');
     await expect(page.locator('#card-count')).toHaveText('2 कार्ड');
-    await expect(page.getByRole('img', { name: 'महात्मा गाँधी केन्द्रीय पुस्तकालय' })).toBeVisible();
+    // The labels have the name that's on the card.
+    const name = font ? 'महात्मा गाँधी केन्द्रीय पुस्तकालय' : 'Mahatma Gandhi Central Library';
+    await expect(page.getByRole('img', { name: `${name} का QR कार्ड`, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: `${name} के कार्ड का PNG`, exact: true })).toBeVisible();
     await expect(page.locator('#cards-no-font')).toBeVisible({ visible: !font });
     const drawn = () => page.evaluate(() => (window as unknown as { drawn: string[] }).drawn.join(' '));
     if (font) await expect.poll(drawn).toContain('महात्मा गाँधी');
@@ -184,6 +188,7 @@ for (const [name, hash] of [
     await expect(toggle(page)).toHaveText('हिन्दी');
     if (hash !== '#pin=NOTAPIN') await expect(page.locator('canvas:visible').first()).toBeVisible();
     const english = await wordsOn(page, 'body');
+    expect(await cutOff(page, 'body')).toEqual([]);
     const title = await page.title();
     const search = page.locator('#card-search');
     if (!hash.startsWith('#pin')) await search.fill('library');
@@ -205,6 +210,18 @@ for (const [name, hash] of [
     await expect(toggle(page)).toHaveText('हिन्दी');
     expect(await wordsOn(page, 'body')).toEqual(english);
     await expect(page).toHaveTitle(title);
+  });
+}
+
+for (const font of [true, false]) {
+  test(`the card of a pin without a name is described as it is drawn ${font ? 'with' : 'without'} a font for Hindi`, async ({ page }) => {
+    await hindiFont(page, font);
+    await useHindi(page);
+    await page.goto(`/cards.html#pin=${PIN}`);
+    await expect(toggle(page)).toHaveText('English');
+    await expect(page.locator('#pin-card canvas')).toHaveAttribute(
+      'aria-label', `${font ? 'लगाया गया पिन' : 'Dropped pin'} का QR कार्ड, DIGIPIN CPM 235J P5M`,
+    );
   });
 }
 

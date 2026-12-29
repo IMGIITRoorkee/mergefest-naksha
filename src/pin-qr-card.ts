@@ -6,7 +6,7 @@ import { formatPinHash, type PinLookup } from './dropped-pin.ts';
 import { canDraw } from './hindi-font.ts';
 import { CARDS_PER_PAGE, isDense, pinCard } from './qr-card.ts';
 import { say, text, type Line } from './text.ts';
-import { en } from './text-en.ts';
+import { en, type Text } from './text-en.ts';
 
 /**
  * Shows the pin's card in place of the cards for every place, or says why there isn't one.
@@ -34,7 +34,8 @@ export function showPinCard(found: PinLookup, download: Download, previewScale: 
 
   const { pin } = found;
   // Only a pin without a name has a word of ours on its card.
-  const currentCard = () => pinCard(pin, canDraw(text().lang) ? text() : en);
+  const cardIn = (words: Text) => pinCard(pin, canDraw(words.lang) ? words : en);
+  const currentCard = () => cardIn(text());
   const card = currentCard();
   say(document.querySelector('title')!, (words) => words.pinCardTitle(pin.name ?? words.droppedPin));
   document.querySelector<HTMLAnchorElement>('.cards-topbar a')!.href = `./${formatPinHash(pin)}`;
@@ -46,7 +47,7 @@ export function showPinCard(found: PinLookup, download: Download, previewScale: 
   const draw = () => {
     const canvas = drawCard(currentCard(), previewScale);
     canvas.setAttribute('role', 'img');
-    return say(canvas, (words) => `${words.cardFor(pin.name ?? words.droppedPin)}, ${card.note.join('')}`, 'aria-label');
+    return say(canvas, (words) => `${words.cardFor(cardIn(words).name)}, ${card.note.join('')}`, 'aria-label');
   };
   let canvas = draw();
   const actions = document.createElement('div');

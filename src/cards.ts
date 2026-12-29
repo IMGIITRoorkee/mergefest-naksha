@@ -57,6 +57,8 @@ const noFont = document.querySelector<HTMLElement>('#cards-no-font')!;
 
 let currentLang: Language = 'en';
 let wantedLang: Language = readLanguage();
+/** Whether the status line says that the Hindi couldn't load. */
+let saysHindiFailed = false;
 let visiblePlaces: Place[] = [];
 let activeListIds: Set<string> | undefined;
 let busy = false;
@@ -140,9 +142,13 @@ function applySavedList(listId: string): void {
   setListBanner((text) => cardListNoticeText(notice, text));
 }
 
-/** A place's card has its Hindi name only if this device can draw it. */
+/** The name on a place's card, which is in Hindi only if this device can draw it. */
+function nameOnCard(place: Place, lang: Language): string {
+  return displayPlaceName(place, canDraw(lang) ? lang : 'en');
+}
+
 function cardFor(place: Place, lang: Language): Card {
-  return placeCard(place, displayPlaceName(place, canDraw(lang) ? lang : 'en'));
+  return placeCard(place, nameOnCard(place, lang));
 }
 
 /** Changes the words on the page and the names on the cards. The Hindi loads on first use. */
@@ -155,11 +161,14 @@ async function setLanguage(lang: Language): Promise<void> {
     } catch {
       if (wantedLang !== lang) return;
       wantedLang = currentLang;
+      saysHindiFailed = true;
       say(status, (text) => text.hindiFailed);
       return redrawCards(currentLang);
     }
   }
   if (wantedLang !== lang) return;
+  if (saysHindiFailed) put(status, '');
+  saysHindiFailed = false;
   currentLang = lang;
   document.documentElement.lang = lang;
   useText(next);
@@ -174,7 +183,7 @@ function makeCardCanvas(card: Card, place: Place): HTMLCanvasElement {
 
 function nameCanvas(canvas: HTMLCanvasElement, place: Place): HTMLCanvasElement {
   canvas.setAttribute('role', 'img');
-  return say(canvas, (text) => text.cardFor(displayPlaceName(place, text.lang)), 'aria-label');
+  return say(canvas, (text) => text.cardFor(nameOnCard(place, text.lang)), 'aria-label');
 }
 
 export type Download = typeof download;
@@ -183,6 +192,7 @@ export type Download = typeof download;
 async function download(name: string, make: () => Blob | Promise<Blob>): Promise<void> {
   if (busy) return;
   busy = true;
+  saysHindiFailed = false;
   say(status, (text) => text.makingFile(name));
   // Lets the message appear before drawing keeps the page busy.
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -226,14 +236,14 @@ for (const place of pin ? [] : places) {
   const canvas = wantedLang === 'hi' ? nameCanvas(document.createElement('canvas'), place) : makeCardCanvas(cardFor(place, 'en'), place);
   const actions = document.createElement('div');
   actions.className = 'card-actions';
-  const pngButton = downloadButton('PNG', (text) => text.pngFor(displayPlaceName(place, text.lang)), () => {
+  const pngButton = downloadButton('PNG', (text) => text.pngFor(nameOnCard(place, text.lang)), () => {
     const lang = currentLang;
     void download(`naksha-${id}.png`, async () => {
       if (lang === 'hi') await waitForDevanagariFont();
       return cardPng(cardFor(place, lang));
     });
   });
-  const pdfButton = downloadButton('PDF', (text) => text.pdfFor(displayPlaceName(place, text.lang)), () => {
+  const pdfButton = downloadButton('PDF', (text) => text.pdfFor(nameOnCard(place, text.lang)), () => {
     const lang = currentLang;
     void download(`naksha-${id}.pdf`, async () => {
       if (lang === 'hi') await waitForDevanagariFont();

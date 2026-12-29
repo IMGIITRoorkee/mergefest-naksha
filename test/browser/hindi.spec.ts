@@ -190,6 +190,44 @@ test('if the Hindi cannot load, the page stays in English and pressing the butto
   await expect(notice).toBeHidden();
 });
 
+test('the QR cards page drops the message that the Hindi could not load once it has', async ({ page }) => {
+  online = false;
+  await page.goto('/cards.html');
+  await toggle(page).click();
+  const status = page.locator('#download-status');
+  await expect(status).toContainText("Hindi couldn't load.");
+
+  online = true;
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveText('English');
+  await expect(status).toBeEmpty();
+  // Nor does it come back with the next change.
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveText('हिन्दी');
+  await expect(status).toBeEmpty();
+});
+
+test('a message that a room could not load does not come back after a search', async ({ page, context }) => {
+  await context.route(/\/room-panel\b/, route => route.abort());
+  await page.goto('/#room=apj-abdul-kalam-block/004');
+  const status = page.locator('#place-search-status');
+  await expect(status).toHaveText('Room directions unavailable. Please try again.');
+  await switchLanguage(page);
+  await expect(status).toHaveText('कमरे तक का रास्ता अभी उपलब्ध नहीं है। फिर से कोशिश करें।');
+
+  const search = page.getByRole('combobox');
+  await search.fill('hostel');
+  await expect(status).toHaveText(/^\d+ परिणाम$/);
+  await switchLanguage(page);
+  await expect(toggle(page)).toHaveText('हिन्दी');
+  await expect(status).not.toContainText('Room directions');
+  await search.fill('');
+  await expect(status).toBeEmpty();
+  await switchLanguage(page);
+  await expect(toggle(page)).toHaveText('English');
+  await expect(status).toBeEmpty();
+});
+
 test('search results and the note on the map are in Hindi', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('language', 'hi'));
   await page.goto('/');

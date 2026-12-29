@@ -14,8 +14,14 @@ export const text = (): Text => current;
 /** Which language a line is in, going by its letters. Many places only have an English name. */
 export const langOf = (words: string): Language => (/[\u0900-\u097f]/.test(words) ? 'hi' : 'en');
 
-/** Sets text and says which language it's in, so a screen reader picks the right voice. */
+/** Sets text that stays the same in both languages. It takes the place of a line that `say` put there. */
 export function put(element: HTMLElement | SVGElement, words: string, where: Where = 'text'): void {
+  writers.get(element)?.delete(where);
+  show(element, words, where);
+}
+
+/** Sets text and says which language it's in, so a screen reader picks the right voice. */
+function show(element: HTMLElement | SVGElement, words: string, where: Where = 'text'): void {
   // An empty line leaves the language to the element's other words.
   if (words) element.setAttribute('lang', langOf(words));
   if (where !== 'text') element.setAttribute(where, words);
@@ -31,7 +37,7 @@ export function say<E extends HTMLElement | SVGElement>(element: E, write: Line,
     element.setAttribute('data-say', '');
   }
   own.set(where, write);
-  put(element, write(current), where);
+  show(element, write(current), where);
   return element;
 }
 
@@ -49,9 +55,9 @@ export function useText(next: Text): void {
   current = next;
   for (const element of document.querySelectorAll<HTMLElement>('[data-say], [data-text], [data-label], [data-placeholder]')) {
     const { text: key, label, placeholder } = element.dataset;
-    if (key) put(element, next[key as 'more']);
-    if (label) put(element, next[label as 'more'], 'aria-label');
-    if (placeholder) put(element, next[placeholder as 'more'], 'placeholder');
-    writers.get(element)?.forEach((write, where) => put(element, write(next), where));
+    if (key) show(element, next[key as 'more']);
+    if (label) show(element, next[label as 'more'], 'aria-label');
+    if (placeholder) show(element, next[placeholder as 'more'], 'placeholder');
+    writers.get(element)?.forEach((write, where) => show(element, write(next), where));
   }
 }
