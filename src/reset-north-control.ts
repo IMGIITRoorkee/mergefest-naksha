@@ -1,5 +1,6 @@
 // src/reset-north-control.ts
 import type { IControl, Map as MapLibreMap } from 'maplibre-gl';
+import { sayName } from './text.ts';
 
 // Ignore float noise left over after an animation
 const EPSILON = 0.01;
@@ -23,8 +24,7 @@ export class ResetNorthControl implements IControl {
 
     const button = document.createElement('button');
     button.type = 'button';
-    button.title = 'Reset map orientation';
-    button.setAttribute('aria-label', 'Reset map orientation');
+    sayName(button, (text) => text.resetNorth);
     button.innerHTML = ICON;
     button.addEventListener('click', this.onClick);
 

@@ -1,3 +1,5 @@
+import { en } from './text-en.ts';
+
 export interface Holiday {
   date: string; // YYYY-MM-DD, the day in India
   name: string;
@@ -16,10 +18,9 @@ export function findHoliday(date: string, holidays: readonly Holiday[]): Holiday
 }
 
 /** Formats the institute holiday banner text for `date` (`YYYY-MM-DD`), or null on non-holidays. */
-export function formatHolidayNotice(date: string, holidays: readonly Holiday[]): string | null {
+export function formatHolidayNotice(date: string, holidays: readonly Holiday[], text = en): string | null {
   const holiday = findHoliday(date, holidays);
-  if (!holiday) return null;
-  return `Institute holiday today: ${holiday.name} — office and bank hours follow holiday rules`;
+  return holiday ? text.holidayToday(holiday.name) : null;
 }
 
 /** Every problem with data/holidays.json. An empty list means the file is fine. */

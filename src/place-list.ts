@@ -4,7 +4,7 @@ import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists
 import { groupPlaces, type ListedPlace, type Place } from './places.ts';
 import type { BackupResolvers } from './backup.ts';
 import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
-import { put } from './text.ts';
+import { say, type Line } from './text.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -26,13 +26,13 @@ export function setUpPlaceList(
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
-  title.textContent = 'List of places';
+  say(title, (text) => text.listOfPlaces);
   title.tabIndex = -1;
 
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'place-list-close';
-  close.textContent = 'Close';
+  say(close, (text) => text.close);
   close.addEventListener('click', () => dialog.close());
 
   const header = document.createElement('div');
@@ -70,13 +70,13 @@ export function setUpPlaceList(
     while (saved.nextSibling) saved.nextSibling.remove();
     const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     for (const group of groupPlaces(visiblePlaces)) {
-      const { label, color, darkColor } = CATEGORIES[group.category];
+      const { color, darkColor } = CATEGORIES[group.category];
 
       const heading = document.createElement('h3');
       heading.className = 'place-list-category';
       heading.style.setProperty('--dot-light', color);
       heading.style.setProperty('--dot-dark', darkColor);
-      heading.textContent = label;
+      say(heading, (text) => text.category(group.category));
 
       const list = document.createElement('ul');
       // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
@@ -85,7 +85,7 @@ export function setUpPlaceList(
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.placeId = place.properties.id;
-        put(choose, getPlaceName(place));
+        say(choose, () => getPlaceName(place));
         choose.addEventListener('click', () => choosePlace(place));
         const item = document.createElement('li');
         item.append(choose);
@@ -103,10 +103,6 @@ export function setUpPlaceList(
     renderBody();
     refreshLists();
     refreshRooms?.();
-    for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
-      const found = places.find((p) => p.properties.id === btn.dataset.placeId);
-      if (found) put(btn, getPlaceName(found));
-    }
     // A modal <dialog> closes on Escape and returns focus to the button by itself.
     dialog.showModal();
     body.scrollTop = 0;
@@ -131,7 +127,7 @@ export function setUpPlaceList(
 
 /** Shows an accessible chooser dialog for overlapping items. */
 export function showChoices<T>(
-  heading: string,
+  heading: Line,
   items: T[],
   onChoose: (item: T) => void,
   returnFocusTo: HTMLElement,
@@ -146,12 +142,12 @@ export function showChoices<T>(
   const dialog = document.createElement('dialog');
   dialog.className = 'place-list';
   const title = document.createElement('h2');
-  title.textContent = heading;
+  say(title, heading);
   title.tabIndex = -1;
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'place-list-close';
-  close.textContent = 'Close';
+  say(close, (text) => text.close);
   close.addEventListener('click', () => dialog.close());
 
   const header = document.createElement('div');
@@ -166,7 +162,7 @@ export function showChoices<T>(
   for (const itemData of items) {
     const button = document.createElement('button');
     button.type = 'button';
-    put(button, getLabel(itemData));
+    say(button, () => getLabel(itemData));
     button.addEventListener('click', () => {
       dialog.close();
       onChoose(itemData);
@@ -198,5 +194,5 @@ export function showPlaceChoices(
   returnFocusTo: HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): void {
-  showChoices('Choose a place', places, onChoose, returnFocusTo, getPlaceName);
+  showChoices((text) => text.choosePlace, places, onChoose, returnFocusTo, getPlaceName);
 }

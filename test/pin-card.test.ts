@@ -22,6 +22,8 @@ class FakeElement {
     this.tag = tag;
   }
 
+  setAttribute(): void {}
+
   append(...nodes: FakeElement[]): void {
     this.children.push(...nodes);
   }

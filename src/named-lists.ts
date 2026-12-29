@@ -3,46 +3,46 @@ import { listCardsUrl, listShareUrl } from './list-link.ts';
 import type { BackupResolvers } from './backup.ts';
 import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
-import { put, say } from './text.ts';
+import { put, say, type Line } from './text.ts';
 
 const loadBackup = () => import('./backup.ts');
 
 /** A field for a name. `saveName` returns a message when the name can't be used. */
 export function nameForm(
   name: string,
-  saveName: (name: string) => string | undefined,
+  saveName: (name: string) => Line | undefined,
   close: () => void,
-  text = { label: 'List name', save: name ? 'Save name' : 'Create list' },
+  words: { label: Line; save: Line } = { label: (text) => text.listName, save: (text) => (name ? text.saveName : text.createList) },
 ): HTMLFormElement {
   const form = document.createElement('form');
   form.className = 'list-name-form';
   const label = document.createElement('label');
-  label.textContent = text.label;
+  const labelText = say(document.createElement('span'), words.label);
   const input = document.createElement('input');
   input.type = 'text';
   input.value = name;
-  label.append(input);
+  label.append(labelText, input);
   const error = document.createElement('p');
   error.setAttribute('role', 'alert');
   const save = document.createElement('button');
   save.type = 'submit';
-  save.textContent = text.save;
+  say(save, words.save);
   const cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.textContent = 'Cancel';
+  say(cancel, (text) => text.cancel);
   cancel.addEventListener('click', close);
   form.append(label, error, save, cancel);
 
   input.addEventListener('input', () => {
     input.removeAttribute('aria-invalid');
-    error.textContent = '';
+    say(error, () => '');
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const message = saveName(input.value);
     if (message) {
       input.setAttribute('aria-invalid', 'true');
-      error.textContent = message;
+      say(error, message);
       input.focus();
     }
   });
@@ -66,7 +66,9 @@ export function setUpListPicker(dialog: HTMLDialogElement, lists: NamedPlaceList
       checkbox.type = 'checkbox';
       checkbox.checked = list.placeIds.includes(placeId);
       checkbox.addEventListener('change', () => lists.setMembership(list.id, placeId, checkbox.checked));
-      label.append(checkbox, list.name);
+      const name = document.createElement('span');
+      put(name, list.name);
+      label.append(checkbox, name);
       if (list.id === focusId) focus = checkbox;
       return label;
     }));
@@ -141,7 +143,7 @@ export function listItems(
     if (!place) return false;
     const button = document.createElement('button');
     button.type = 'button';
-    put(button, source.nameOf(place));
+    say(button, () => source.nameOf(place));
     button.addEventListener('click', () => choose(place));
     onButton?.(place, button);
     item.replaceChildren(button);
@@ -151,14 +153,14 @@ export function listItems(
     const item = document.createElement('li');
     items.append(item);
     if (addButton(id, item)) continue;
-    item.textContent = 'Loading…';
+    item.append(say(document.createElement('span'), (text) => text.loading));
     waiting.push({ id, item });
   }
   void source.load(ids)?.then((loaded) => {
     for (const { id, item } of waiting) {
       if (addButton(id, item)) continue;
       if (loaded) item.remove();
-      else item.textContent = "This building couldn't load. Open the list again to retry.";
+      else item.replaceChildren(say(document.createElement('span'), (text) => text.listedBuildingFailed));
     }
   });
   return items;
@@ -181,7 +183,7 @@ export function setUpMyLists(
   backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): () => void {
   const heading = document.createElement('h3');
-  heading.textContent = 'My lists';
+  say(heading, (text) => text.myLists);
   heading.tabIndex = -1;
   const content = document.createElement('div');
   content.className = 'my-lists';
@@ -193,10 +195,10 @@ export function setUpMyLists(
     backupRow.className = 'my-lists-backup';
     const exportButton = document.createElement('button');
     exportButton.type = 'button';
-    exportButton.textContent = 'Export lists';
+    say(exportButton, (text) => text.exportLists);
     const importButton = document.createElement('button');
     importButton.type = 'button';
-    importButton.textContent = 'Import lists';
+    say(importButton, (text) => text.importLists);
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = '.json,application/json';
@@ -206,21 +208,21 @@ export function setUpMyLists(
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
 
-    const setStatus = (text: string, isError = false) => {
-      status.textContent = text;
+    const setStatus = (message: Line, isError = false) => {
+      say(status, message);
       status.setAttribute('role', isError ? 'alert' : 'status');
     };
 
     syncExportButton = () => {
       const empty = (backup.saved?.list().starred.length ?? 0) === 0 && lists.all().length === 0;
       exportButton.disabled = empty;
-      exportButton.title = empty ? 'Star a place or create a list first to export a backup.' : '';
+      say(exportButton, (text) => (empty ? text.nothingToExport : ''), 'title');
     };
 
     exportButton.addEventListener('click', async () => {
       const module = await loadBackup().catch(() => undefined);
       if (module) setStatus(module.downloadBackup(backup.saved, lists));
-      else setStatus("Couldn't export. Check your connection and try again.", true);
+      else setStatus((text) => text.exportFailed, true);
     });
 
     importButton.addEventListener('click', () => {
@@ -232,7 +234,7 @@ export function setUpMyLists(
       const file = fileInput.files?.[0];
       if (!file) return;
       const module = await loadBackup().catch(() => undefined);
-      if (!module) return setStatus("Couldn't import. Check your connection and try again.", true);
+      if (!module) return setStatus((text) => text.importFailed, true);
       const result = await module.importBackupFile(file, backup.resolve, backup.saved, lists);
       if (!result.ok) return setStatus(result.error, true);
       renderLists();
@@ -246,7 +248,7 @@ export function setUpMyLists(
 
   function showEmpty(): void {
     const empty = document.createElement('p');
-    empty.textContent = 'Create a list using Add to list on any place.';
+    say(empty, (text) => text.noLists);
     content.replaceChildren(empty);
   }
 
@@ -260,47 +262,47 @@ export function setUpMyLists(
     content.replaceChildren(...entries.map((list) => {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = list.name;
+      put(summary, list.name);
       const items = listItems(list.placeIds, source, choose);
       const empty = document.createElement('p');
-      empty.textContent = 'No places in this list.';
+      say(empty, (text) => text.emptyList);
       const actions = document.createElement('div');
       actions.className = 'list-management';
       const rename = document.createElement('button');
       rename.type = 'button';
-      rename.textContent = 'Rename';
+      say(rename, (text) => text.rename);
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.textContent = 'Delete list';
+      say(remove, (text) => text.deleteList);
       actions.append(rename, remove);
       // Renaming makes these again, so that they use the new name.
       let listLinks: HTMLElement[] = [];
       const addListLinks = (current: NamedPlaceList) => {
         for (const element of listLinks) element.remove();
         const share = createLinkControl({
-          buttonText: 'Share',
-          buttonLabel: `Share a link to ${current.name}`,
+          buttonText: (text) => text.share,
+          buttonLabel: (text) => text.shareLink(current.name),
           title: current.name,
           url: () => listShareUrl(window.location, current.name, current.placeIds),
         });
         const print = document.createElement('button');
         print.type = 'button';
-        print.textContent = 'Print this list';
-        print.setAttribute('aria-label', `Print this list: ${current.name}`);
+        say(print, (text) => text.printList);
+        say(print, (text) => text.printListNamed(current.name), 'aria-label');
         print.setAttribute('aria-haspopup', 'dialog');
         print.setAttribute('aria-controls', 'print-picker');
         print.addEventListener('click', () => printList(current, print));
         const cards = document.createElement('a');
         cards.className = 'list-cards-link';
         cards.href = listCardsUrl(window.location, current.name, current.placeIds);
-        cards.textContent = 'QR cards';
-        cards.setAttribute('aria-label', `QR cards for ${current.name}`);
+        say(cards, (text) => text.qrCards);
+        say(cards, (text) => text.qrCardsFor(current.name), 'aria-label');
         listLinks = [print, cards, share];
         if (showOnMap.available()) {
           const show = document.createElement('button');
           show.type = 'button';
-          show.textContent = 'Show on map';
-          show.setAttribute('aria-label', `Show on map: ${current.name}`);
+          say(show, (text) => text.showOnMap);
+          say(show, (text) => text.showOnMapNamed(current.name), 'aria-label');
           show.addEventListener('click', () => showOnMap.show(current));
           listLinks.unshift(show);
         }
@@ -319,7 +321,7 @@ export function setUpMyLists(
         const form = nameForm(summary.textContent!, (name) => {
           const result = lists.rename(list.id, name);
           if ('error' in result) return result.error;
-          summary.textContent = result.list.name;
+          put(summary, result.list.name);
           if (listLinks.length) addListLinks(result.list);
           close();
         }, close);

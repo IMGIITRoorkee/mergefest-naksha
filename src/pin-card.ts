@@ -2,7 +2,7 @@ import { formatDigipin } from './digipin.ts';
 import { describeNearestPlace, formatCoordinates, PIN_NAME_LENGTH, type DroppedPin } from './dropped-pin.ts';
 import { nameForm } from './named-lists.ts';
 import type { Place } from './places.ts';
-import { put } from './text.ts';
+import { put, say, type Line } from './text.ts';
 
 /** What a dropped pin's card says, in its popup on the map or above the list of places. */
 export function pinCardContent(
@@ -21,29 +21,27 @@ export function pinCardContent(
 ): HTMLElement {
   const content = document.createElement('div');
   content.className = 'place dropped-pin-card';
-  content.lang = 'en';
   content.tabIndex = -1;
   const title = document.createElement('h2');
   title.dir = 'auto';
-  title.textContent = pin.name ?? 'Dropped pin';
+  say(title, (text) => pin.name ?? text.droppedPin);
   content.append(title);
-  const nearest = describeNearestPlace(places, pin.point, getPlaceName);
-  if (nearest) {
+  if (places.length) {
     const line = document.createElement('p');
     line.className = 'dropped-pin-nearest';
-    put(line, nearest);
+    say(line, (text) => describeNearestPlace(places, pin.point, getPlaceName, text)!);
     content.append(line);
   }
   const facts = document.createElement('dl');
   facts.className = 'dropped-pin-facts';
   for (const [term, value] of [
-    ['DIGIPIN', formatDigipin(pin.code)],
-    ['Coordinates', formatCoordinates(pin.point)],
-  ] as const) {
+    [() => 'DIGIPIN', formatDigipin(pin.code)],
+    [(text) => text.coordinates, formatCoordinates(pin.point)],
+  ] satisfies [Line, string][]) {
     const dt = document.createElement('dt');
-    dt.textContent = term;
+    say(dt, term);
     const dd = document.createElement('dd');
-    dd.textContent = value;
+    put(dd, value);
     facts.append(dt, dd);
   }
   content.append(facts);
@@ -52,12 +50,12 @@ export function pinCardContent(
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'place-share-button';
-  remove.textContent = 'Remove pin';
+  say(remove, (text) => text.removePin);
   remove.addEventListener('click', onRemove);
   const rename = document.createElement('button');
   rename.type = 'button';
   rename.className = 'place-share-button';
-  rename.textContent = pin.name ? 'Change name' : 'Add a name';
+  say(rename, (text) => (pin.name ? text.changeName : text.addName));
   rename.addEventListener('click', () => {
     const close = () => {
       form.remove();
@@ -68,7 +66,7 @@ export function pinCardContent(
     const form = nameForm(pin.name ?? '', (name) => {
       onRename(name);
       return undefined;
-    }, close, { label: 'Pin name (optional)', save: 'Save name' });
+    }, close, { label: (text) => text.pinName, save: (text) => text.saveName });
     form.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       // Escape anywhere else on the card removes the pin.
@@ -89,7 +87,7 @@ export function pinCardContent(
   const qrCard = document.createElement('a');
   qrCard.className = 'place-share-button';
   qrCard.href = qrCardUrl;
-  qrCard.textContent = 'QR card';
+  say(qrCard, (text) => text.qrCard);
   if (star) actions.append(star);
   actions.append(linkControl, qrCard, rename, remove);
   content.append(actions);

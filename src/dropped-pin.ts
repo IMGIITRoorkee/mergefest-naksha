@@ -1,6 +1,8 @@
 import { CAMPUS_CENTER, distanceMeters, MAP_BOUNDS, type LngLat } from './campus.ts';
 import { decodeDigipin, encodeDigipin, formatDigipin, parseDigipin } from './digipin.ts';
 import type { Place } from './places.ts';
+import type { Line } from './text.ts';
+import { en } from './text-en.ts';
 
 /**
  * A pin someone dropped. It sits at the centre of its DIGIPIN cell, so the
@@ -56,7 +58,7 @@ export function formatPinHash(pin: DroppedPin): string {
 
 export type PinLookup =
   | { pin: DroppedPin }
-  | { error: string };
+  | { error: Line };
 
 /**
  * Reads a pin from a DIGIPIN, typed or from a link.
@@ -65,11 +67,11 @@ export type PinLookup =
  */
 export function lookUpPin(input: string): PinLookup {
   const code = parseDigipin(input);
-  if (!code) return { error: 'This pin link is broken: its DIGIPIN isn\'t a valid code.' };
+  if (!code) return { error: (text) => text.pinLinkBroken };
   const pin = pinFromCode(code);
   if (!isOnMap(pin.point)) {
-    const away = describeDistance(distanceMeters(pin.point, CAMPUS_CENTER));
-    return { error: `DIGIPIN ${formatDigipin(code)} is ${away} from campus, outside this map.` };
+    const away = distanceMeters(pin.point, CAMPUS_CENTER);
+    return { error: (text) => text.pinOffMap(formatDigipin(code), describeDistance(away, text)) };
   }
   return { pin };
 }
@@ -116,11 +118,10 @@ export function pinShareUrl(
 }
 
 /** "40 m", "350 m", "1.2 km" or "12 km". */
-export function describeDistance(meters: number): string {
-  if (meters < 100) return `${Math.round(meters / 5) * 5} m`;
-  if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
-  if (meters < 10_000) return `${(meters / 1000).toFixed(1)} km`;
-  return `${Math.round(meters / 1000)} km`;
+export function describeDistance(meters: number, text = en): string {
+  if (meters < 100) return text.meters(Math.round(meters / 5) * 5);
+  if (meters < 1000) return text.meters(Math.round(meters / 10) * 10);
+  return text.kilometers(meters < 10_000 ? (meters / 1000).toFixed(1) : String(Math.round(meters / 1000)));
 }
 
 /** "40 m from Lecture Hall Complex", or "At Main Building" when it's right there. */
@@ -128,6 +129,7 @@ export function describeNearestPlace(
   places: readonly Place[],
   point: LngLat,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  text = en,
 ): string | undefined {
   let nearest: Place | undefined;
   let nearestMeters = Number.POSITIVE_INFINITY;
@@ -140,7 +142,7 @@ export function describeNearestPlace(
   }
   if (!nearest) return undefined;
   const name = getPlaceName(nearest);
-  return nearestMeters < 10 ? `At ${name}` : `${describeDistance(nearestMeters)} from ${name}`;
+  return nearestMeters < 10 ? text.atPlace(name) : text.distanceFrom(describeDistance(nearestMeters, text), name);
 }
 
 /** "29.86490° N, 77.89650° E": five decimals is about a metre. */

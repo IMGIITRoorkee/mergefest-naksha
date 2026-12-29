@@ -146,7 +146,7 @@ test('setUpTodayList refreshes place names live via getPlaceName while preservin
     const list = dialog.children[1]!.children[0]!;
     const firstRow = list.children[0]!.children[0]!;
     assert.equal(firstRow.children[1]!.children[1]!.textContent, '· Mahatma Gandhi Central Library');
-    assert.equal(firstRow.title, 'Exhibition, Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm, Mahatma Gandhi Central Library');
+    assert.equal(firstRow.attrs.get('title'), 'Exhibition, Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm, Mahatma Gandhi Central Library');
     firstRow.focus();
     const focusedKey = firstRow.dataset.key;
 
@@ -154,7 +154,7 @@ test('setUpTodayList refreshes place names live via getPlaceName while preservin
     setDay('2026-12-20');
     const updatedRow = list.children[0]!.children[0]!;
     assert.equal(updatedRow.children[1]!.children[1]!.textContent, '· महात्मा गाँधी केन्द्रीय पुस्तकालय');
-    assert.equal(updatedRow.title, 'Exhibition, Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm, महात्मा गाँधी केन्द्रीय पुस्तकालय');
+    assert.equal(updatedRow.attrs.get('title'), 'Exhibition, Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm, महात्मा गाँधी केन्द्रीय पुस्तकालय');
     assert.equal(list.children[1]!.children[0]!.children[1]!.children[1]!.textContent, '· Main Building');
     assert.equal(fakeDoc.activeElement?.dataset.key, focusedKey);
   } finally {

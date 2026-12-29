@@ -1,3 +1,6 @@
+import type { Line } from './text.ts';
+import { en } from './text-en.ts';
+
 export const LIST_HASH_PREFIX = 'list=';
 
 /** A list of places read from a link. `skipped` counts ids that no longer lead to a place. */
@@ -76,20 +79,24 @@ export function listCardsUrl(
  * "First week · 8 places", then how many the filters hide, haven't loaded or the map no longer has.
  * `found` counts the ones that have loaded, and `shown` the ones of those that the filters show.
  */
-export function listNoteText({ name, placeIds, skipped, failed }: SharedList, shown = placeIds.length, found = placeIds.length): string {
-  const count = (total: number) => `${total} ${total === 1 ? 'place' : 'places'}`;
-  const parts = [name, count(placeIds.length)];
+export function listNoteText(
+  { name, placeIds, skipped, failed }: SharedList,
+  shown = placeIds.length,
+  found = placeIds.length,
+  text = en,
+): string {
+  const parts = [name, text.countPlaces(placeIds.length)];
   const waiting = placeIds.length - found;
-  if (waiting) parts.push(failed ? `${waiting} couldn't load, open the list again to retry` : `loading ${waiting} more…`);
+  if (waiting) parts.push(failed ? text.listFailed(waiting) : text.listLoading(waiting));
   const hidden = found - shown;
-  if (hidden > 0) parts.push(`${hidden} hidden by your filters`);
-  if (skipped > 0) parts.push(`${count(skipped)} skipped, no longer on the map`);
+  if (hidden > 0) parts.push(text.listHidden(hidden));
+  if (skipped > 0) parts.push(text.listSkipped(skipped));
   return parts.join(' · ');
 }
 
 /** Why a list link can't be shown, or undefined when it can. */
-export function listLinkProblem(list: SharedList | undefined): string | undefined {
-  if (!list) return 'This list link is incomplete. Ask for it to be sent again.';
-  if (!list.placeIds.length) return `None of the places in "${list.name}" are on the map any more.`;
+export function listLinkProblem(list: SharedList | undefined): Line | undefined {
+  if (!list) return (text) => text.listLinkIncomplete;
+  if (!list.placeIds.length) return (text) => text.listAllGone(list.name);
   return undefined;
 }

@@ -1,6 +1,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 import { TILE_BOUNDS } from './campus.ts';
 import type { Place } from './places.ts';
+import { say } from './text.ts';
 
 const DEFAULT_FONT_FACE = 'Noto Sans Medium';
 export const MAP_CACHE_PREFIX = 'naksha-map-';
@@ -260,11 +261,11 @@ function showUpdateBanner(onReload: () => Promise<void>): void {
   banner.setAttribute('role', 'status');
 
   const text = document.createElement('span');
-  text.textContent = 'New map data available.';
+  say(text, (t) => t.newMapData);
 
   const reload = document.createElement('button');
   reload.type = 'button';
-  reload.textContent = 'Reload';
+  say(reload, (t) => t.reload);
   reload.addEventListener('click', () => {
     reload.disabled = true;
     void navigator.serviceWorker?.getRegistration().then((reg) => {
@@ -277,7 +278,7 @@ function showUpdateBanner(onReload: () => Promise<void>): void {
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
   dismiss.className = 'offline-update-dismiss';
-  dismiss.setAttribute('aria-label', 'Dismiss update notice');
+  say(dismiss, (t) => t.dismissUpdate, 'aria-label');
   dismiss.textContent = '×';
   dismiss.addEventListener('click', () => banner.remove());
 

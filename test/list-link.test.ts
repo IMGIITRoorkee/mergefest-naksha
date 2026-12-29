@@ -5,6 +5,7 @@ import { resolveEventLink } from '../src/event-link.ts';
 import { formatListHash, listCardsUrl, listLinkProblem, listNoteText, listShareUrl, resolveListLink } from '../src/list-link.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
 import { parsePlaceId } from '../src/place-link.ts';
+import { en } from '../src/text-en.ts';
 
 const active = new Set(['main-building', 'central-library', 'sbi']);
 const retired = { 'old-library': 'central-library', demolished: { reason: 'Gone' } };
@@ -68,11 +69,11 @@ test('a damaged link or one with no places left says so', () => {
   for (const hash of ['#list=', '#list=Trip', '#list=Trip/', '#list=/sbi', '#list=%20/sbi', '#list=%E0%A4%A/sbi', '#list=Trip/,,']) {
     const link = resolveListLink(hash, resolve);
     assert.deepEqual(link, {}, hash);
-    assert.match(listLinkProblem(link?.list)!, /incomplete/);
+    assert.match(listLinkProblem(link?.list)!(en), /incomplete/);
   }
   const gone = resolveListLink('#list=Trip/demolished,unknown', resolve)!.list!;
   assert.deepEqual(gone, { name: 'Trip', placeIds: [], skipped: 2 });
-  assert.match(listLinkProblem(gone)!, /None of the places in "Trip"/);
+  assert.match(listLinkProblem(gone)!(en), /None of the places in "Trip"/);
   assert.equal(listLinkProblem({ name: 'Trip', placeIds: ['sbi'], skipped: 1 }), undefined);
 });
 

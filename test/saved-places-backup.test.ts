@@ -11,6 +11,12 @@ import {
   MAX_BACKUP_BYTES,
 } from '../src/backup.ts';
 import { openNamedPlaceLists, openSavedPlaces } from '../src/saved-places.ts';
+import { en } from '../src/text-en.ts';
+
+/** The result with its message in English, instead of the function that gives it in either language. */
+function inWords(result: ReturnType<typeof importSavedBackup>) {
+  return result.ok ? { ...result, message: result.message(en) } : { ...result, error: result.error(en) };
+}
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -65,7 +71,7 @@ test('imports backup cleanly, avoids duplicates on repeat or reordered import, a
   targetLists.setMembership(existing.list.id, 'pool', true);
 
   const firstImport = importSavedBackup(raw, identity, targetSaved, targetLists);
-  assert.deepEqual(firstImport, {
+  assert.deepEqual(inWords(firstImport), {
     ok: true,
     message: 'Imported 1 list and 1 starred place.',
     importedStars: 1,
@@ -88,7 +94,7 @@ test('imports backup cleanly, avoids duplicates on repeat or reordered import, a
     starred: ['central-library', 'sbi'],
     lists: [{ name: '  FIRST WEEK  ', placeIds: ['sbi', 'central-library'] }],
   });
-  assert.deepEqual(importSavedBackup(reordered, identity, targetSaved, targetLists), {
+  assert.deepEqual(inWords(importSavedBackup(reordered, identity, targetSaved, targetLists)), {
     ok: true,
     message: 'Everything in this backup was already saved.',
     importedStars: 0,
@@ -118,7 +124,7 @@ test('resolves aliased IDs without double-counting and skips retired or all-miss
   });
 
   const result = importSavedBackup(payload, resolve, saved, lists);
-  assert.deepEqual(result, {
+  assert.deepEqual(inWords(result), {
     ok: true,
     message: 'Imported 1 list and 1 starred place (3 unknown places skipped).',
     importedStars: 1,
@@ -137,27 +143,27 @@ test('rejects malformed, wrong-version, empty, and oversized files while accepti
   const saved = openSavedPlaces(identity, () => storage)!;
   const lists = openNamedPlaceLists(identity, () => storage);
 
-  assert.deepEqual(importSavedBackup('   ', identity, saved, lists), {
+  assert.deepEqual(inWords(importSavedBackup('   ', identity, saved, lists)), {
     ok: false,
     error: 'This backup file is empty.',
   });
-  assert.deepEqual(importSavedBackup('x'.repeat(MAX_BACKUP_BYTES + 1), identity, saved, lists), {
+  assert.deepEqual(inWords(importSavedBackup('x'.repeat(MAX_BACKUP_BYTES + 1), identity, saved, lists)), {
     ok: false,
     error: 'This backup file is too large.',
   });
-  assert.deepEqual(importSavedBackup('{bad', identity, saved, lists), {
+  assert.deepEqual(inWords(importSavedBackup('{bad', identity, saved, lists)), {
     ok: false,
     error: "This file isn't valid JSON.",
   });
-  assert.deepEqual(importSavedBackup('null', identity, saved, lists), {
+  assert.deepEqual(inWords(importSavedBackup('null', identity, saved, lists)), {
     ok: false,
     error: "This file isn't a valid Naksha backup.",
   });
-  assert.deepEqual(importSavedBackup(JSON.stringify({ version: '1', starred: [], lists: [] }), identity, saved, lists), {
+  assert.deepEqual(inWords(importSavedBackup(JSON.stringify({ version: '1', starred: [], lists: [] }), identity, saved, lists)), {
     ok: false,
     error: "This file isn't a valid Naksha backup.",
   });
-  assert.deepEqual(importSavedBackup(JSON.stringify({ version: 1, starred: [], lists: ['bad'] }), identity, saved, lists), {
+  assert.deepEqual(inWords(importSavedBackup(JSON.stringify({ version: 1, starred: [], lists: ['bad'] }), identity, saved, lists)), {
     ok: false,
     error: "This file isn't a valid Naksha backup.",
   });
@@ -215,7 +221,7 @@ test('exports and restores starred mapped buildings with their building name', (
   const targetLists = openNamedPlaceLists(resolveList, () => targetStorage);
 
   const result = importSavedBackup(raw, { resolveStar, resolveList }, targetSaved, targetLists);
-  assert.deepEqual(result, {
+  assert.deepEqual(inWords(result), {
     ok: true,
     message: 'Imported 2 starred places.',
     importedStars: 2,
@@ -242,7 +248,7 @@ test('validates the entire backup file before saving any stars or lists', () => 
   });
 
   const result = importSavedBackup(partiallyBroken, identity, saved, lists);
-  assert.deepEqual(result, {
+  assert.deepEqual(inWords(result), {
     ok: false,
     error: "This file isn't a valid Naksha backup.",
   });
@@ -258,7 +264,7 @@ test('reports clearly when localStorage is blocked and backup contains starred p
     starred: ['central-library'],
     lists: [],
   });
-  assert.deepEqual(importSavedBackup(starsOnly, identity, undefined, memLists), {
+  assert.deepEqual(inWords(importSavedBackup(starsOnly, identity, undefined, memLists)), {
     ok: true,
     message: "Starred places couldn't be saved in this browser.",
     importedStars: 0,
@@ -272,7 +278,7 @@ test('reports clearly when localStorage is blocked and backup contains starred p
     starred: ['central-library'],
     lists: [{ name: 'Session list', placeIds: ['sbi'] }],
   });
-  assert.deepEqual(importSavedBackup(starsAndList, identity, undefined, memLists), {
+  assert.deepEqual(inWords(importSavedBackup(starsAndList, identity, undefined, memLists)), {
     ok: true,
     message: "Imported 1 list. Starred places couldn't be saved in this browser.",
     importedStars: 0,
@@ -303,7 +309,7 @@ test('starred pins are exported and imported with their names, and one outside t
   to.saved.toggleStar('pin=CPM235JP5L', 'Tea');
   const result = importSavedBackup(JSON.stringify(backup), { resolveStar, resolveList }, to.saved, to.lists);
   assert.ok(result.ok);
-  assert.equal(result.message, 'Imported 2 starred places (1 unknown place skipped).');
+  assert.equal(result.message(en), 'Imported 2 starred places (1 unknown place skipped).');
   assert.deepEqual(to.saved.list().starred, ['pin=CPM235JP5L', 'pin=CPM235JP5M', 'central-library']);
   assert.equal(to.saved.nameOf('pin=CPM235JP5M'), 'Registration desk');
   assert.equal(to.saved.nameOf('pin=CPM235JP5L'), 'Tea');
@@ -327,6 +333,6 @@ test('a list with a building outside the directory comes back intact, before and
   const late = openWith(new Set(['way/12']));
   const result = importSavedBackup(raw, late.resolve, undefined, late.lists);
   assert.ok(result.ok);
-  assert.match(result.message, /1 unknown place skipped/);
+  assert.match(result.message(en), /1 unknown place skipped/);
   assert.deepEqual(late.lists.all()[0]!.placeIds, ['building/way/12', 'sbi']);
 });

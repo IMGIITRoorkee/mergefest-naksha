@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parsePlaceId, selectedPlaceId } from '../src/place-link.ts';
 import { formatRoomHash, resolveRoomLink, roomShareUrl } from '../src/room-link.ts';
+import { en } from '../src/text-en.ts';
 
 test('formatRoomHash and roomShareUrl encode IDs and keep path and query', () => {
   assert.equal(formatRoomHash('sample-hall', 'b'), '#room=sample-hall/b');
@@ -40,9 +41,9 @@ test('resolveRoomLink handles non-room, missing building and malformed hashes', 
   assert.equal(resolveRoomLink('#event=abc', resolve), undefined);
   assert.equal(resolveRoomLink('#list=Tour/sbi', resolve), undefined);
 
-  assert.equal(resolveRoomLink('#room=unknown-hall/b', resolve)?.notice, 'This room could not be found.');
+  assert.equal(resolveRoomLink('#room=unknown-hall/b', resolve)?.notice?.(en), 'This room could not be found.');
   for (const hash of ['#room=', '#room=sample-hall', '#room=sample-hall/', '#room=/b', '#room=%E0%A4%A/b', '#room=sample-hall/%E0%A4%A']) {
-    assert.equal(resolveRoomLink(hash, resolve)?.notice, 'This room link is invalid.', hash);
+    assert.equal(resolveRoomLink(hash, resolve)?.notice?.(en), 'This room link is invalid.', hash);
   }
 });
 

@@ -3,13 +3,14 @@ import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay,
 import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 import { resolveViewTime } from './preview-time.ts';
-import { put, say } from './text.ts';
+import { put, say, text } from './text.ts';
+import type { Text } from './text-en.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
 export interface ListText<T> {
   /** The button's words, before the count. */
-  heading(previewDay: string | null): string;
-  rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
+  heading(previewDay: string | null, words: Text): string;
+  rows(shown: T[], places: Place[], now: number | null, getPlaceName: (place: Place) => string, words: Text): EventRow[];
   onDay?(events: T[], day: string): T[];
   onRefresh?(shown: T[]): void;
 }
@@ -19,7 +20,7 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
   form.className = 'event-date-picker open-at-controls';
   const label = document.createElement('label');
   label.htmlFor = 'event-date';
-  label.textContent = 'Date in Roorkee';
+  say(label, (words) => words.dateInRoorkee);
   const input = document.createElement('input');
   input.id = label.htmlFor;
   input.type = 'date';
@@ -27,10 +28,10 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
   input.max = '9999-12-31';
   const show = document.createElement('button');
   show.type = 'submit';
-  show.textContent = 'Show events';
+  say(show, (words) => words.showEvents);
   const back = document.createElement('button');
   back.type = 'button';
-  back.textContent = 'Back to today';
+  say(back, (words) => words.backToToday);
   back.addEventListener('click', () => onChoose(null));
   let upcomingDay: string | null = null;
   const next = document.createElement('button');
@@ -41,7 +42,7 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
   });
   const noLater = document.createElement('span');
   noLater.className = 'event-no-later';
-  noLater.textContent = 'No later scheduled events.';
+  say(noLater, (words) => words.noLaterEvents);
   form.append(label, input, show, back, next, noLater);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -59,7 +60,7 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
     syncNext(upcoming: string | null, onNextHidden: () => void) {
       upcomingDay = upcoming;
       if (upcoming) {
-        next.textContent = `Next event day (${formatDay(upcoming)})`;
+        say(next, (words) => words.nextEventDay(formatDay(upcoming, words)));
         next.hidden = false;
         noLater.hidden = true;
       } else {
@@ -99,11 +100,11 @@ export function setUpTodayList<T extends Schedule>(
   places: Place[],
   previewDay: string | null,
   onChoose: (place: Place) => void,
-  text: ListText<T>,
+  list: ListText<T>,
   onChooseDay?: (day: string | null) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   previewTime: number | null = null,
-): { setDay(day: string | null): void; setTime(time: number | null): void } {
+): { setDay(day: string | null): void; setTime(time: number | null): void; refresh(): void } {
   const title = document.createElement('h2');
   title.id = `${dialog.id}-title`;
   title.tabIndex = -1;
@@ -111,18 +112,18 @@ export function setUpTodayList<T extends Schedule>(
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'place-list-close';
-  close.textContent = 'Close';
+  say(close, (words) => words.close);
   close.addEventListener('click', () => dialog.close());
 
   const header = document.createElement('div');
   header.className = 'place-list-header';
   header.append(title, close);
 
-  const list = document.createElement('ul');
-  list.setAttribute('role', 'list');
+  const items = document.createElement('ul');
+  items.setAttribute('role', 'list');
   const body = document.createElement('div');
   body.className = 'place-list-body';
-  body.append(list);
+  body.append(items);
   const picker = onChooseDay && eventDatePicker(onChooseDay);
   const empty = document.createElement('p');
   const status = document.createElement('p');
@@ -145,7 +146,7 @@ export function setUpTodayList<T extends Schedule>(
     const view = resolveViewTime(previewDay, previewTime, Date.now());
     picker?.sync(view.headingDay);
     picker?.syncNext(nextEventDay(events, view.day), () => title.focus());
-    if (picker) status.textContent = '';
+    if (picker) say(status, () => '');
     dialog.showModal();
     body.scrollTop = 0;
     title.focus();
@@ -156,53 +157,52 @@ export function setUpTodayList<T extends Schedule>(
   function refresh(): void {
     const now = Date.now();
     const view = resolveViewTime(previewDay, previewTime, now);
-    const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now, text.onDay);
+    const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now, list.onDay);
     const upcoming = picker ? nextEventDay(events, view.day) : null;
     lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
-    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    const focused = items.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
-    title.textContent = text.heading(headingDay);
+    say(title, (words) => list.heading(headingDay, words));
     say(button, (words) => (picker ? words.browseEvents : words.closedPlaces(shown.length)));
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
-      empty.textContent = shown.length ? '' : headingDay ? 'No events on this date.' : 'No upcoming events today.';
+      say(empty, (words) => (shown.length ? '' : headingDay ? words.noEventsThatDay : words.noEventsToday));
       empty.hidden = shown.length > 0;
     }
-    list.replaceChildren(
-      ...text.rows(shown, places, noteNow, getPlaceName).map((row, index) => {
+    items.replaceChildren(
+      ...list.rows(shown, places, noteNow, getPlaceName, text()).map((row, index) => {
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.key = String(events.indexOf(shown[index]!));
         choose.disabled = !row.choose && !row.placeName;
         const name = document.createElement('strong');
-        name.textContent = row.title;
+        put(name, row.title);
         // The place name is the part that gives way when the line is too long.
         const time = document.createElement('span');
         time.className = 'place-event-time';
-        time.textContent = row.time;
+        put(time, row.time);
         const place = document.createElement('span');
         place.className = 'today-row-place';
         put(place, row.placeName ? `· ${row.placeName}` : '');
         const details = document.createElement('span');
         details.className = 'today-row-details';
         details.append(time, place);
-        choose.title = `${row.title}, ${row.time}${row.placeName ? `, ${row.placeName}` : ''}`;
         choose.append(name, details);
         if (row.onNow) {
           const badge = document.createElement('span');
           badge.className = 'place-event-now';
-          badge.textContent = 'On now';
+          say(badge, (words) => words.onNow);
           choose.append(badge);
         }
         if (row.note) {
           const note = document.createElement('span');
           note.className = 'event-venue-closed';
-          note.textContent = row.note;
-          choose.title += `. ${row.note}`;
+          put(note, row.note);
           // The space keeps the note apart from the place's name for a screen reader.
           choose.append(' ', note);
         }
+        put(choose, `${row.title}, ${row.time}${row.placeName ? `, ${row.placeName}` : ''}${row.note ? `. ${row.note}` : ''}`, 'title');
         choose.addEventListener('click', () => {
           dialog.close();
           if (row.choose) row.choose();
@@ -216,12 +216,12 @@ export function setUpTodayList<T extends Schedule>(
 
     button.hidden = !picker && shown.length === 0;
     if (dialog.open && button.hidden) dialog.close();
-    else if (focused) ([...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.dataset.key === focused) ?? title).focus();
+    else if (focused) ([...items.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.dataset.key === focused) ?? title).focus();
 
     clearTimeout(timer);
     // Only live lists change on their own as time passes.
     if (isLive) timer = setTimeout(refresh, nextChange(events, now) - now);
-    text.onRefresh?.(shown);
+    list.onRefresh?.(shown);
   }
 
   refresh();
@@ -235,8 +235,9 @@ export function setUpTodayList<T extends Schedule>(
       picker?.sync(resolveViewTime(previewDay, previewTime, Date.now()).headingDay);
       refresh();
       if (picker && dialog.open) {
-        status.textContent =
-          lastShownCount > 0 ? `${title.textContent}. ${lastShownCount} ${lastShownCount === 1 ? 'event' : 'events'}.` : '';
+        const count = lastShownCount;
+        const { headingDay } = resolveViewTime(previewDay, previewTime, Date.now());
+        say(status, (words) => (count ? `${list.heading(headingDay, words)}. ${words.eventCount(count)}.` : ''));
       }
     },
     setTime(time) {
@@ -244,5 +245,6 @@ export function setUpTodayList<T extends Schedule>(
       picker?.sync(resolveViewTime(previewDay, previewTime, Date.now()).headingDay);
       refresh();
     },
+    refresh,
   };
 }

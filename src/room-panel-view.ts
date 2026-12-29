@@ -1,7 +1,7 @@
 import type { Indoor, Point, Room } from './rooms.ts';
 import type { SavedRooms } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
-import { put } from './text.ts';
+import { put, say, type Line } from './text.ts';
 
 export interface RoomPanelTarget {
   building: string;
@@ -21,10 +21,10 @@ export interface RoomPanelOptions {
   signal?: AbortSignal;
 }
 
-function button(label: string, action: () => void) {
+function button(label: Line, action: () => void) {
   const node = document.createElement('button');
   node.type = 'button';
-  node.textContent = label;
+  say(node, label);
   node.addEventListener('click', action);
   return node;
 }
@@ -45,7 +45,7 @@ function diagram(data: Indoor, floorId: string, selected: string) {
     const text = document.createElementNS(ns, 'text');
     text.setAttribute('x', String(x));
     text.setAttribute('y', String(y));
-    text.textContent = label;
+    say(text, (words) => words.inSurvey(label));
     if (active) {
       const ring = document.createElementNS(ns, 'circle');
       ring.setAttribute('cx', String(x));
@@ -75,7 +75,7 @@ function diagram(data: Indoor, floorId: string, selected: string) {
 
 function starButton(saved: SavedRooms, room: Room, { building, name }: RoomPanelTarget, onStar?: () => void) {
   const key = { building, id: room.id };
-  const star = button('', () => {
+  const star = button(() => '', () => {
     if (saved.isSaved(key)) saved.remove(key);
     else saved.save({ ...key, label: room.label, name });
     sync();
@@ -84,8 +84,8 @@ function starButton(saved: SavedRooms, room: Room, { building, name }: RoomPanel
   star.className = 'room-star';
   function sync() {
     const isSaved = saved.isSaved(key);
-    star.textContent = isSaved ? '★ Saved' : '☆ Save room';
-    star.setAttribute('aria-label', isSaved ? `Remove room ${room.label} from My rooms` : `Save room ${room.label} to My rooms`);
+    say(star, (text) => (isSaved ? text.roomSaved : text.saveRoom));
+    say(star, (text) => (isSaved ? text.removeRoomNamed : text.saveRoomNamed)(room.label), 'aria-label');
   }
   sync();
   return star;
@@ -101,16 +101,15 @@ export async function showRoom(
   if (options.signal?.aborted) return;
   const panel = document.createElement('dialog');
   panel.className = 'room-panel';
-  panel.setAttribute('aria-label', match.name);
-  panel.lang = 'en';
+  put(panel, match.name, 'aria-label');
   const header = document.createElement('header');
   const title = document.createElement('h2');
   put(title, match.name);
   const tabs = document.createElement('div');
-  header.append(button('Close', () => panel.close()), title, tabs);
+  header.append(button((text) => text.close, () => panel.close()), title, tabs);
   const body = document.createElement('section');
   body.setAttribute('aria-live', 'polite');
-  body.textContent = 'Loading directions…';
+  body.append(say(document.createElement('p'), (text) => text.loadingDirections));
   panel.append(header, body);
   document.body.append(panel);
   let notifyClose = true;
@@ -135,40 +134,47 @@ export async function showRoom(
     const data: Indoor = await response.json();
     if (!panel.open || options.signal?.aborted) return;
     const target = match.id === undefined ? undefined : data.rooms.find(room => room.id === match.id);
-    const missingNotice = match.id !== undefined && !target
-      ? `Room "${match.id}" was not found in ${match.name}. Choose a room below or close this panel.`
+    const { id: wanted } = match;
+    const missingNotice: Line | undefined = wanted !== undefined && !target
+      ? (text) => text.roomNotFound(wanted, match.name)
       : undefined;
     const initialFloor = target?.floor ?? Object.keys(data.floors)[0];
     if (!initialFloor) throw new Error();
 
-    function render(id: string, selected?: string, notice?: string) {
+    function render(id: string, selected?: string, notice?: Line) {
       const floor = data.floors[id]!;
       for (const control of tabs.querySelectorAll('button')) {
         control.setAttribute('aria-pressed', String(control.dataset.floor === id));
       }
       const heading = document.createElement('h3');
       const room = data.rooms.find(r => r.id === selected);
-      heading.textContent = room ? `${room.label} · ${floor.label}` : floor.label;
+      say(heading, (text) => (room ? `${room.label} · ` : '') + text.inSurvey(floor.label));
       const directions = document.createElement('p');
-      directions.textContent = room ? `Nearest entrance: ${room.entrance}. ${room.directions}` : 'Choose a room for directions.';
+      if (room) {
+        // The survey of the rooms is in English.
+        const route = document.createElement('span');
+        put(route, `${room.entrance}. ${room.directions}`);
+        directions.append(say(document.createElement('span'), (text) => text.nearestEntrance), ' ', route);
+      } else say(directions, (text) => text.chooseRoom);
       const facilities = document.createElement('p');
-      facilities.textContent = [
-        ...floor.facilities.map(f => f.label),
-        ...(floor.absent ?? []).map(kind => `No ${kind} on this floor`),
-      ].join(' · ');
+      const lines = [
+        ...floor.facilities.map(({ label }): Line => (text) => text.inSurvey(label)),
+        ...(floor.absent ?? []).map((kind): Line => (text) => text.noneOnFloor(kind)),
+      ];
+      lines.forEach((line, i) => facilities.append(i ? ' · ' : '', say(document.createElement('span'), line)));
       const items: (Node | string)[] = [heading];
       if (notice) {
         const alert = document.createElement('p');
         alert.className = 'room-not-found';
-        alert.textContent = notice;
+        say(alert, notice);
         items.push(alert);
       }
       if (room && options.savedRooms) items.push(starButton(options.savedRooms, room, match, options.onStar));
       items.push(directions);
       if (room && options.shareUrl) {
         items.push(createLinkControl({
-          buttonText: 'Share room',
-          buttonLabel: `Share a link to ${room.label} in ${match.name}`,
+          buttonText: (text) => text.shareRoom,
+          buttonLabel: (text) => text.shareRoomLink(room.label, match.name),
           title: `${room.label}, ${match.name}`,
           url: () => options.shareUrl!(room.id),
         }));
@@ -177,7 +183,7 @@ export async function showRoom(
       body.replaceChildren(...items);
       const choices = document.createElement('div');
       for (const r of data.rooms.filter(r => r.floor === id)) {
-        const control = button(r.label, () => {
+        const control = button(() => r.label, () => {
           render(id, r.id);
           options.onSelect?.(r.id);
           body.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -187,17 +193,17 @@ export async function showRoom(
       }
       body.append(choices);
       const caption = document.createElement('small');
-      caption.textContent = `Approximate layout · Last confirmed ${floor.checked} · Outline © OpenStreetMap contributors`;
+      say(caption, (text) => text.floorCredit(floor.checked));
       try {
         body.append(diagram(data, id, selected ?? ''), caption);
       } catch {
         // Directions and floor controls stay usable without an SVG diagram.
-        body.append('Diagram unavailable.');
+        body.append(say(document.createElement('p'), (text) => text.noDiagram));
       }
       panel.scrollTop = 0;
     }
     for (const [id, floor] of Object.entries(data.floors)) {
-      const control = button(floor.label, () => {
+      const control = button((text) => text.inSurvey(floor.label), () => {
         const next = target?.floor === id ? target.id : undefined;
         render(id, next);
         options.onSelect?.(next);
@@ -216,6 +222,6 @@ export async function showRoom(
     });
   } catch {
     if (!panel.open || options.signal?.aborted) return;
-    body.textContent = 'Room directions unavailable. Please close this panel and try again.';
+    body.replaceChildren(say(document.createElement('p'), (text) => text.directionsFailed));
   }
 }

@@ -28,7 +28,7 @@ export function pathDetails(tags: Record<string, unknown>) {
   const handrail = describe(tags, 'handrail', handrailSides);
   if (kind !== 'steps' && count == null && ramp === 'Unknown' && handrail === 'Unknown') return;
   const steps = /^[1-9]\d*$/.test(String(count)) ? String(count) : 'Unknown';
-  const title = kind === 'steps' ? 'Stairs' : 'Path';
+  const title: 'Stairs' | 'Path' = kind === 'steps' ? 'Stairs' : 'Path';
   return { osm, title, steps, ramp, handrail };
 }
 

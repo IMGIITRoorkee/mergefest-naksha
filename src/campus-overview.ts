@@ -23,7 +23,7 @@ import { roadGeometry } from './closed-roads.ts';
 import { featureZoom, pointsFrame, projectFeature, type OverviewFrame } from './overview-feature.ts';
 import type { ListedBuilding, ListedPlace, Place } from './places.ts';
 import './campus-overview.css';
-import { langOf } from './text.ts';
+import { langOf, sayName, text, type Line } from './text.ts';
 
 const ns = 'http://www.w3.org/2000/svg';
 // For a building in a list, which has no category. The same as .list-building in style.css.
@@ -166,23 +166,22 @@ export async function mountOverview(
     draw();
   }
 
-  function control(label: string, content: string | SVGSVGElement, action: () => void) {
+  function control(label: Line, content: string | SVGSVGElement, action: () => void) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.setAttribute('aria-label', label);
-    button.title = label;
+    sayName(button, label);
     button.append(content);
     button.addEventListener('click', action);
     panel.append(button);
     return button;
   }
-  const plus = control('Zoom in', '+', () => {
+  const plus = control((words) => words.zoomIn, '+', () => {
     autoFit = false;
     zoom *= 2;
     if (zoom === 2) focusSelection();
     else draw();
   });
-  const minus = control('Zoom out', '−', () => { autoFit = false; zoom /= 2; draw(); });
+  const minus = control((words) => words.zoomOut, '−', () => { autoFit = false; zoom /= 2; draw(); });
   const fitIcon = document.createElementNS(ns, 'svg');
   fitIcon.setAttribute('viewBox', '0 0 24 24');
   fitIcon.setAttribute('width', '20');
@@ -194,12 +193,13 @@ export async function mountOverview(
   corners.setAttribute('stroke', 'currentColor');
   corners.setAttribute('stroke-width', '2');
   fitIcon.append(corners);
-  control('Show whole campus', fitIcon, () => {
+  control((words) => words.wholeCampus, fitIcon, () => {
     autoFit = false;
     zoom = 1;
     draw();
   });
 
+  let namePin: (() => void) | undefined;
   let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
   // The SVG handles taps and pans via pointer events. A native fling here can
   // swallow the next tap on a control in Chrome, even with touch-action: none.
@@ -246,7 +246,7 @@ export async function mountOverview(
         const group = document.createElementNS(ns, 'g');
         group.classList.toggle('selected', road === selected);
         const title = document.createElementNS(ns, 'title');
-        title.textContent = road.title;
+        nameDot(title, road.title);
         group.append(title);
         const path = document.createElementNS(ns, 'path');
         path.setAttribute('d', projectFeature(roadGeometry(road)).paths[0]!);
@@ -287,7 +287,9 @@ export async function mountOverview(
           core.setAttribute('cy', '-20');
           core.setAttribute('r', '4');
           const title = document.createElementNS(ns, 'title');
-          title.textContent = selection.name ?? 'Dropped pin';
+          const { name } = selection;
+          namePin = () => nameDot(title, name ?? text().droppedPin);
+          namePin();
           pinGroup.append(title, shape, core);
           if (scale > 0) {
             pinGroup.setAttribute('transform', `translate(${x} ${y}) scale(${1 / scale})`);
@@ -354,6 +356,7 @@ export async function mountOverview(
       for (const { place, title } of dotTitles) {
         nameDot(title, getPlaceName(place));
       }
+      namePin?.();
     },
     setDropMode(active) {
       dropMode = active;
