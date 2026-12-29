@@ -105,6 +105,9 @@ export function setUpPlaceSearch(
     showAllOnMap!.show(found, query);
   }
 
+  /** Whether the results on screen follow the live clock. */
+  let shownLive = false;
+
   function eventViewTime(): ViewTime {
     return events?.getViewTime?.() ?? resolveViewTime(null, null, Date.now());
   }
@@ -113,7 +116,9 @@ export function setUpPlaceSearch(
     if (!events) return [];
     const view = eventViewTime();
     const at = view.now ?? istMidnight(view.day);
-    return findEvents(events.all, input.value, at, { allowTypos, keepId: keep?.replace(EVENT_ROW, '') })
+    // A highlighted event stays when it ends on the live clock, but not when the time shown changes.
+    const keepId = shownLive && view.isLive ? keep?.replace(EVENT_ROW, '') : undefined;
+    return findEvents(events.all, input.value, at, { allowTypos, keepId })
       .map((event) => {
         const venue = places.find((place) => place.properties.id === event.place);
         return {
@@ -130,6 +135,7 @@ export function setUpPlaceSearch(
   /** Redraws when the next event in the results ends. */
   function watchEventEnds(): void {
     const view = eventViewTime();
+    shownLive = view.isLive;
     if (!view.isLive) return;
     const now = view.now ?? Date.now();
     const ends = matches.flatMap(({ end }) => (end && end > now ? [end - now] : []));

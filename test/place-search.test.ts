@@ -823,3 +823,63 @@ test('event auto-expiry timers are suppressed during ?time= and ?date= previews 
   t.mock.timers.tick(10 * 60_000);
   assert.deepEqual(shown(), []);
 });
+
+test('a highlighted event leaves the results when the time shown moves past its end', (t) => {
+  const liveNow = Date.parse('2026-12-25T10:30+05:30');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: liveNow });
+  let previewDay: string | null = null;
+  let previewTime: number | null = null;
+  const { input, list, refresh, cleanup } = createSearchFixture(undefined, samplePlaces, undefined, undefined, undefined, {
+    all: [
+      workshop('today', 'Quiz prelims', '2026-12-25T10:00', '2026-12-25T10:40'),
+      workshop('later', 'Quiz finals', '2026-12-28T10:00', '2026-12-28T12:00'),
+    ],
+    choose() {},
+    getViewTime: () => resolveViewTime(previewDay, previewTime, Date.now()),
+  });
+  t.after(cleanup);
+  const shown = () => list.children[0]!.children.slice(1).map((row) => row.id.replace('event-result-', ''));
+  const highlightToday = () => {
+    input.value = 'quiz';
+    input.dispatch('input');
+    input.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(input.attributes.get('aria-activedescendant'), 'event-result-today');
+  };
+
+  // Live to a later ?time=.
+  highlightToday();
+  previewTime = Date.parse('2026-12-25T13:00+05:30');
+  refresh();
+  assert.deepEqual(shown(), ['later']);
+  assert.equal(input.attributes.get('aria-activedescendant'), undefined);
+
+  // One ?time= to another.
+  previewTime = liveNow;
+  highlightToday();
+  previewTime = Date.parse('2026-12-25T13:00+05:30');
+  refresh();
+  assert.deepEqual(shown(), ['later']);
+
+  // To a later ?date=.
+  previewTime = liveNow;
+  highlightToday();
+  previewTime = null;
+  previewDay = '2026-12-26';
+  refresh();
+  assert.deepEqual(shown(), ['later']);
+
+  // A preview back to the live clock, after the event has really ended.
+  previewDay = '2026-12-25';
+  highlightToday();
+  t.mock.timers.setTime(Date.parse('2026-12-25T11:00+05:30'));
+  previewDay = null;
+  refresh();
+  assert.deepEqual(shown(), ['later']);
+
+  // On the live clock throughout, the highlighted event still stays when it ends.
+  t.mock.timers.setTime(liveNow);
+  highlightToday();
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(shown(), ['today', 'later']);
+  assert.equal(input.attributes.get('aria-activedescendant'), 'event-result-today');
+});
