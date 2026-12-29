@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import tourData from '../data/tour.json';
 import { moveMap } from './move-map.ts';
+import { say } from './text.ts';
 import type { Place } from './places.ts';
 import { freeArea, freeAreaOffset } from './tour-camera.ts';
 
@@ -98,12 +99,17 @@ export function setUpTour({
   const tourCovers = new ResizeObserver(reframeTourStop);
   tourCovers.observe(mapTools);
   tourCovers.observe(tour);
+  /** "Stop 2 of 8", for the stop that's on now. */
+  function sayPosition(key: 'tourAt' | 'tourPausedAt' | 'tourStoppedAt'): void {
+    const stop = tourIndex + 1;
+    say(tourPosition, (text) => text[key](stop, tourStops.length));
+  }
   function showTourStop(animate = true): void {
     const stop = tourStops[tourIndex]!;
-    tourTitle.textContent = stop.title;
-    tourDescription.textContent = stop.description;
+    say(tourTitle, (text) => (text.lang === 'hi' ? stop.title_hi : stop.title));
+    say(tourDescription, (text) => (text.lang === 'hi' ? stop.description_hi : stop.description));
     tourDescription.scrollTop = 0;
-    tourPosition.textContent = `Stop ${tourIndex + 1} of ${tourStops.length}`;
+    sayPosition('tourAt');
     placeTourCard();
     const legendCard = document.querySelector<HTMLElement>('body > .legend-card');
     if (legendCard) tourCovers.observe(legendCard);
@@ -130,7 +136,7 @@ export function setUpTour({
     window.clearInterval(tourRotation);
     cancelTourMove?.();
     map.stop();
-    tourPosition.textContent = `Stopped. Stop ${tourIndex + 1} of ${tourStops.length}`;
+    sayPosition('tourStoppedAt');
   }
   function pauseTour(): void {
     tourPlaying = false;
@@ -138,7 +144,7 @@ export function setUpTour({
     window.clearInterval(tourRotation);
     cancelTourMove?.();
     map.stop();
-    tourPosition.textContent = `Paused. Stop ${tourIndex + 1} of ${tourStops.length}`;
+    sayPosition('tourPausedAt');
   }
   function playTour(): void {
     window.clearTimeout(tourTimer);
