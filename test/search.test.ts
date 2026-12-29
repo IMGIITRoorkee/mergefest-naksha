@@ -12,7 +12,6 @@ const ids = (query: string) => findPlaces(features, query).map((place) => place.
 test('finds the campus nicknames, ignoring case, dots and spaces', () => {
   const examples = [
     [' m.B. ', 'main-building'],
-    ['L H C', 'lecture-hall-complex'],
     ['New LHC', 'apj-abdul-kalam-block'],
     ['APJ Block', 'apj-abdul-kalam-block'],
     ['mgcl', 'central-library'],
@@ -23,6 +22,10 @@ test('finds the campus nicknames, ignoring case, dots and spaces', () => {
   for (const [query, id] of examples) {
     assert.deepEqual(ids(query), [id]);
   }
+});
+
+test('a nickname finds its building before the e-rickshaw stand named after it', () => {
+  assert.deepEqual(ids('L H C'), ['lecture-hall-complex', 'lhc-e-rickshaw-stand']);
 });
 
 test('matches a name from the start of any word', () => {
