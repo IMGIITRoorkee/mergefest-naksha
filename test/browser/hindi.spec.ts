@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchLanguage, toggle, withoutMap, wrongLanguage } from './hindi-page.ts';
 
 test.use({ viewport: { width: 390, height: 800 } });
 
@@ -19,35 +20,6 @@ test.beforeEach(async ({ context, baseURL }) => {
     }
     return route.continue();
   });
-});
-
-async function withoutMap(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const canvas = HTMLCanvasElement.prototype;
-    canvas.getContext = new Proxy(canvas.getContext, {
-      apply: (getContext, element, args) => args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
-    });
-  });
-}
-
-const toggle = (page: Page) => page.locator('#lang-toggle');
-/** Pressed from a script, as opening More would cover the popup and move the focus. */
-const switchLanguage = (page: Page) => toggle(page).evaluate((button: HTMLButtonElement) => button.click());
-
-/** Visible words and labels whose `lang`, set on them or around them, isn't the language they're in. */
-const wrongLanguage = (page: Page) => page.evaluate(() => {
-  const wrong: string[] = [];
-  const check = (words: string | null | undefined, element: Element) => {
-    if (!words || !/\p{L}{2}/u.test(words)) return;
-    const lang = /[\u0900-\u097f]/.test(words) ? 'hi' : 'en';
-    if (element.closest('[lang]')!.getAttribute('lang') !== lang) wrong.push(words.trim());
-  };
-  for (const element of document.body.querySelectorAll('*')) {
-    if (!element.checkVisibility() || element.closest('svg, script, style')) continue;
-    check(element.getAttribute('aria-label'), element);
-    for (const node of element.childNodes) if (node.nodeType === Node.TEXT_NODE) check(node.textContent, element);
-  }
-  return wrong;
 });
 
 for (const view of ['map', 'text view'] as const) {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
+import { cutOff, switchLanguage, wrongLanguage } from './hindi-page.ts';
 
 const saturday = '2026-12-19';
 const sunday = '2026-12-20';
@@ -307,5 +308,55 @@ for (const view of ['map', 'directory'] as const) {
     await page.goto(`${url}#event=afternoon`);
     await expect(details.getByRole('heading', { name: 'Shared event' })).toBeVisible();
     await expect(details.locator('.place-events')).toContainText(part);
+  });
+}
+
+for (const view of ['map', 'directory'] as const) {
+  test(`events and closures change language while their list is open in the ${view}`, async ({ page }) => {
+    const repairs = { title: 'Repairs', reason: 'Test closure', place: library, start: `${friday.toISOString()}`, end: `${saturday}T14:30+05:30` };
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openWith(page, view, events, [repairs]);
+    await page.clock.setFixedTime(new Date(`${saturday}T10:30:00+05:30`));
+    await page.goto(url);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+    const press = (selector: string) => page.locator(selector).evaluate((button: HTMLElement) => button.click());
+
+    await press('#today-button');
+    const list = page.locator('#today-list');
+    const rows = list.locator('li');
+    await expect(rows).toHaveCount(3);
+    const english = await list.innerText();
+    // A date that is picked but not shown yet.
+    const date = list.locator('input[type="date"]');
+    await date.fill(sunday);
+    await rows.first().getByRole('button').first().focus();
+
+    await switchLanguage(page);
+    await expect(list.getByRole('heading')).toHaveText('आज के कार्यक्रम');
+    await expect(date).toHaveValue(sunday);
+    await expect(rows.first().getByRole('button').first()).toBeFocused();
+    // The title is as the organisers wrote it.
+    await expect(rows.first().locator('strong')).toHaveText('Printmaking');
+    await expect(rows.first().locator('strong')).toHaveAttribute('lang', 'en');
+    await expect(rows.first()).toContainText('महात्मा गाँधी केन्द्रीय पुस्तकालय');
+    expect(await wrongLanguage(page)).toEqual([]);
+    expect(await cutOff(page, '#today-list')).toEqual([]);
+    await switchLanguage(page);
+    await expect(list.getByRole('heading')).toHaveText("What's on today");
+    expect(await list.innerText()).toBe(english);
+    await page.keyboard.press('Escape');
+
+    await press('#closed-button');
+    const closed = page.locator('#closed-list');
+    await expect(closed.locator('li')).toHaveCount(1);
+    await switchLanguage(page);
+    await expect(closed.getByRole('heading')).toHaveText(/[\u0900-\u097f]/);
+    expect(await wrongLanguage(page)).toEqual([]);
+    expect(await cutOff(page, '#closed-list')).toEqual([]);
+    await closed.locator('li button').first().click();
+    const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
+    await expect(details.locator('.place-events')).toBeVisible();
+    await expect(details.locator('.place-closed')).toContainText('दोपहर 2:30 बजे तक बंद');
+    expect(await wrongLanguage(page)).toEqual([]);
   });
 }
