@@ -29,7 +29,7 @@ import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
-import { closedText, closureRows, isClosedAt, type Closure, type RoadClosure } from './closures.ts';
+import { closedText, closureRows, isClosedAt, plannedNote, type Closure, type RoadClosure } from './closures.ts';
 import { placeStatus } from './place-status.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
@@ -282,6 +282,8 @@ const redrawEvents = () => {
 };
 const eventWatch = watchEvents(events, previewDay, redrawEvents, chosenTime?.getTime() ?? null);
 let shownClosures: Closure[] = [];
+// Closures on the days after the one shown. They aren't drawn as closed.
+let comingUpClosures: Closure[] = [];
 let activeRoads: RoadClosure[] = [];
 let openRoad: { road: RoadClosure; close: () => void } | undefined;
 let renderRoads: OverviewControls['roads'] | undefined;
@@ -289,8 +291,8 @@ let renderRoads: OverviewControls['roads'] | undefined;
 function refreshRoads(): void {
   const selected = openRoad?.road;
   const view = currentViewTime();
-  const roads = shownClosures.filter((c): c is RoadClosure =>
-    !!c.line && (view.now === null || c === selected || isOnNow(c, view.now)));
+  const roads = [...shownClosures, ...comingUpClosures].filter((c): c is RoadClosure =>
+    !!c.line && (c === selected || (shownClosures.includes(c) && (view.now === null || isOnNow(c, view.now)))));
   activeRoads = roads;
   renderRoads?.(roads, selected);
 }
@@ -1475,9 +1477,11 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
     (place) => select(place, closedButton), {
       ...closedText,
       rows: (shown, places, now) => closureRows(shown, places, now, getPlaceName, selectRoad),
-      onRefresh(shown) {
+      comingUpRows: (comingUp, places) => closureRows(comingUp, places, null, getPlaceName, selectRoad, plannedNote),
+      onRefresh(shown, comingUp) {
         shownClosures = shown;
-        if (openRoad && !shown.includes(openRoad.road)) openRoad.close();
+        comingUpClosures = comingUp;
+        if (openRoad && !shown.includes(openRoad.road) && !comingUp.includes(openRoad.road)) openRoad.close();
         refreshRoads();
         redrawEvents();
       },
@@ -3783,10 +3787,12 @@ function openPlaceIds(at: Date): string[] {
     .filter((id) => !isClosedNow(id, at.getTime()));
 }
 
-/** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
+/** The note that a place is closed on the day shown or will be in the next few days, or nothing. */
 function placeClosedNote(place: Place): HTMLElement | undefined {
-  const here = shownClosures.filter(c => c.place === place.properties.id);
-  return here.length ? closureNote(here, currentViewTime().now) : undefined;
+  const isHere = (closure: Closure) => closure.place === place.properties.id;
+  const here = shownClosures.filter(isHere);
+  const comingUp = comingUpClosures.filter(isHere);
+  return here.length || comingUp.length ? closureNote(here, currentViewTime().now, comingUp) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */
