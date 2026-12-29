@@ -4,6 +4,9 @@ import { describe, it } from 'node:test';
 import { displayPlaceName, placeLabelTextField, type Language } from '../src/i18n.ts';
 import type { PlaceCollection } from '../src/places.ts';
 import { setUpPrint } from '../src/print.ts';
+import { useText } from '../src/text.ts';
+import { en } from '../src/text-en.ts';
+import { hi } from '../src/text-hi.ts';
 
 class FakeText {
   data: string;
@@ -26,6 +29,7 @@ class FakeElement {
   open = false;
   scrollTop = 0;
   offsetHeight = 100;
+  dataset: Record<string, string> = {};
   style = { setProperty() {} };
   children: (FakeElement | FakeText)[] = [];
   parentElement: FakeElement | null = null;
@@ -97,7 +101,13 @@ class FakeElement {
     this.open = false;
   }
 
+  // A device with a Hindi font draws क्ष narrower than its two letters.
+  getContext() {
+    return { measureText: (text: string) => ({ width: text === 'क्ष' ? 10 : 20 }) };
+  }
+
   private matches(selector: string): boolean {
+    if (selector === '*') return true;
     if (selector.startsWith('.')) return this.className.split(/\s+/).includes(selector.slice(1));
     return this.tagName === selector.toLowerCase();
   }
@@ -174,6 +184,7 @@ describe('Hindi place names on map labels and Print UI', () => {
       body,
       createElement: (tag: string) => new FakeElement(tag),
       createTextNode: (text: string) => new FakeText(text),
+      querySelectorAll: () => body.querySelectorAll('*'),
       querySelector: (selector: string) => (selector === '#print-picker' ? dialog : body.querySelector(selector)),
     } as unknown as Document;
 
@@ -197,6 +208,7 @@ describe('Hindi place names on map labels and Print UI', () => {
 
       // 2. Switch to Hindi and reopen picker
       lang = 'hi';
+      useText(hi);
       button.click();
       const hiOptions = optionTexts();
       assert.equal(hiOptions.includes('दीक्षान्त भवन'), true);
@@ -217,10 +229,12 @@ describe('Hindi place names on map labels and Print UI', () => {
 
       // 4. Switch back to English and trigger browser beforeprint: labels update in place while keeping the 2-place map
       lang = 'en';
+      useText(en);
       for (const fn of winListeners.get('beforeprint') ?? []) fn();
       assert.deepEqual(printedRows(), ['1. Convocation Hall', '2. Cafe Coffee Day']);
       assert.equal(body.querySelectorAll('.print-sheet .print-map svg').length, 1);
     } finally {
+      useText(en);
       globalThis.window = prevWindow;
       globalThis.document = prevDocument;
       globalThis.location = prevLocation;

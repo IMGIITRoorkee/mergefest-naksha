@@ -94,9 +94,14 @@
   break-inside: avoid;
 }
 
+.print-no-font,
 .print-no-background {
   margin: 0 0 2mm;
   font-size: 8.5pt;
+}
+
+.print-no-font:empty {
+  display: none;
 }
 
 .print-footer {

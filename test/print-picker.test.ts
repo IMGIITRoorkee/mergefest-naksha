@@ -59,6 +59,8 @@ class FakeElement {
     this.listeners.set(type, list);
   }
 
+  setAttribute(): void {}
+
   dispatch(type: string, event: { target?: unknown } = {}): void {
     for (const fn of this.listeners.get(type) ?? []) fn(event);
     this.parentElement?.dispatch(type, event);

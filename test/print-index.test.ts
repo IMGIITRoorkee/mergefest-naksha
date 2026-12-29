@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Category } from '../src/categories.ts';
 import type { ListedBuilding, Place } from '../src/places.ts';
-import { numberPlaces, numberSelectedPlaces } from '../src/print-index.ts';
+import { numberPlaces, numberSelectedPlaces, type NumberedGroup } from '../src/print-index.ts';
+import { en } from '../src/text-en.ts';
 
 function place(name: string, category: Category): Place {
   return {
@@ -23,7 +24,7 @@ test('selection skips empty categories and renumbers in index order without chan
     place('Office', 'services'), place('LHC', 'academic')];
   const original = structuredClone(places);
   const groups = numberSelectedPlaces(places, new Set(['pool', 'library', 'lhc']));
-  assert.deepEqual(groups.map((group) => group.label), ['Academic', 'Sports']);
+  assert.deepEqual(groups.map((group) => group.label(en)), ['Academic', 'Sports']);
   assert.deepEqual(groups.flatMap((group) => group.places.map(({ number, place }) => [number, place.properties.id])),
     [[1, 'lhc'], [2, 'library'], [3, 'pool']]);
   assert.deepEqual(places, original);
@@ -33,10 +34,11 @@ test('empty, single and full selections are independent across prints', () => {
   const pool = place('Pool', 'sports');
   const places = [place('Library', 'academic'), pool];
   assert.deepEqual(numberSelectedPlaces(places, new Set()), []);
-  assert.deepEqual(numberSelectedPlaces(places, new Set(['pool'])), [
+  const words = (groups: NumberedGroup[]) => groups.map(({ label, places }) => ({ label: label(en), places }));
+  assert.deepEqual(words(numberSelectedPlaces(places, new Set(['pool']))), [
     { label: 'Sports', places: [{ number: 1, place: pool }] },
   ]);
-  assert.deepEqual(numberSelectedPlaces(places, new Set(['pool', 'library'])), numberPlaces(places));
+  assert.deepEqual(words(numberSelectedPlaces(places, new Set(['pool', 'library']))), words(numberPlaces(places)));
 });
 
 test('buildings outside the directory are numbered last, under their own heading', () => {
@@ -48,7 +50,7 @@ test('buildings outside the directory are numbered last, under their own heading
   };
   const places = [block, place('Pool', 'sports'), place('Library', 'academic')];
   const groups = numberSelectedPlaces(places, new Set(['pool', 'building/way/12']));
-  assert.deepEqual(groups.map(({ label, places }) => [label, ...places.map(({ number, place }) => `${number}. ${place.properties.name}`)]), [
+  assert.deepEqual(groups.map(({ label, places }) => [label(en), ...places.map(({ number, place }) => `${number}. ${place.properties.name}`)]), [
     ['Sports', '1. Pool'],
     ['Other buildings', '2. Bose Block'],
   ]);
