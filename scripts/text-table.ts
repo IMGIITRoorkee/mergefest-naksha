@@ -17,6 +17,7 @@ const each = <T>(items: T[]) => items.map((item): [T] => [item]);
 /** What to fill in for the lines that take a name, number or time. A new line needs an example here. */
 const EXAMPLES: { [K in keyof Lines]: (text: Text) => Example<K>[] } = {
   closedPlaces: () => [[2]],
+  plannedClosures: () => [[2]],
   previewing: (text) => [[text.moment(TIME)]],
   showingOpenAt: (text) => [[text.moment(TIME)]],
   leftOutToday: () => [['Diwali']],

@@ -80,6 +80,9 @@ Use `data/closures.json` for a temporary closure. Check the location and dates w
 office or the notice. Give each entry exactly one of `place` (a place ID from `places.geojson`)
 or `line` (the closed stretch of a road or path). A line leaves nearby places open as usual.
 
+Add a closure as soon as it's announced. For the seven days before it starts, Naksha lists it under
+"Coming up" and on the place, without marking anything as closed yet.
+
 Use a readable `title` identifying the place or stretch, a `reason`, and `start` and `end` in
 Roorkee time with the `+05:30` offset. An optional notice `url` must start with `https://`.
 Both entries below are examples.
