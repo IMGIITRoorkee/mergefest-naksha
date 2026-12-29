@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>QR cards · Naksha</title>
+    <title data-text="qrCardsTitle">QR cards · Naksha</title>
     <meta name="description" content="Printable QR cards that open Naksha, the IIT Roorkee campus map, on each place." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -23,40 +23,41 @@
   <body>
     <header>
       <div class="cards-topbar">
-        <a href="./">Back to the map</a>
+        <a href="./" data-text="backToMap">Back to the map</a>
         <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
       </div>
-      <h1>QR cards</h1>
-      <p id="cards-intro">Stick a card on a building, and anyone who scans it sees that building on the map.</p>
-      <p id="cards-printing">Print the PDF at 100% (“Actual size”), so each QR code comes out 3 cm wide. Then cut along the grey lines.</p>
+      <h1 data-text="qrCards">QR cards</h1>
+      <p id="cards-intro" data-text="cardsIntro">Stick a card on a building, and anyone who scans it sees that building on the map.</p>
+      <p id="cards-printing" data-text="cardsPrinting">Print the PDF at 100% (“Actual size”), so each QR code comes out 3 cm wide. Then cut along the grey lines.</p>
       <div class="download-all">
-        <button type="button" id="all-pdf">All as PDF</button>
-        <button type="button" id="all-png">All as PNG</button>
+        <button type="button" id="all-pdf"></button>
+        <button type="button" id="all-png"></button>
       </div>
+      <p id="cards-no-font" lang="en" role="status" hidden></p>
       <p id="download-status" role="status"></p>
     </header>
     <main>
       <div class="card-filters">
         <div class="card-filter-field card-filter-search">
-          <label for="card-search">Find a card</label>
-          <input id="card-search" type="search" autocomplete="off" spellcheck="false" placeholder="Name or nickname" />
+          <label for="card-search" data-text="findCard">Find a card</label>
+          <input id="card-search" type="search" autocomplete="off" spellcheck="false" placeholder="Name or nickname" data-placeholder="searchHint" />
         </div>
         <div class="card-filter-field card-filter-category">
-          <label for="card-category">Category</label>
+          <label for="card-category" data-text="oneCategory">Category</label>
           <select id="card-category">
-            <option value="">All categories</option>
+            <option value="" data-text="allCategories">All categories</option>
           </select>
         </div>
         <div class="card-filter-field card-filter-list" id="card-list-field" hidden>
-          <label for="card-list">Saved list</label>
+          <label for="card-list" data-text="savedList">Saved list</label>
           <select id="card-list">
-            <option value="">All places</option>
+            <option value="" data-text="allPlaces">All places</option>
           </select>
         </div>
       </div>
       <div id="card-list-banner" class="card-list-banner" role="status" hidden>
         <span id="card-list-text"></span>
-        <button type="button" id="card-list-clear">Show all places</button>
+        <button type="button" id="card-list-clear" data-text="showAllPlaces">Show all places</button>
       </div>
       <p id="card-count" role="status"></p>
       <ul id="cards"></ul>

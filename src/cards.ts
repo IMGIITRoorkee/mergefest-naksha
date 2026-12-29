@@ -2,9 +2,10 @@
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { cardPng, cardsPdf, cardsZip } from './card-files.ts';
-import { CATEGORIES, isCategory } from './categories.ts';
+import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { drawCard, waitForDevanagariFont } from './draw-card.ts';
 import { pinFromHash } from './dropped-pin.ts';
+import { canDraw } from './hindi-font.ts';
 import { displayPlaceName, readLanguage, saveLanguage, type Language } from './i18n.ts';
 import { LIST_HASH_PREFIX, listLinkProblem, resolveListLink } from './list-link.ts';
 import { registerOfflineSw } from './offline.ts';
@@ -16,6 +17,8 @@ import {
   bulkDownloadState, cardListNoticeText, filterCardPlaces, partitionCardListIds, placeCard, type Card,
 } from './qr-card.ts';
 import { openNamedPlaceLists } from './saved-places.ts';
+import { put, say, useText, type Line } from './text.ts';
+import { en } from './text-en.ts';
 import './cards.css';
 
 /** Pixels per millimetre for the cards shown on the page. Smaller than the downloads, to save memory on phones. */
@@ -43,14 +46,17 @@ const status = document.querySelector<HTMLElement>('#download-status')!;
 const allPng = document.querySelector<HTMLButtonElement>('#all-png')!;
 const allPdf = document.querySelector<HTMLButtonElement>('#all-pdf')!;
 
-for (const [key, { label }] of Object.entries(CATEGORIES)) {
+for (const key of Object.keys(CATEGORIES) as Category[]) {
   const option = document.createElement('option');
   option.value = key;
-  option.textContent = label;
+  say(option, (text) => text.category(key));
   categorySelect.append(option);
 }
 
-let currentLang: Language = readLanguage();
+const noFont = document.querySelector<HTMLElement>('#cards-no-font')!;
+
+let currentLang: Language = 'en';
+let wantedLang: Language = readLanguage();
 let visiblePlaces: Place[] = [];
 let activeListIds: Set<string> | undefined;
 let busy = false;
@@ -64,27 +70,22 @@ function clearListHash(): void {
   if (hasListHash()) history.replaceState(null, '', window.location.pathname + window.location.search);
 }
 
-function setListBanner(message: string | undefined): void {
-  if (!message) {
-    listText.textContent = '';
-    listBanner.hidden = true;
-    return;
-  }
-  listText.textContent = message;
-  listBanner.hidden = false;
+function setListBanner(message: Line | undefined): void {
+  say(listText, message ?? (() => ''));
+  listBanner.hidden = !message;
 }
 
 function refreshSavedListOptions(selectedId = listSelect.value): void {
   const saved = namedLists.all();
   const defaultOption = document.createElement('option');
   defaultOption.value = '';
-  defaultOption.textContent = 'All places';
+  say(defaultOption, (text) => text.allPlaces);
   listSelect.replaceChildren(
     defaultOption,
     ...saved.map((entry) => {
       const option = document.createElement('option');
       option.value = entry.id;
-      option.textContent = entry.name;
+      put(option, entry.name);
       return option;
     }),
   );
@@ -104,14 +105,13 @@ function applyListFromHash(): boolean {
   const partitioned = partitionCardListIds(link.list.placeIds, places, resolvePlace);
   const skipped = link.list.skipped + partitioned.skipped;
   activeListIds = new Set(partitioned.placeIds);
-  setListBanner(
-    cardListNoticeText({
-      name: link.list.name,
-      cardCount: partitioned.placeIds.length,
-      omittedBuildings: partitioned.omittedBuildings,
-      skipped,
-    }),
-  );
+  const notice = {
+    name: link.list.name,
+    cardCount: partitioned.placeIds.length,
+    omittedBuildings: partitioned.omittedBuildings,
+    skipped,
+  };
+  setListBanner((text) => cardListNoticeText(notice, text));
   return true;
 }
 
@@ -131,33 +131,50 @@ function applySavedList(listId: string): void {
   clearListHash();
   const partitioned = partitionCardListIds(selected.placeIds, places, resolvePlace);
   activeListIds = new Set(partitioned.placeIds);
-  setListBanner(
-    cardListNoticeText({
-      name: selected.name,
-      cardCount: partitioned.placeIds.length,
-      omittedBuildings: partitioned.omittedBuildings,
-      skipped: partitioned.skipped,
-    }),
-  );
+  const notice = {
+    name: selected.name,
+    cardCount: partitioned.placeIds.length,
+    omittedBuildings: partitioned.omittedBuildings,
+    skipped: partitioned.skipped,
+  };
+  setListBanner((text) => cardListNoticeText(notice, text));
 }
 
+/** A place's card has its Hindi name only if this device can draw it. */
 function cardFor(place: Place, lang: Language): Card {
-  return placeCard(place, displayPlaceName(place, lang));
+  return placeCard(place, displayPlaceName(place, canDraw(lang) ? lang : 'en'));
 }
 
-function syncLanguageUi(lang: Language, persist = false): void {
+/** Changes the words on the page and the names on the cards. The Hindi loads on first use. */
+async function setLanguage(lang: Language): Promise<void> {
+  wantedLang = lang;
+  let next = en;
+  if (lang === 'hi') {
+    try {
+      next = (await import('./text-hi.ts')).hi;
+    } catch {
+      if (wantedLang !== lang) return;
+      wantedLang = currentLang;
+      say(status, (text) => text.hindiFailed);
+      return redrawCards(currentLang);
+    }
+  }
+  if (wantedLang !== lang) return;
   currentLang = lang;
   document.documentElement.lang = lang;
-  langToggle.textContent = lang === 'hi' ? 'English' : 'हिन्दी';
-  langToggle.setAttribute('aria-label', lang === 'hi' ? 'Switch language to English' : 'भाषा हिन्दी में बदलें');
-  if (persist) saveLanguage(lang);
+  useText(next);
+  noFont.textContent = canDraw(lang) ? '' : en.noHindiFont;
+  noFont.hidden = canDraw(lang);
+  redrawCards(lang);
 }
 
-function makeCardCanvas(card: Card): HTMLCanvasElement {
-  const canvas = drawCard(card, PREVIEW_SCALE);
+function makeCardCanvas(card: Card, place: Place): HTMLCanvasElement {
+  return nameCanvas(drawCard(card, PREVIEW_SCALE), place);
+}
+
+function nameCanvas(canvas: HTMLCanvasElement, place: Place): HTMLCanvasElement {
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', `QR card for ${card.name}`);
-  return canvas;
+  return say(canvas, (text) => text.cardFor(displayPlaceName(place, text.lang)), 'aria-label');
 }
 
 export type Download = typeof download;
@@ -166,7 +183,7 @@ export type Download = typeof download;
 async function download(name: string, make: () => Blob | Promise<Blob>): Promise<void> {
   if (busy) return;
   busy = true;
-  status.textContent = `Making ${name}…`;
+  say(status, (text) => text.makingFile(name));
   // Lets the message appear before drawing keeps the page busy.
   await new Promise((resolve) => setTimeout(resolve, 50));
   try {
@@ -176,20 +193,20 @@ async function download(name: string, make: () => Blob | Promise<Blob>): Promise
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    status.textContent = `${name} is ready.`;
+    say(status, (text) => text.fileReady(name));
   } catch (error) {
     console.error(error);
-    status.textContent = `Couldn't make ${name}. Check your connection and try again.`;
+    say(status, (text) => text.fileFailed(name));
   } finally {
     busy = false;
   }
 }
 
-function downloadButton(text: string, label: string, onClick: () => void): HTMLButtonElement {
+function downloadButton(name: string, label: Line, onClick: () => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = text;
-  button.setAttribute('aria-label', label);
+  put(button, name);
+  say(button, label, 'aria-label');
   button.addEventListener('click', onClick);
   return button;
 }
@@ -197,8 +214,6 @@ function downloadButton(text: string, label: string, onClick: () => void): HTMLB
 interface CardItem {
   item: HTMLLIElement;
   canvas: HTMLCanvasElement;
-  pngButton: HTMLButtonElement;
-  pdfButton: HTMLButtonElement;
 }
 
 const items = new Map<string, CardItem>();
@@ -206,26 +221,19 @@ const items = new Map<string, CardItem>();
 const pin = pinFromHash(location.hash);
 for (const place of pin ? [] : places) {
   const { id } = place.properties;
-  const displayName = displayPlaceName(place, currentLang);
   const item = document.createElement('li');
-  const canvas =
-    currentLang === 'hi'
-      ? document.createElement('canvas')
-      : makeCardCanvas(cardFor(place, currentLang));
-  if (currentLang === 'hi') {
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `QR card for ${displayName}`);
-  }
+  // In Hindi the cards are drawn once the Hindi is here.
+  const canvas = wantedLang === 'hi' ? nameCanvas(document.createElement('canvas'), place) : makeCardCanvas(cardFor(place, 'en'), place);
   const actions = document.createElement('div');
   actions.className = 'card-actions';
-  const pngButton = downloadButton('PNG', `PNG of the card for ${displayName}`, () => {
+  const pngButton = downloadButton('PNG', (text) => text.pngFor(displayPlaceName(place, text.lang)), () => {
     const lang = currentLang;
     void download(`naksha-${id}.png`, async () => {
       if (lang === 'hi') await waitForDevanagariFont();
       return cardPng(cardFor(place, lang));
     });
   });
-  const pdfButton = downloadButton('PDF', `PDF of the card for ${displayName}`, () => {
+  const pdfButton = downloadButton('PDF', (text) => text.pdfFor(displayPlaceName(place, text.lang)), () => {
     const lang = currentLang;
     void download(`naksha-${id}.pdf`, async () => {
       if (lang === 'hi') await waitForDevanagariFont();
@@ -234,7 +242,7 @@ for (const place of pin ? [] : places) {
   });
   actions.append(pngButton, pdfButton);
   item.append(canvas, actions);
-  items.set(id, { item, canvas, pngButton, pdfButton });
+  items.set(id, { item, canvas });
   list.append(item);
 }
 
@@ -244,12 +252,9 @@ async function renderCards(lang: Language): Promise<void> {
   if (token !== renderToken) return;
   for (const place of places) {
     const entry = items.get(place.properties.id)!;
-    const card = cardFor(place, lang);
-    const nextCanvas = makeCardCanvas(card);
+    const nextCanvas = makeCardCanvas(cardFor(place, lang), place);
     entry.canvas.replaceWith(nextCanvas);
     entry.canvas = nextCanvas;
-    entry.pngButton.setAttribute('aria-label', `PNG of the card for ${card.name}`);
-    entry.pdfButton.setAttribute('aria-label', `PDF of the card for ${card.name}`);
   }
 }
 
@@ -258,10 +263,11 @@ function showMatches(): void {
   visiblePlaces = filterCardPlaces(places, search.value, category, activeListIds);
   const matches = new Set(visiblePlaces);
   for (const place of places) items.get(place.properties.id)!.item.hidden = !matches.has(place);
-  count.textContent = visiblePlaces.length === 1 ? '1 card' : `${visiblePlaces.length} cards`;
-  const bulk = bulkDownloadState(visiblePlaces.length, places.length);
-  allPng.textContent = bulk.pngLabel;
-  allPdf.textContent = bulk.pdfLabel;
+  const shown = visiblePlaces.length;
+  say(count, (text) => text.cardCount(shown));
+  const bulk = bulkDownloadState(shown, places.length);
+  say(allPng, (text) => bulkDownloadState(shown, places.length, text).pngLabel);
+  say(allPdf, (text) => bulkDownloadState(shown, places.length, text).pdfLabel);
   allPng.disabled = bulk.disabled;
   allPdf.disabled = bulk.disabled;
 }
@@ -302,8 +308,9 @@ window.addEventListener('storage', () => {
 });
 langToggle.addEventListener('click', () => {
   const next: Language = currentLang === 'en' ? 'hi' : 'en';
-  syncLanguageUi(next, true);
-  void renderCards(next);
+  void setLanguage(next).then(() => {
+    if (currentLang === next) saveLanguage(next);
+  });
 });
 allPng.addEventListener('click', () => {
   if (visiblePlaces.length === 0) return;
@@ -324,14 +331,16 @@ allPdf.addEventListener('click', () => {
   });
 });
 
+say(langToggle, (text) => text.otherLanguage);
+say(langToggle, (text) => text.switchLanguage, 'aria-label');
+let redrawCards: (lang: Language) => void = (lang) => void renderCards(lang);
 if (pin) {
-  showPinCard(pin, download, PREVIEW_SCALE);
+  redrawCards = showPinCard(pin, download, PREVIEW_SCALE);
 } else {
-  syncLanguageUi(currentLang);
   refreshSavedListOptions();
   applyListFromHash();
   showMatches();
-  if (currentLang === 'hi') void renderCards('hi');
 }
+if (wantedLang === 'hi') void setLanguage('hi');
 
 registerOfflineSw();

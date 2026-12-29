@@ -3,70 +3,84 @@ import type { Download } from './cards.ts';
 import { cardPng, cardsPdf } from './card-files.ts';
 import { drawCard, waitForDevanagariFont } from './draw-card.ts';
 import { formatPinHash, type PinLookup } from './dropped-pin.ts';
+import { canDraw } from './hindi-font.ts';
 import { CARDS_PER_PAGE, isDense, pinCard } from './qr-card.ts';
+import { say, text, type Line } from './text.ts';
+import { en } from './text-en.ts';
 
-/** Shows the pin's card in place of the cards for every place, or says why there isn't one. */
-export function showPinCard(found: PinLookup, download: Download, previewScale: number): void {
+/**
+ * Shows the pin's card in place of the cards for every place, or says why there isn't one.
+ * The function returned draws the card again, for when the language changes.
+ */
+export function showPinCard(found: PinLookup, download: Download, previewScale: number): () => void {
   const main = document.querySelector('main')!;
   const intro = document.querySelector<HTMLElement>('#cards-intro')!;
   const printing = document.querySelector<HTMLElement>('#cards-printing')!;
-  for (const part of document.querySelectorAll<HTMLElement>('.download-all, #lang-toggle')) part.hidden = true;
+  for (const part of document.querySelectorAll<HTMLElement>('.download-all')) part.hidden = true;
   const everyPlace = document.createElement('p');
   const link = document.createElement('a');
   link.href = location.pathname + location.search;
-  link.textContent = 'QR cards for every place';
+  say(link, (words) => words.everyCard);
   everyPlace.append(link);
 
   if ('error' in found) {
     printing.hidden = true;
-    intro.textContent = `${found.error} There's no card to print.`;
+    const { error } = found;
+    say(intro, (words) => `${error(words)} ${words.noCard}`);
     intro.setAttribute('role', 'alert');
     main.replaceChildren(everyPlace);
-    return;
+    return () => {};
   }
 
-  const card = pinCard(found.pin);
-  document.title = `${card.name} · QR card · Naksha`;
-  document.querySelector<HTMLAnchorElement>('.cards-topbar a')!.href = `./${formatPinHash(found.pin)}`;
-  document.querySelector('h1')!.textContent = 'QR card for a pin';
-  intro.textContent = 'Put this card up, and anyone who scans it sees the pin on the map.';
+  const { pin } = found;
+  // Only a pin without a name has a word of ours on its card.
+  const currentCard = () => pinCard(pin, canDraw(text().lang) ? text() : en);
+  const card = currentCard();
+  say(document.querySelector('title')!, (words) => words.pinCardTitle(pin.name ?? words.droppedPin));
+  document.querySelector<HTMLAnchorElement>('.cards-topbar a')!.href = `./${formatPinHash(pin)}`;
+  say(document.querySelector('h1')!, (words) => words.pinCardHeading);
+  say(intro, (words) => words.pinCardIntro);
 
   const item = document.createElement('div');
   item.id = 'pin-card';
   const draw = () => {
-    const canvas = drawCard(card, previewScale);
+    const canvas = drawCard(currentCard(), previewScale);
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `QR card for ${card.name}, ${card.note.join('')}`);
-    return canvas;
+    return say(canvas, (words) => `${words.cardFor(pin.name ?? words.droppedPin)}, ${card.note.join('')}`, 'aria-label');
   };
   let canvas = draw();
   const actions = document.createElement('div');
   actions.className = 'card-actions';
-  const button = (text: string, file: string, make: () => Blob | Promise<Blob>) => {
+  const button = (name: Line, file: string, make: () => Blob | Promise<Blob>) => {
     const element = document.createElement('button');
     element.type = 'button';
-    element.textContent = text;
+    say(element, name);
     element.addEventListener('click', () => void download(file, async () => {
       await waitForDevanagariFont();
       return make();
     }));
     actions.append(element);
   };
-  button('PNG', `naksha-${card.id}.png`, () => cardPng(card));
-  button('PDF, one card', `naksha-${card.id}.pdf`, () => cardsPdf([card]));
-  button(`PDF, full page (${CARDS_PER_PAGE} cards)`, `naksha-${card.id}-page.pdf`, () =>
-    cardsPdf(Array.from({ length: CARDS_PER_PAGE }, () => card)));
+  button(() => 'PNG', `naksha-${card.id}.png`, () => cardPng(currentCard()));
+  button((words) => words.pdfOneCard, `naksha-${card.id}.pdf`, () => cardsPdf([currentCard()]));
+  button((words) => words.pdfFullPage(CARDS_PER_PAGE), `naksha-${card.id}-page.pdf`, () => {
+    // The same card each time, so its picture is only made once.
+    const same = currentCard();
+    return cardsPdf(Array.from({ length: CARDS_PER_PAGE }, () => same));
+  });
   item.append(canvas, actions);
   if (isDense(card.url)) {
     const hint = document.createElement('p');
     hint.id = 'dense-hint';
-    hint.textContent = 'This long name makes the squares in the code very small. A shorter name is easier to scan.';
+    say(hint, (words) => words.denseCode);
     item.append(hint);
   }
   main.replaceChildren(item, everyPlace);
-  void waitForDevanagariFont().then(() => {
+  const redraw = () => void waitForDevanagariFont().then(() => {
     const next = draw();
     canvas.replaceWith(next);
     canvas = next;
   });
+  redraw();
+  return redraw;
 }

@@ -112,7 +112,8 @@ test('a damaged link or a spot off the map gives a message and no card', async (
     await page.goto(`/cards.html${link}`);
     await expect(page.getByRole('alert')).toContainText(message);
     await expect(page.locator('canvas')).toHaveCount(0);
-    await expect(page.getByRole('button')).toHaveCount(0);
+    // Only the language button is left.
+    await expect(page.getByRole('button')).toHaveText(['हिन्दी']);
   }
   // A damaged name is left out, like on the map.
   await page.goto('about:blank');

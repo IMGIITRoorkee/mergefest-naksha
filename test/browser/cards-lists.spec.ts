@@ -50,7 +50,7 @@ test('cards.html filters by shared #list= link, composes with search, category a
   const totalCount = await page.locator('#cards > li').count();
   expect(totalCount).toBeGreaterThan(3);
   await expect(visibleCards).toHaveCount(totalCount);
-  await expect(page.locator('#all-pdf')).toContainText(`All ${totalCount} as PDF`);
+  await expect(page.locator('#all-pdf')).toHaveText(`सभी ${totalCount} PDF में (${Math.ceil(totalCount / 12)} A4 पेज)`);
 });
 
 test('cards.html reports omitted non-directory buildings and skipped IDs for shared and saved lists', async ({ page }) => {
