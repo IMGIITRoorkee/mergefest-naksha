@@ -2,28 +2,24 @@ import type { Feature } from 'geojson';
 import type { Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import { osmUrl } from './osm.ts';
+import { say, type Line } from './text.ts';
 
 export interface Entrance {
   osm: string;
   point: LngLat;
-  label: string;
+  label: Line;
 }
 
+export type EntranceKind = 'main' | 'exit' | 'emergency' | 'service' | 'other';
+const KINDS: readonly unknown[] = ['main', 'exit', 'emergency', 'service'] satisfies EntranceKind[];
+
 /** Only describe details that the mapper supplied for this door. */
-function entranceLabel({ entrance, access, wheelchair }: Record<string, unknown>): string {
-  const parts = [entrance === 'main' ? 'Main entrance'
-    : entrance === 'exit' ? 'Exit only'
-    : entrance === 'emergency' ? 'Emergency exit'
-    : entrance === 'service' ? 'Service entrance'
-    : 'Mapped entrance'];
-  if (access === 'no') parts.push('No access');
-  else if (access === 'private') parts.push('Private access');
-  else if (access === 'customers') parts.push('Customers only');
-  else if (typeof access === 'string' && access && access !== 'yes') parts.push(`Access: ${access}`);
-  if (wheelchair === 'yes') parts.push('Wheelchair accessible');
-  if (wheelchair === 'limited') parts.push('Limited wheelchair access');
-  if (wheelchair === 'no') parts.push('No wheelchair access');
-  return parts.join(' · ');
+function entranceLabel({ entrance, access, wheelchair }: Record<string, unknown>): Line {
+  return (text) => [
+    text.entrance(KINDS.includes(entrance) ? (entrance as EntranceKind) : 'other'),
+    ...(typeof access === 'string' && access && access !== 'yes' ? [text.entranceAccess(access)] : []),
+    ...(wheelchair === 'yes' || wheelchair === 'limited' || wheelchair === 'no' ? [text.entranceWheelchair(wheelchair)] : []),
+  ].join(' · ');
 }
 
 /** The tile buffer can repeat a node. Keep one marker per OSM node in a stable order. */
@@ -95,8 +91,8 @@ export function entranceMarkers(
       link.href = osmUrl(osm)!;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.setAttribute('aria-label', `${number ? number + '. ' : ''}${label} on OpenStreetMap`);
-      link.append(badge(number), label);
+      say(link, (text) => `${number ? number + '. ' : ''}${text.onOsm(label(text))}`, 'aria-label');
+      link.append(badge(number), say(document.createElement('span'), label));
       list.append(link);
       return new MapMarker({ element: badge(number) }).setLngLat(point).addTo(map);
     });
