@@ -49,6 +49,7 @@ function guessCategory(name: string, tags: Tags): Category | undefined {
   if (tags.shop) return 'shops';
   if (tags.healthcare || is('amenity', 'hospital', 'clinic', 'doctors', 'dentist', 'pharmacy')) return 'health';
   if (is('amenity', 'bank', 'atm', 'post_office', 'parking')) return 'services';
+  if (is('amenity', 'taxi')) return 'transport';
   if (tags.sport || is('leisure', 'stadium', 'sports_centre', 'pitch', 'swimming_pool') || /\bground\b/i.test(name)) return 'sports';
   if (is('building', 'dormitory') || STUDENT_HOUSING.test(name)) return 'bhawan';
   if (is('amenity', 'place_of_worship', 'theatre') || is('tourism', 'artwork') || is('barrier', 'gate') || tags.historic) return 'landmark';

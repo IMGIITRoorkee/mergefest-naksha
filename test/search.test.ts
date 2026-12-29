@@ -37,6 +37,14 @@ test('skips empty and unmatched queries', () => {
   assert.deepEqual(ids('somewhere else'), []);
 });
 
+test('finds the e-rickshaw stands however people write it', () => {
+  const stands = features.filter((place) => place.properties.category === 'transport').map((place) => place.properties.id);
+  assert.ok(stands.length > 0);
+  for (const query of ['transport', 'e-rickshaw', 'e rickshaw', 'erickshaw', 'Rickshaw', 'auto', 'taxi', 'ई-रिक्शा']) {
+    assert.deepEqual(ids(query), stands, query);
+  }
+});
+
 test('finds categories by normalized terms without expanding short queries or typos', () => {
   const bhawans = features.filter((p) => p.properties.category === 'bhawan').map((p) => p.properties.id);
   assert.deepEqual(ids('hostel'), bhawans);
