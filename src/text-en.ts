@@ -39,6 +39,7 @@ export const en = {
   pathDetails: 'Path details',
   browseEvents: 'Browse events',
   closedPlaces: (count: number) => `Closed (${count})`,
+  plannedClosures: (count: number) => `Planned closures (${count})`,
   addPlace: 'Add a place',
   retryEditor: 'Retry loading place editor',
   dropPin: 'Drop a pin',
