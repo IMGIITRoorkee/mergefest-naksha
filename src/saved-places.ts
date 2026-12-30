@@ -273,7 +273,7 @@ export interface SavedRooms {
   /** In the order they were saved. A room stays until it's removed, even if it's no longer on the map. */
   all(): readonly SavedRoom[];
   isSaved(room: RoomKey): boolean;
-  save(room: Omit<SavedRoom, 'note'>): void;
+  save(room: Omit<SavedRoom, 'note'>, note?: string): void;
   remove(room: RoomKey): void;
   setNote(room: RoomKey, note: string): void;
 }
@@ -344,9 +344,9 @@ export function openSavedRooms(
   return {
     all: read,
     isSaved: (room) => read().some((other) => isSameRoom(other, room)),
-    save({ building, id, label, name }) {
+    save({ building, id, label, name }, note) {
       const rooms = read();
-      const room = { building, id, label, name, note: removedNotes.get(noteKey({ building, id })) ?? '' };
+      const room = { building, id, label, name, note: note ?? removedNotes.get(noteKey({ building, id })) ?? '' };
       if (!rooms.some((other) => isSameRoom(other, room))) write([...rooms, room]);
     },
     remove(room) {

@@ -253,18 +253,19 @@ export function importSavedBackup(
 
   let importedRooms = 0;
   let updatedRoomNotes = 0;
+  let roomWriteFailed = false;
   if (savedRooms) {
     const existingRooms = savedRooms.all();
     for (const room of validatedRooms) {
       const existing = existingRooms.find((other) => isSameRoom(other, room));
-      if (!existing) {
-        savedRooms.save({ building: room.building, id: room.id, label: room.label, name: room.name });
-        if (room.note) savedRooms.setNote(room, room.note);
-        importedRooms += 1;
-      } else if (!existing.note && room.note) {
-        savedRooms.setNote(room, room.note);
-        updatedRoomNotes += 1;
-      }
+      if (existing && (existing.note || !room.note)) continue;
+      if (existing) savedRooms.setNote(room, room.note);
+      else savedRooms.save(room, room.note);
+
+      const stored = savedRooms.all().find((other) => isSameRoom(other, room));
+      if (stored?.note !== room.note) roomWriteFailed = true;
+      else if (existing) updatedRoomNotes += 1;
+      else importedRooms += 1;
     }
   }
 
@@ -276,13 +277,13 @@ export function importSavedBackup(
 
   const suffix = skipped > 0 ? ` (${countLabel(skipped, 'unknown place', 'unknown places')} skipped)` : '';
   const blockedStars = !saved && resolvedStars.length > 0;
-  const blockedRooms = !savedRooms && validatedRooms.length > 0;
+  const blockedRooms = (!savedRooms && validatedRooms.length > 0) || roomWriteFailed;
   const blockedSubject = blockedStars && blockedRooms
     ? 'Starred places and saved rooms'
     : blockedStars
       ? 'Starred places'
       : blockedRooms
-        ? 'Saved rooms'
+        ? roomWriteFailed ? 'Some rooms or notes' : 'Saved rooms'
         : '';
   const blockedNote = blockedSubject ? ` ${blockedSubject} couldn't be saved in this browser.` : '';
 

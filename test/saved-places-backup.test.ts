@@ -553,3 +553,46 @@ test('reports clearly when localStorage is blocked and backup contains saved roo
     skipped: 0,
   });
 });
+
+test('counts only persisted rooms and notes when storage fills during import', () => {
+  const storage = memoryStorage();
+  const rooms = openSavedRooms(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const room = { building: 'apj', id: '004', label: '004', name: 'APJ' };
+  rooms.save(room);
+  const write = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (value.includes('Maths')) throw new DOMException('Full', 'QuotaExceededError');
+    write(key, value);
+  };
+  const first = { ...room, id: '005', label: '005', note: 'Lab' };
+  const raw = JSON.stringify({
+    version: BACKUP_VERSION, exportedAt: '', starred: [], lists: [],
+    rooms: [first, { ...room, note: 'Maths' }, { ...room, id: '006', note: 'Maths' }],
+  });
+  const result = importSavedBackup(raw, identity, undefined, lists, rooms);
+  assert.ok(result.ok);
+  assert.equal(result.importedRooms, 1);
+  assert.equal(result.message, "Imported 1 saved room. Some rooms or notes couldn't be saved in this browser.");
+  assert.deepEqual(rooms.all(), [{ ...room, note: '' }, first]);
+
+  const retry = importSavedBackup(raw, identity, undefined, lists, rooms);
+  assert.ok(retry.ok);
+  assert.equal(retry.importedRooms, 0);
+  assert.equal(retry.message, "Some rooms or notes couldn't be saved in this browser.");
+});
+
+test('an empty backup note overrides the note remembered after removal', () => {
+  const storage = memoryStorage();
+  const rooms = openSavedRooms(identity, () => storage)!;
+  const lists = openNamedPlaceLists(identity, () => storage);
+  const room = { building: 'apj', id: '004', label: '004', name: 'APJ', note: '' };
+  rooms.save(room);
+  rooms.setNote(room, 'Old note');
+  rooms.remove(room);
+  const raw = JSON.stringify({ version: BACKUP_VERSION, exportedAt: '', starred: [], lists: [], rooms: [room] });
+  const result = importSavedBackup(raw, identity, undefined, lists, rooms);
+  assert.ok(result.ok);
+  assert.equal(result.importedRooms, 1);
+  assert.deepEqual(rooms.all(), [room]);
+});
