@@ -7,8 +7,10 @@ import {
   closedHeading,
   closedNote,
   closureRows,
+  closuresAfterDay,
   closuresOnDay,
   isClosedAt,
+  plannedNote,
   venueClosedNote,
   venueClosedWarnings,
   type Closure,
@@ -345,4 +347,40 @@ test('check-data names each event and the closures it clashes with', () => {
     'Event "Made-up workshop" (Sat, 26 Dec, 3:00 pm – 6:00 pm) is at main-gate during the closure "Painting" (Sat, 26 Dec, 9:00 am – 3:30 pm).',
   ]);
   assert.deepEqual(venueClosedWarnings([afternoon], []), []);
+});
+
+/** A made-up closure of the Main Gate. */
+function closureFrom(start: string, end: string): Closure {
+  return { ...gate, start: `${start}+05:30`, end: `${end}+05:30` };
+}
+
+test('closures come up for the seven days after the day shown, by start', () => {
+  const today = '2026-12-20';
+  const tomorrow = closureFrom('2026-12-21T06:00', '2026-12-21T18:00');
+  const atMidnight = closureFrom('2026-12-21T00:00', '2026-12-21T05:00');
+  const severalDays = closureFrom('2026-12-23T08:00', '2027-01-05T18:00');
+  const lastDay = closureFrom('2026-12-27T23:59', '2026-12-28T05:00');
+  const tooFar = closureFrom('2026-12-28T00:00', '2026-12-28T18:00');
+  const laterToday = closureFrom('2026-12-20T23:00', '2026-12-21T01:00');
+  const all = [tooFar, lastDay, severalDays, tomorrow, atMidnight, laterToday, fest];
+
+  assert.deepEqual(closuresAfterDay(all, today), [atMidnight, tomorrow, severalDays, lastDay]);
+  // Each closure is in one part of the list: on the day, or coming up.
+  const now = at('2026-12-20T09:00+05:30');
+  assert.deepEqual(eventsToShow(all, now), [fest, laterToday]);
+  assert.deepEqual(eventsToShow(all, at('2026-12-21T00:00+05:30')), [fest, laterToday, atMidnight, tomorrow]);
+  assert.deepEqual(closuresAfterDay(all, '2026-12-21'), [severalDays, lastDay, tooFar]);
+});
+
+test('a road closure comes up like any other', () => {
+  const road = { title: 'Made-up road', line: [[77.8934776, 29.8659968], [77.8943896, 29.8659352]], reason: 'Made-up reason', start: '2026-12-21T06:00+05:30', end: '2026-12-21T18:00+05:30' } satisfies RoadClosure;
+  assert.deepEqual(closuresAfterDay([road], '2026-12-20'), [road]);
+  const [row] = closureRows([road], PLACES, null, undefined, () => {}, plannedNote);
+  assert.equal(row!.time, 'Closed Mon, 21 Dec, 6:00 am \u2013 6:00 pm');
+  assert.equal(typeof row!.choose, 'function');
+});
+
+test('a planned closure always says which day it is', () => {
+  assert.equal(plannedNote(closureFrom('2026-12-21T06:00', '2026-12-21T18:00')), 'Closed Mon, 21 Dec, 6:00 am \u2013 6:00 pm');
+  assert.equal(plannedNote(closureFrom('2026-12-23T08:00', '2026-12-25T18:00')), 'Closed Wed, 23 Dec, 8:00 am \u2013 Fri, 25 Dec, 6:00 pm');
 });
