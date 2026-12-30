@@ -1266,6 +1266,9 @@ toJSON() {
     await page.getByRole('button', { name: 'List of places' }).click();
     const section = page.locator('.near-me-section');
     await expect(section).toBeVisible();
+    await expect(
+      section.locator('button').first(),
+    ).toContainText(/— (about \d+ m|nearby)$/);
 
     await page.evaluate(() => {
       const mock = (window as unknown as Window & {
@@ -1281,6 +1284,62 @@ toJSON() {
     });
 
     await expect(section).toBeHidden();
+  });
+
+  test('Open now removes closed places from Near me', async ({ page }) => {
+  await page.clock.install({
+    time: new Date('2026-12-21T15:59:50+05:30'),
+  });
+
+  await page.evaluate(() => {
+    const mock = (window as unknown as Window & {
+      mockLocation: {
+        success?: (position: GeolocationPosition) => void;
+      };
+    }).mockLocation;
+
+    mock.success?.({
+      coords: {
+        longitude: 77.89595,
+        latitude: 29.864516,
+        accuracy: 10,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+        toJSON() {
+          return {
+            longitude: this.longitude,
+            latitude: this.latitude,
+            accuracy: this.accuracy,
+            altitude: this.altitude,
+            altitudeAccuracy: this.altitudeAccuracy,
+            heading: this.heading,
+            speed: this.speed,
+          };
+        },
+      },
+      timestamp: Date.now(),
+      toJSON() {
+        return { coords: this.coords, timestamp: this.timestamp };
+      },
+    });
+  });
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+
+  const nearMe = page.locator('.near-me-section');
+  await expect(nearMe).toContainText('State Bank of India');
+
+  await page.locator('#place-list .place-list-close').click();
+
+  await page.locator('#open-now-toggle').click();
+
+  await page.clock.fastForward(25_000);
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+
+  await expect(nearMe).not.toContainText('State Bank of India');
   });
 
   test('hides Near me when the reported location is outside campus bounds', async ({ page }) => {

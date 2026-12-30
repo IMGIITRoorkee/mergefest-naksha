@@ -84,12 +84,13 @@ export function setUpPlaceList(
 
     nearMeList.replaceChildren();
     nearMeSection.hidden = true;
+    const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     const location = getNearMeLocation?.();
     if (location) {
-      for (const { place, meters } of nearestPlaces(location, places)) {
+      for (const { place, meters } of nearestPlaces(location, visiblePlaces)) {
         const choose = document.createElement('button');
         choose.type = 'button';
-        choose.dataset.placeId = place.properties.id;
+        choose.dataset.nearMePlaceId = place.properties.id;
         choose.textContent = `${getPlaceName(place)} — ${formatNearMeDistance(meters)}`;
         choose.addEventListener('click', () => choosePlace(place));
 
@@ -99,8 +100,6 @@ export function setUpPlaceList(
       }
       nearMeSection.hidden = nearMeList.childElementCount === 0;
     }
-
-    const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     for (const group of groupPlaces(visiblePlaces)) {
       const { label, color, darkColor } = CATEGORIES[group.category];
 
@@ -147,17 +146,36 @@ export function setUpPlaceList(
 
   return {
     refresh() {
-      if (!dialog.open) return;
-      const scroll = body.scrollTop;
-      const focused = document.activeElement;
-      const id = focused instanceof HTMLButtonElement && body.contains(focused) ? focused.dataset.placeId : undefined;
-      renderBody();
-      if (id) {
-        const button = body.querySelector<HTMLButtonElement>(`button[data-place-id="${CSS.escape(id)}"]`);
-        (button ?? title).focus({ preventScroll: true });
-      }
-      body.scrollTop = scroll;
-    },
+  if (!dialog.open) return;
+
+  const scroll = body.scrollTop;
+  const focused = document.activeElement;
+
+  const nearMeId =
+    focused instanceof HTMLButtonElement && body.contains(focused)
+      ? focused.dataset.nearMePlaceId
+      : undefined;
+
+  const placeId =
+    focused instanceof HTMLButtonElement && body.contains(focused)
+      ? focused.dataset.placeId
+      : undefined;
+
+  renderBody();
+
+  const selector = nearMeId
+    ? `button[data-near-me-place-id="${CSS.escape(nearMeId)}"]`
+    : placeId
+      ? `button[data-place-id="${CSS.escape(placeId)}"]`
+      : undefined;
+
+  if (selector) {
+    (body.querySelector<HTMLButtonElement>(selector) ?? title)
+      .focus({ preventScroll: true });
+  }
+
+  body.scrollTop = scroll;
+},
   };
 }
 
