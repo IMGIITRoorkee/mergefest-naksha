@@ -53,7 +53,8 @@ Playwright builds the site and serves it at `127.0.0.1:4173`. Empty local tile r
 keep the map on its small built-in style. Requests to other sites fail the test.
 To check stability, run `npm run test:browser -- --repeat-each=20 --workers=1`.
 
-On failure, download `browser-failure` from the Actions run and unzip it. Each failed
+CI splits the suite across two parallel jobs. On failure, download the failed job's
+`browser-failure-1` or `browser-failure-2` artifact from the Actions run and unzip it. Each failed
 test has a screenshot and a trace, just as in `test-results/` locally.
 Open a trace with `npx playwright show-trace path/to/trace.zip`.
 
