@@ -135,8 +135,9 @@ for (const view of ['map', 'directory'] as const) {
         });
       });
     }
+    const fridayDay = '2026-12-18';
     await page.clock.setFixedTime(friday);
-    await page.goto(`${url}?date=${sunday}#sbi`);
+    await page.goto(`${url}?date=${fridayDay}#sbi`);
     const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
     await expect(details).toContainText('State Bank of India');
 
@@ -145,13 +146,13 @@ for (const view of ['map', 'directory'] as const) {
     await expect(page.getByRole('group', { name: 'Events' }).getByRole('option')).toHaveText(/Printmaking.*Sat, 19 Dec, 10:00 am/);
     await search.press('ArrowDown');
     await search.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`date=${sunday}#event=morning$`));
+    await expect(page).toHaveURL(new RegExp(`date=${fridayDay}#event=morning$`));
     await expect(details.getByRole('heading', { name: venue })).toBeVisible();
     await expect(details.locator('.place-events')).toContainText('Shared event');
     await expect(details.locator('.place-events')).toContainText('Printmaking');
 
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`date=${sunday}#sbi$`));
+    await expect(page).toHaveURL(new RegExp(`date=${fridayDay}#sbi$`));
     await expect(details).toContainText('State Bank of India');
     await page.goForward();
     await expect(details.locator('.place-events')).toContainText('Printmaking');
