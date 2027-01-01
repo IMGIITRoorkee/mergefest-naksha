@@ -38,6 +38,7 @@ export const en = {
   listOfPlaces: 'List of places',
   pathDetails: 'Path details',
   browseEvents: 'Browse events',
+  directions: 'Directions',
   closedPlaces: (count: number) => `Closed (${count})`,
   plannedClosures: (count: number) => `Planned closures (${count})`,
   addPlace: 'Add a place',
@@ -176,6 +177,33 @@ export const en = {
 
   // The text-only view
   noWebgl: 'Interactive maps require WebGL2 in your browser. Here are the campus places:',
+
+  // Walking directions
+  directionsToHere: 'Directions to here',
+  walkingDirectionsError: 'Could not open walking directions. Please try again.',
+  walkingDirectionsHeading: 'Walking directions',
+  collapseWalkingDirections: 'Collapse walking directions',
+  expandWalkingDirections: 'Expand walking directions',
+  closeDirections: 'Close directions',
+  walkingStart: 'Start',
+  walkingDestination: 'Destination',
+  walkingSearch: 'Search places',
+  walkingPlaceholder: 'Name or nickname',
+  clearPlace: 'Clear place',
+  swapPlaces: 'Swap places',
+  clearRoute: 'Clear route',
+  loadingWalkingNetwork: 'Loading walking network…',
+  walkingNetworkLoadFailed: 'Could not load walking directions. Check your connection and try again.',
+  retry: 'Retry',
+  chooseWalkingPlaces: 'Choose a start and destination to see a walking route.',
+  walkingPlaceNotConnected: 'A mapped walking path could not be reached within 100 m of one of these places.',
+  walkingRouteDisconnected: 'No connected walking route is mapped between these places.',
+  walkingRouteBlocked: 'A current closure blocks the mapped walking route between these places.',
+  chooseDifferentPlaces: 'Choose two different places.',
+  walkingAbout: 'About',
+  walkingMetres: 'm',
+  walkingMinutes: 'min',
+  walkingAttribution: '© OpenStreetMap contributors',
 };
 
 export type Text = typeof en;

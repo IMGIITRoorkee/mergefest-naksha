@@ -92,6 +92,8 @@ import { createLongPress, listenForLongPress, type ScreenPoint } from './long-pr
 import { highlightResult, type MapResult } from './map-search.ts';
 import type { OverviewControls, OverviewSelection } from './campus-overview.ts';
 import { setUpPlaceSearch } from './place-search.ts';
+import type { WalkDirectionsOptions } from './walk-directions.ts';
+type WalkDirectionsRuntime = typeof import('./walk-directions.ts');
 import { unlistedBuildings } from './search.ts';
 import { eventInside, isEditableEscapeTarget, resolveFallbackEscape, resolveGlobalEscape } from './global-escape.ts';
 import {
@@ -198,10 +200,41 @@ let currentLang: Language = 'en';
 let wantedLang: Language = 'en';
 let hindiFailed = false;
 const langToggle = document.querySelector<HTMLButtonElement>('#lang-toggle')!;
-// Redraws what isn't text on the page, like the names on the map.
+const directionsButton = document.querySelector<HTMLButtonElement>('#directions-button')!;
 let onLanguageChange: (() => void) | undefined;
+let openWalkDirections: ((destination?: Place, trigger?: HTMLElement) => void) | undefined;
+let walkDirectionsRuntime: WalkDirectionsRuntime | undefined;
+
+function reportWalkDirectionsError(error: unknown): void {
+  console.error(error);
+  showNotice(text().walkingDirectionsError);
+}
+
 say(langToggle, (t) => t.otherLanguage);
 say(langToggle, (t) => t.switchLanguage, 'aria-label');
+say(directionsButton, (t) => t.directions);
+
+function setWalkDirectionsOpener(
+  mapRuntime?: WalkDirectionsOptions['mapRuntime'],
+  beforeOpen?: () => void,
+): void {
+  const options: WalkDirectionsOptions = {
+    places: places.features,
+    closures,
+    getPlaceName: place => displayPlaceName(place, currentLang),
+    getNow: directionTime,
+    isDark: () => isDark,
+    mapRuntime,
+  };
+  openWalkDirections = (destination, trigger) => {
+    showActions(false);
+    beforeOpen?.();
+    void import('./walk-directions.ts').then((runtime) => {
+      walkDirectionsRuntime = runtime;
+      return runtime.openWalkDirections(options, destination, trigger ?? directionsButton);
+    }).catch(reportWalkDirectionsError);
+  };
+}
 
 /** Changes the words on the page. The Hindi loads on first use, and the page stays in English until it's here. */
 async function setLanguage(lang: Language): Promise<void> {
@@ -274,11 +307,15 @@ function effectiveTime(): Date {
 function currentViewTime(now = Date.now()) {
   return resolveViewTime(previewDay, chosenTime?.getTime() ?? null, now);
 }
+function directionTime(): number {
+  return chosenTime?.getTime() ?? (previewDay ? Date.parse(`${previewDay}T12:00:00+05:30`) : Date.now());
+}
 // Draws what's on again on the map, if there is one.
 let redrawMapEvents: (() => void) | undefined;
 const redrawEvents = () => {
   redrawMapEvents?.();
   refreshFallbackEvents();
+  walkDirectionsRuntime?.refreshWalkDirections();
 };
 const eventWatch = watchEvents(events, previewDay, redrawEvents, chosenTime?.getTime() ?? null);
 let shownClosures: Closure[] = [];
@@ -628,6 +665,7 @@ const keyboardHelp = document.querySelector<HTMLDialogElement>(
   '#keyboard-help',
 )!;
 
+directionsButton.addEventListener('click', () => openWalkDirections?.(undefined, directionsButton));
 
 document.addEventListener('keydown', (event) => {
   const target = event.target;
@@ -885,7 +923,6 @@ function prefersReducedMotion(): boolean {
 }
 
 function positionBelowTitleCard(): void {
-  if (document.body.classList.contains('has-overview')) return;
   const top = `${mapTools.getBoundingClientRect().bottom + 8}px`;
   document.body.style.setProperty('--below-tools', top);
 }
@@ -928,6 +965,7 @@ function rememberUrl(nextUrl: string): void {
 }
 
 function openFallbackPlace(place: Place, updateHistory = true): void {
+  walkDirectionsRuntime?.closeWalkDirections();
   hidePlaceNotFound();
   clearFallbackPin();
   if (updateHistory) rememberPlace(place);
@@ -1608,6 +1646,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     refreshOverviewLabels?.();
   };
+  directionsButton.disabled = false;
+  setWalkDirectionsOpener();
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, listSource, openFallbackListed,
     {
@@ -1729,6 +1769,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     )
     .then(overview => {
       if (!overview) return;
+      positionBelowTitleCard();
       highlight = overview.select;
       overviewHighlight = overview.highlight;
       fallbackSearch.refresh();
@@ -1844,6 +1885,7 @@ function startMap({
     maxBounds: MAP_BOUNDS,
   });
   mapStarted = true;
+  directionsButton.disabled = false;
 
   // The tour's code and stops are only loaded the first time it's wanted: few visitors take it, and the
   // rest shouldn't wait for it. Until then nothing can be playing, so there's nothing to stop.
@@ -1888,6 +1930,10 @@ function startMap({
   if (new URLSearchParams(location.search).has('tour')) void loadTour().then((loaded) => loaded?.startFromLink());
 
   const mapCanvas = map.getCanvas();
+  setWalkDirectionsOpener({ map, Marker, LngLatBounds }, () => {
+    closePopupWithoutHistory();
+    closePinCard();
+  });
   let lastAnnouncement = '';
   let lastAnnouncementTime = 0;
   let announcementTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3325,6 +3371,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     returnFocusTo: HTMLElement,
     focus = true,
   ): void {
+    walkDirectionsRuntime?.closeWalkDirections();
     const place = 'properties' in target ? target : undefined;
     const { element: content, cleanup } = 'properties' in target
       ? popupContent(target)
@@ -3854,9 +3901,19 @@ function appendOsmLink(root: HTMLElement, osm?: string): void {
 function createPlaceActions(place: Place): HTMLElement {
   const actions = createShareControl(place);
   actions.prepend(createAddToListButton(place.properties.id));
+  actions.prepend(createDirectionsToHereButton(place));
   const star = savedPlacesUi?.createStarButton(place);
   if (star) actions.prepend(star);
   return actions;
+}
+
+function createDirectionsToHereButton(place: Place): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'place-share-button';
+  say(button, (t) => t.directionsToHere);
+  button.addEventListener('click', () => openWalkDirections?.(place, directionsButton));
+  return button;
 }
 
 function appendHours(

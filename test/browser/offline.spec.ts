@@ -32,6 +32,31 @@ async function fulfillMapAsset(route: Route): Promise<void> {
 test.describe('offline PWA support', () => {
   test.use({ serviceWorkers: 'allow' });
 
+  test('walking directions remain available after going offline and reloading', async ({ page, context }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+    const choosePlaces = async () => {
+      await page.getByRole('button', { name: 'Directions' }).click();
+      await page.getByLabel('Start').fill('State Bank');
+      await page.getByRole('option', { name: /State Bank of India/ }).click();
+      await page.getByLabel('Destination').fill('Central Library');
+      await page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).click();
+      await expect(page.locator('#walk-panel .walk-result')).toContainText(/About .+ m · .+ min/);
+    };
+
+    await choosePlaces();
+    await expect.poll(() => page.evaluate(async () => {
+      const cache = await caches.open('naksha-walkways-v1');
+      return Boolean(await cache.match(new URL('walkways.json', location.href).href));
+    })).toBe(true);
+
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Directions' })).toBeEnabled();
+    await choosePlaces();
+  });
+
   test('reports Ready offline after caching all campus assets, supports offline Thomson Marg search, serves data files directly, and prompts on update', async ({
     page,
     context,
