@@ -1315,6 +1315,7 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
       if (title?.nextElementSibling) replaceClosed(placeDetails, fallbackPlace, title.nextElementSibling);
     }
     fallbackHours?.updateStatus();
+    refreshPlaceSearch?.();
   }
   positionBelowTitleCard();
 }
@@ -1499,6 +1500,7 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
 
 let refreshEventLists: ((day: string | null) => void) | undefined;
 let refreshPreviewTime: ((time: number | null) => void) | undefined;
+let refreshPlaceSearch: (() => void) | undefined;
 
 function syncEventDayFromLocation(): void {
   const day = previewDayFrom(location.search);
@@ -1510,6 +1512,7 @@ function syncEventDayFromLocation(): void {
   syncEventPreviewNote();
   syncHolidayNotice();
   redrawEvents();
+  refreshPlaceSearch?.();
 }
 
 function chooseEventDay(day: string | null): void {
@@ -1669,9 +1672,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     { all: events, choose(event) {
       rememberHash(formatEventHash(event.id));
       syncFallbackFromLocation();
-    } },
+    }, getViewTime: currentViewTime },
     placeSearchStatus,
   );
+  refreshPlaceSearch = () => fallbackSearch.refresh();
   searchClear.addEventListener('click', () => {
     if (!selection) return;
     clearFallbackPlace();
@@ -3113,9 +3117,10 @@ onImported: () => savedPlacesUi?.refreshLabels(),
       rememberHash(formatEventHash(event.id));
       if (noWebgl.hidden) showLocation(searchInput);
       else syncFallbackFromLocation();
-    } },
+    }, getViewTime: currentViewTime },
     placeSearchStatus,
   );
+  refreshPlaceSearch = () => placeSearchController?.refresh();
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
     (p) => displayPlaceName(p, currentLang), openSavedPinOrBuilding, cancelTourOnMap,
