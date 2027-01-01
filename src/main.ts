@@ -1622,9 +1622,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (p) => displayPlaceName(p, currentLang), undefined, myRooms,
     {
       saved: savedPlaces,
+      savedRooms,
       resolve: {
         resolveStar: resolveStarredId,
         resolveList: resolveListedId,
+        resolveRoom: resolveSavedId,
       },
       onImported: () => savedPlacesUi?.refreshLabels(),
     });
@@ -2883,9 +2885,11 @@ function startMap({
     myRooms,
     {
 saved: savedPlaces,
+savedRooms,
 resolve: {
 resolveStar: resolveStarredId,
 resolveList: resolveListedId,
+resolveRoom: resolveSavedId,
 },
 onImported: () => savedPlacesUi?.refreshLabels(),
 },
