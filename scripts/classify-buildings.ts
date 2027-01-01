@@ -12,7 +12,7 @@ export interface Classified {
   onCampus: boolean;
 }
 
-// A landmark can be anything, so it leaves the decision to the other rules.
+// A landmark can be anything and a stand isn't a building, so they leave the decision to the other rules.
 const USE_OF_CATEGORY: Record<Category, BuildingUse | undefined> = {
   academic: 'academic',
   bhawan: 'bhawan',
@@ -23,6 +23,7 @@ const USE_OF_CATEGORY: Record<Category, BuildingUse | undefined> = {
   shops: 'services',
   'student-life': 'services',
   landmark: undefined,
+  transport: undefined,
 };
 
 const USE_OF_TAG: Record<string, BuildingUse> = {

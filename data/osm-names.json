@@ -15,5 +15,12 @@
   "relation/6110955": {"local": "Department of Architecture and Planning", "osm": "Architecture and Planning Department"},
   "way/358869181": { "local": "Department of Water Resources Development and Management", "osm": "Water Resources Development and Management Department" },
   "way/408149343": { "local": "Department of Earth Sciences", "osm": "Earth Sciences Department" },
-  "way/408272803": { "local": "Department of Earthquake Engineering", "osm": "Earthquake Engineering Department" }
+  "way/408272803": { "local": "Department of Earthquake Engineering", "osm": "Earthquake Engineering Department" },
+  "way/1221682552": { "local": "Sarojini Bhawan E-rickshaw Stand", "osm": null },
+  "node/14532631369": { "local": "LHC E-rickshaw Stand", "osm": null },
+  "node/14532650422": { "local": "Multi Activity Centre E-rickshaw Stand", "osm": null },
+  "node/14532658185": { "local": "Kasturba Bhawan E-rickshaw Stand", "osm": null },
+  "node/14532663949": { "local": "Century Gate E-rickshaw Stand", "osm": null },
+  "node/14532672014": { "local": "Vigyan Bhawan E-rickshaw Stand", "osm": null },
+  "node/14532672015": { "local": "Himalaya Bhawan E-rickshaw Stand", "osm": null }
 }

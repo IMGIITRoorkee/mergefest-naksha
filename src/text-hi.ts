@@ -14,6 +14,7 @@ const CATEGORY: Record<Category, string> = {
   landmark: 'प्रमुख स्थल',
   food: 'खान-पान',
   shops: 'दुकानें',
+  transport: 'परिवहन',
 };
 
 const BUILDING_USE: Record<BuildingUse, string> = {

@@ -77,10 +77,11 @@ test('groups by likely category, and leaves an unclear one to the reviewer', () 
     point(1, 'Rajiv Bhawan Canteen'), point(2, 'Azad Bhawan Stationery', { shop: 'stationery' }),
     point(3, 'Clinic', { amenity: 'clinic' }), point(4, 'ATM', { amenity: 'atm' }),
     point(5, 'Tennis Grounds', { leisure: 'sports_centre' }), point(6, 'Statue', { tourism: 'artwork' }),
+    point(7, 'E-rickshaw Stand', { amenity: 'taxi' }),
   ]));
   const commands = [...report.matchAll(/npm run add-place -- (\S+) --category (\S+)/g)].map(([, ref, category]) => `${ref} ${category}`);
   for (const expected of [
-    'node/1 food', 'node/2 shops', 'node/3 health', 'node/4 services', 'node/5 sports', 'node/6 landmark',
+    'node/1 food', 'node/2 shops', 'node/3 health', 'node/4 services', 'node/5 sports', 'node/6 landmark', 'node/7 transport',
     'way/1221672740 bhawan', 'way/408272803 academic', 'way/389670558 CATEGORY',
   ]) assert.ok(commands.includes(expected), expected);
   assert.match(report, /## Bhawan \(1\)\n\nVigyan Bhawan\n {2}https:\/\/www\.openstreetmap\.org\/way\/1221672740\n/);

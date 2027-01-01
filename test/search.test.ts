@@ -12,7 +12,6 @@ const ids = (query: string) => findPlaces(features, query).map((place) => place.
 test('finds the campus nicknames, ignoring case, dots and spaces', () => {
   const examples = [
     [' m.B. ', 'main-building'],
-    ['L H C', 'lecture-hall-complex'],
     ['New LHC', 'apj-abdul-kalam-block'],
     ['APJ Block', 'apj-abdul-kalam-block'],
     ['mgcl', 'central-library'],
@@ -25,6 +24,10 @@ test('finds the campus nicknames, ignoring case, dots and spaces', () => {
   }
 });
 
+test('a nickname finds its building before the e-rickshaw stand named after it', () => {
+  assert.deepEqual(ids('L H C'), ['lecture-hall-complex', 'lhc-e-rickshaw-stand']);
+});
+
 test('matches a name from the start of any word', () => {
   assert.deepEqual(ids('thom'), ['main-building']);
   assert.deepEqual(ids('thomason build'), ['main-building']);
@@ -35,6 +38,14 @@ test('matches a name from the start of any word', () => {
 test('skips empty and unmatched queries', () => {
   assert.deepEqual(ids(' . '), []);
   assert.deepEqual(ids('somewhere else'), []);
+});
+
+test('finds the e-rickshaw stands however people write it', () => {
+  const stands = features.filter((place) => place.properties.category === 'transport').map((place) => place.properties.id);
+  assert.ok(stands.length > 0);
+  for (const query of ['transport', 'e-rickshaw', 'e rickshaw', 'erickshaw', 'Rickshaw', 'auto', 'taxi', 'ई-रिक्शा']) {
+    assert.deepEqual(ids(query), stands, query);
+  }
 });
 
 test('finds categories by normalized terms without expanding short queries or typos', () => {

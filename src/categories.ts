@@ -85,6 +85,14 @@ export const CATEGORIES = {
     // Shopping bag
     icon: '<path d="M5 8h14l1 13H4z"/><path d="M8.5 11V7a3.5 3.5 0 0 1 7 0v4"/>',
   },
+  transport: {
+    label: 'Transport',
+    searchTerms: ['transport', 'e-rickshaw', 'e rickshaw', 'rickshaw', 'auto', 'taxi'],
+    color: '#5a005a',
+    darkColor: '#ffc3ff',
+    // E-rickshaw
+    icon: '<path d="M4.5 18H3V5h11l6 7v6h-1.5"/><path d="M13.5 18h-4"/><path d="M3 12h17"/><path d="M11 5v7"/><circle cx="7" cy="18" r="2.5"/><circle cx="16" cy="18" r="2.5"/>',
+  },
 } as const satisfies Record<string, CategoryInfo>;
 
 export type Category = keyof typeof CATEGORIES;
