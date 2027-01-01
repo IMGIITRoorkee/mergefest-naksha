@@ -11,9 +11,12 @@ permissions:
   contents: write
   pull-requests: write
 
+# Shared with Publish site and PR preview cleanup. `queue: max` lets every run
+# wait its turn instead of cancelling the one that is already waiting.
 concurrency:
   group: gh-pages
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
@@ -40,7 +43,15 @@ jobs:
             echo "Not a pull request number: $number"
             exit 1
           fi
-          pr_sha="$(gh api "repos/${{ github.repository }}/pulls/$number" --jq .head.sha)"
+          # This runs inside the gh-pages group, so a cleanup of this pull request
+          # has either finished already or comes after this deploy.
+          info="$(gh api "repos/${{ github.repository }}/pulls/$number" --jq '[.state, .head.sha] | @tsv')"
+          read -r state pr_sha <<< "$info"
+          if [ "$state" != open ]; then
+            echo "Pull request #$number is $state; not bringing its preview back."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$pr_sha" != "$HEAD_SHA" ]; then
             # The pull request got new commits; their build will deploy instead.
             echo "Build is for $HEAD_SHA but pull request #$number is at $pr_sha; skipping."

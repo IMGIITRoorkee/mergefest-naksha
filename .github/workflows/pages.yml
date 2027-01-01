@@ -10,10 +10,13 @@ on:
 permissions:
   contents: read
 
-# Shared with PR preview deploy, because both push to gh-pages.
+# Shared with PR preview deploy and PR preview cleanup, because all three push
+# to gh-pages. `queue: max` lets every run wait its turn. Without it only one run
+# can wait, and a newer one cancels it, which could cancel this publish.
 concurrency:
   group: gh-pages
   cancel-in-progress: false
+  queue: max
 
 # Bump when the tiles' layers change (v2: building uses, v3: sports markings, v4: building index,
 # v5: building heights, v6: path details, v7: road and landmark search),

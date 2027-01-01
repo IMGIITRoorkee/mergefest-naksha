@@ -1,0 +1,130 @@
+# Deletes the pr-<number>/ preview of a pull request that is closed or merged,
+# and a daily sweep deletes the ones that got left behind.
+#
+# Why this is safe to run with a write token, also for pull requests from forks:
+# - pull_request_target runs this file as it is on main, never the pull request's version.
+# - It never checks out, builds or runs the pull request's code. It checks out the
+#   gh-pages branch, which is ours, and only runs git commands there.
+# - The only input from the pull request is its number, which GitHub assigns. It
+#   goes through an environment variable and is checked to be digits before use.
+name: PR preview cleanup
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Shared with Publish site and PR preview deploy, because all three push to
+# gh-pages. `queue: max` lets every run wait its turn.
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look for the gh-pages branch
+        id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh api "repos/$REPO/branches/gh-pages" --silent; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.branch.outputs.found == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: Remove previews of closed pull requests
+        if: steps.branch.outputs.found == 'true'
+        id: remove
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Which previews to look at: the pull request that just closed, or all of them.
+          if [ -n "$EVENT_PR" ]; then
+            numbers="$EVENT_PR"
+          else
+            numbers="$(git ls-tree -d --name-only HEAD | sed -nE 's/^pr-([0-9]+)$/\1/p')"
+          fi
+
+          removed=""
+          for n in $numbers; do
+            if ! [[ "$n" =~ ^[0-9]+$ ]]; then
+              echo "::error::Not a pull request number: $n"
+              exit 1
+            fi
+            # Only this exact folder: pr-3 never matches pr-30.
+            if ! git ls-tree -d --name-only HEAD -- "pr-$n" | grep -qx "pr-$n"; then
+              echo "No preview for #$n."
+              continue
+            fi
+            if state="$(gh api "repos/$REPO/pulls/$n" --jq .state 2>&1)"; then
+              :
+            elif [[ "$state" == *"HTTP 404"* ]]; then
+              state=missing
+            else
+              echo "::warning::Could not check #$n, so its preview stays: $state"
+              continue
+            fi
+            if [ "$state" = open ]; then
+              echo "#$n is open, so pr-$n stays."
+              continue
+            fi
+            git rm -r -q -- ":(literal)pr-$n"
+            removed="$removed $n"
+          done
+
+          if [ -z "$removed" ]; then
+            echo "Nothing to remove."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # shellcheck disable=SC2086
+          git commit -q -m "Remove previews of closed pull requests:$(printf ' #%s' $removed)"
+          git push origin HEAD:gh-pages
+          echo "numbers=${removed# }" >> "$GITHUB_OUTPUT"
+
+      - name: Say in the comment that the preview is gone
+        if: steps.remove.outputs.numbers != ''
+        uses: actions/github-script@v9
+        env:
+          NUMBERS: ${{ steps.remove.outputs.numbers }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const marker = '<!-- naksha-preview -->';
+            const body = [
+              marker,
+              '**Preview:** deleted, because this pull request is closed. Reopen it to build a new one.',
+            ].join('\n');
+
+            for (const number of process.env.NUMBERS.split(' ').map(Number)) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: number,
+              });
+              const existing = comments.find(
+                (c) => c.user.login === 'github-actions[bot]' && c.body.includes(marker),
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+              }
+            }
