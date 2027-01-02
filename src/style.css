@@ -390,6 +390,11 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   padding: 3px 10px;
 }
 
+/* Keeps the subtitle clear of the More button. */
+.map-tools:not(.compact) .title-card h1 + p {
+  padding-right: 88px;
+}
+
 #title-panel:not([hidden]) {
   display: contents;
 }
@@ -725,6 +730,13 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   box-shadow: 0 4px 24px rgb(0 0 0 / 0.3);
 }
 
+#about-panel::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#about-panel a {
+  color: var(--navy);
+}
 /* Only while open: setting display on a closed dialog would show it. */
 .place-list[open] {
   display: flex;
@@ -904,8 +916,12 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .list-management button,
+.list-management a.list-cards-link,
 .list-name-form button,
 .new-list {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   margin-right: 6px;
   padding: 4px 10px;
@@ -914,6 +930,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   background: var(--surface);
   color: var(--navy);
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -1137,6 +1154,12 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+a.place-share-button {
+  box-sizing: border-box;
+  line-height: 20px;
+  text-decoration: none;
 }
 
 .place-share-button:hover {
@@ -1432,7 +1455,8 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   overflow-wrap: anywhere;
 }
 
-.title-card .search-note button {
+.title-card .search-note button,
+.title-card .search-note a {
   flex: none;
   color: var(--navy);
   font-size: 13px;
@@ -1816,7 +1840,7 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
 }
 
 .weekly-hours [aria-current] th::after {
-  content: ' · Today';
+  content: ' · ' attr(data-today);
   font-size: 11px;
 }
 
@@ -2070,6 +2094,21 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   clip-path: inset(50%);
 }
 
+.today-list h3:not([hidden]) {
+  margin: 0;
+  padding: 10px 8px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.today-list h3[hidden] {
+  display: none;
+}
+
+.closure-list-empty {
+  margin: 8px;
+  font-size: 13px;
+}
+
 .today-list li + li {
   border-top: 1px solid var(--line);
 }
@@ -2114,6 +2153,12 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   overflow: hidden;
   color: var(--muted);
   text-overflow: ellipsis;
+}
+
+/* A closure's dates can fill a phone's width, so these rows wrap instead. */
+#closed-list .today-row-details {
+  display: block;
+  white-space: normal;
 }
 
 /* Room for the extra button, so that the last row isn't cut off. */
@@ -2241,6 +2286,11 @@ body:has(#no-webgl:not([hidden])) #tour-open { display: none; }
   border-left: 3px solid var(--closed);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+/* Not closed yet, so without the red. */
+.place-closed .is-planned {
+  border-left-color: var(--muted);
 }
 
 .place-closed a {

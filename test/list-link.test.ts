@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pinFromHash } from '../src/dropped-pin.ts';
 import { resolveEventLink } from '../src/event-link.ts';
-import { formatListHash, listLinkProblem, listNoteText, listShareUrl, resolveListLink } from '../src/list-link.ts';
+import { formatListHash, listCardsUrl, listLinkProblem, listNoteText, listShareUrl, resolveListLink } from '../src/list-link.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
 import { parsePlaceId } from '../src/place-link.ts';
 
@@ -22,6 +22,25 @@ test('a list shared from a place page links to the map instead of that place', (
   for (const pathname of ['/naksha/place/sbi/', '/naksha/place/sbi']) {
     assert.equal(listShareUrl({ origin: 'https://example.org', pathname }, 'Banks', ['sbi']), 'https://example.org/naksha/#list=Banks/sbi');
   }
+});
+
+test('listCardsUrl builds a cards.html link from root, preview subpath, place page, or html page', () => {
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/' }, 'First week', ['sbi', 'main-building']),
+    'https://example.org/cards.html#list=First%20week/sbi,main-building',
+  );
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/mergefest-naksha/pr-12/' }, 'Banks', ['sbi']),
+    'https://example.org/mergefest-naksha/pr-12/cards.html#list=Banks/sbi',
+  );
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/naksha/place/sbi/' }, 'Banks', ['sbi']),
+    'https://example.org/naksha/cards.html#list=Banks/sbi',
+  );
+  assert.equal(
+    listCardsUrl({ origin: 'https://example.org', pathname: '/naksha/index.html' }, 'Banks', ['sbi']),
+    'https://example.org/naksha/cards.html#list=Banks/sbi',
+  );
 });
 
 test('names survive the round trip through a URL', () => {

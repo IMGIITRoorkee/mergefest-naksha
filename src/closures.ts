@@ -1,6 +1,7 @@
 import { campusSegmentParts, distanceToCampusBoundary, type LngLat } from './campus.ts';
 import { byTime, formatDay, formatEventTime, formatTime, isHttpsLink, isRealDateTime, istDay, istMidnight, type CampusEvent } from './events.ts';
 import type { Place } from './places.ts';
+import { en, type Text } from './text-en.ts';
 
 type Notice = Omit<CampusEvent, 'id' | 'place'> & { reason: string };
 export type RoadClosure = Notice & { line: LngLat[]; place?: never };
@@ -76,15 +77,21 @@ export function checkClosures(data: unknown, placeIds: ReadonlySet<string>): str
 }
 
 /** "6:00 pm" on the day shown, or "Mon, 21 Dec, 6:00 pm" on another day. */
-function timeOnDay(iso: string, day: string): string {
-  return istDay(Date.parse(iso)) === day ? formatTime(iso) : `${formatDay(istDay(Date.parse(iso)))}, ${formatTime(iso)}`;
+function timeOnDay(iso: string, day: string, text: Text = en): string {
+  const time = formatTime(iso, text);
+  return istDay(Date.parse(iso)) === day ? time : `${formatDay(istDay(Date.parse(iso)), text)}, ${time}`;
 }
 
 /** "Closed until 6:00 pm", "Closed from 6:00 pm" before it starts, or the whole time when previewing another day (`now` null). */
-export function closedNote(closure: Closure, now: number | null): string {
-  if (now === null) return `Closed ${formatEventTime(closure)}`;
+export function closedNote(closure: Closure, now: number | null, text: Text = en): string {
+  if (now === null) return text.closedDuring(formatEventTime(closure, false, text));
   const today = istDay(now);
-  return Date.parse(closure.start) > now ? `Closed from ${timeOnDay(closure.start, today)}` : `Closed until ${timeOnDay(closure.end, today)}`;
+  return Date.parse(closure.start) > now ? text.closedFrom(timeOnDay(closure.start, today, text)) : text.closedUntil(timeOnDay(closure.end, today, text));
+}
+
+/** "Closed Mon, 28 Dec, 6:00 am – 6:00 pm", for a closure on a later day. */
+export function plannedNote(closure: Closure, text: Text = en): string {
+  return text.closedDuring(formatEventTime(closure, true, text));
 }
 
 /** The heading of the list, which says which day it shows. */
@@ -98,18 +105,30 @@ export function closuresOnDay(closures: Closure[], day: string): Closure[] {
   return closures.filter(c => Date.parse(c.start) < start + 86_400_000 && Date.parse(c.end) > start).sort(byTime);
 }
 
+/** How many days after the day shown a closure can start and still be listed as coming up. */
+const COMING_UP_DAYS = 7;
+
+/** Closures that start in the seven days after `day`, sorted by start. One that starts on `day` belongs to that day. */
+export function closuresAfterDay(closures: Closure[], day: string): Closure[] {
+  const tomorrow = istMidnight(day) + 86_400_000;
+  return closures
+    .filter(({ start }) => Date.parse(start) >= tomorrow && Date.parse(start) < tomorrow + COMING_UP_DAYS * 86_400_000)
+    .sort(byTime);
+}
+
 export function closureRows(
   closures: Closure[],
   places: Place[],
   now: number | null,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   openRoad?: (road: RoadClosure) => void,
+  note: (closure: Closure) => string = (closure) => closedNote(closure, now),
 ) {
   const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return closures.map((closure) => ({
     title: closure.title,
     url: closure.url,
-    time: closedNote(closure, now),
+    time: note(closure),
     placeId: closure.place,
     placeName: closure.line ? closure.reason : names.get(closure.place),
     choose: closure.line && openRoad ? () => openRoad(closure) : undefined,
@@ -178,4 +197,4 @@ export function venueClosedWarnings(events: readonly CampusEvent[], closures: re
 }
 
 /** What the list of closures says: see `ListText` in today-list.ts. */
-export const closedText = { label: 'Closed', heading: closedHeading, rows: closureRows, onDay: closuresOnDay };
+export const closedText = { heading: closedHeading, rows: closureRows, onDay: closuresOnDay, afterDay: closuresAfterDay };

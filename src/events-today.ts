@@ -44,7 +44,6 @@ export function eventsHeading(previewDay: string | null): string {
 /** What the list of events says: see `ListText` in today-list.ts. */
 export function eventListText(closures: readonly Closure[]) {
   return {
-    label: 'Browse events',
     heading: eventsHeading,
     rows: (events: CampusEvent[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string) =>
       eventRows(events, places, now, closures, getPlaceName),

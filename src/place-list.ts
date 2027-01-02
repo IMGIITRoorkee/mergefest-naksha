@@ -5,7 +5,8 @@ import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
 import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type ListedPlace, type Place } from './places.ts';
 import type { BackupResolvers } from './backup.ts';
-import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces, SavedRooms } from './saved-places.ts';
+import { put } from './text.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -24,7 +25,7 @@ export function setUpPlaceList(
   isPlaceVisible?: (place: Place) => boolean,
   myRooms?: MyRooms,
   getNearMeLocation?: () => LngLat | undefined,
-  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
+  backup?: { saved: SavedPlaces | undefined; savedRooms?: SavedRooms | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -49,20 +50,27 @@ export function setUpPlaceList(
     onChoose(place);
   }
   const myLists = document.createElement('section');
-  const refreshLists = setUpMyLists(myLists, lists, source, choosePlace, {
+  let refreshRooms: (() => void) | undefined;
+  const { refresh: refreshLists, syncExport } = setUpMyLists(myLists, lists, source, choosePlace, {
     available: showOnMap.available,
     show(list) {
       dialog.close();
       showOnMap.show(list);
     },
-  }, printList, backup);
+  }, printList, backup && {
+    ...backup,
+    savedRooms: backup.savedRooms ?? myRooms?.saved,
+    onImported: () => {
+      refreshRooms?.();
+      backup.onImported?.();
+    },
+  });
 
   const saved = document.createElement('div');
   saved.append(myLists);
-  let refreshRooms: (() => void) | undefined;
   if (myRooms) {
     const section = document.createElement('section');
-    refreshRooms = setUpMyRooms(section, myRooms);
+    refreshRooms = setUpMyRooms(section, myRooms, syncExport);
     saved.append(section);
   }
   const nearMeSection = document.createElement('section');
@@ -116,7 +124,7 @@ export function setUpPlaceList(
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.dataset.placeId = place.properties.id;
-        choose.textContent = getPlaceName(place);
+        put(choose, getPlaceName(place));
         choose.addEventListener('click', () => choosePlace(place));
         const item = document.createElement('li');
         item.append(choose);
@@ -136,7 +144,7 @@ export function setUpPlaceList(
     refreshRooms?.();
     for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
       const found = places.find((p) => p.properties.id === btn.dataset.placeId);
-      if (found) btn.textContent = getPlaceName(found);
+      if (found) put(btn, getPlaceName(found));
     }
     // A modal <dialog> closes on Escape and returns focus to the button by itself.
     dialog.showModal();
@@ -146,56 +154,57 @@ export function setUpPlaceList(
 
   return {
     refresh() {
-  if (!dialog.open) return;
+      if (!dialog.open) return;
 
-  const scroll = body.scrollTop;
-  const focused = document.activeElement;
+      const scroll = body.scrollTop;
+      const focused = document.activeElement;
 
-  const nearMeId =
-    focused instanceof HTMLButtonElement && body.contains(focused)
-      ? focused.dataset.nearMePlaceId
-      : undefined;
+      const nearMeId =
+        focused instanceof HTMLButtonElement && body.contains(focused)
+          ? focused.dataset.nearMePlaceId
+          : undefined;
 
-  const placeId =
-    focused instanceof HTMLButtonElement && body.contains(focused)
-      ? focused.dataset.placeId
-      : undefined;
+      const placeId =
+        focused instanceof HTMLButtonElement && body.contains(focused)
+          ? focused.dataset.placeId
+          : undefined;
 
-  renderBody();
+      renderBody();
 
-  const selector = nearMeId
-    ? `button[data-near-me-place-id="${CSS.escape(nearMeId)}"]`
-    : placeId
-      ? `button[data-place-id="${CSS.escape(placeId)}"]`
-      : undefined;
+      const selector = nearMeId
+        ? `button[data-near-me-place-id="${CSS.escape(nearMeId)}"]`
+        : placeId
+          ? `button[data-place-id="${CSS.escape(placeId)}"]`
+          : undefined;
 
-  if (selector) {
-    (body.querySelector<HTMLButtonElement>(selector) ?? title)
-      .focus({ preventScroll: true });
-  }
+      if (selector) {
+        (body.querySelector<HTMLButtonElement>(selector) ?? title)
+          .focus({ preventScroll: true });
+      }
 
-  body.scrollTop = scroll;
-},
+      body.scrollTop = scroll;
+    },
   };
 }
 
-/** Shows an accessible chooser when multiple place dots overlap. */
-export function showPlaceChoices(
-  places: Place[],
-  onChoose: (place: Place) => void,
+/** Shows an accessible chooser dialog for overlapping items. */
+export function showChoices<T>(
+  heading: string,
+  items: T[],
+  onChoose: (item: T) => void,
   returnFocusTo: HTMLElement,
-  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  getLabel: (item: T) => string,
 ): void {
-  if (places.length === 0) return;
-  if (places.length === 1) {
-    onChoose(places[0]!);
+  if (items.length === 0) return;
+  if (items.length === 1) {
+    onChoose(items[0]!);
     return;
   }
 
   const dialog = document.createElement('dialog');
   dialog.className = 'place-list';
   const title = document.createElement('h2');
-  title.textContent = 'Choose a place';
+  title.textContent = heading;
   title.tabIndex = -1;
   const close = document.createElement('button');
   close.type = 'button';
@@ -212,13 +221,13 @@ export function showPlaceChoices(
   const list = document.createElement('ul');
   list.setAttribute('role', 'list');
 
-  for (const place of places) {
+  for (const itemData of items) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = getPlaceName(place);
+    put(button, getLabel(itemData));
     button.addEventListener('click', () => {
       dialog.close();
-      onChoose(place);
+      onChoose(itemData);
     });
     const item = document.createElement('li');
     item.append(button);
@@ -238,4 +247,14 @@ export function showPlaceChoices(
 
   dialog.showModal();
   title.focus();
+}
+
+/** Shows an accessible chooser when multiple place dots overlap. */
+export function showPlaceChoices(
+  places: Place[],
+  onChoose: (place: Place) => void,
+  returnFocusTo: HTMLElement,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+): void {
+  showChoices('Choose a place', places, onChoose, returnFocusTo, getPlaceName);
 }

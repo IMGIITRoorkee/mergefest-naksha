@@ -3,15 +3,18 @@ import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay,
 import type { EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 import { resolveViewTime } from './preview-time.ts';
+import { put, say } from './text.ts';
 
 /** What the list says. Closures use the same list as events, with their own words. */
 export interface ListText<T> {
   /** The button's words, before the count. */
-  label: string;
   heading(previewDay: string | null): string;
   rows(shown: T[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string): EventRow[];
   onDay?(events: T[], day: string): T[];
-  onRefresh?(shown: T[]): void;
+  /** What starts soon after a day, for a "Coming up" part under that day's. */
+  afterDay?(events: T[], day: string): T[];
+  comingUpRows?(comingUp: T[], places: Place[]): EventRow[];
+  onRefresh?(shown: T[], comingUp: T[]): void;
 }
 
 function eventDatePicker(onChoose: (day: string | null) => void) {
@@ -123,6 +126,15 @@ export function setUpTodayList<T extends Schedule>(
   const body = document.createElement('div');
   body.className = 'place-list-body';
   body.append(list);
+  const comingUpTitle = document.createElement('h3');
+  comingUpTitle.id = `${dialog.id}-coming-up`;
+  comingUpTitle.textContent = 'Coming up';
+  const comingUpList = document.createElement('ul');
+  comingUpList.setAttribute('role', 'list');
+  comingUpList.setAttribute('aria-labelledby', comingUpTitle.id);
+  const nothingToday = document.createElement('p');
+  nothingToday.className = 'closure-list-empty';
+  if (text.afterDay) body.append(nothingToday, comingUpTitle, comingUpList);
   const picker = onChooseDay && eventDatePicker(onChooseDay);
   const empty = document.createElement('p');
   const status = document.createElement('p');
@@ -153,75 +165,83 @@ export function setUpTodayList<T extends Schedule>(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastShownCount = 0;
+  function listRow(item: T, row: EventRow): HTMLLIElement {
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.dataset.key = String(events.indexOf(item));
+    choose.disabled = !row.choose && !row.placeName;
+    const name = document.createElement('strong');
+    name.textContent = row.title;
+    // The place name is the part that gives way when the line is too long.
+    const time = document.createElement('span');
+    time.className = 'place-event-time';
+    time.textContent = row.time;
+    const place = document.createElement('span');
+    place.className = 'today-row-place';
+    put(place, row.placeName ? `· ${row.placeName}` : '');
+    const details = document.createElement('span');
+    details.className = 'today-row-details';
+    details.append(time, place);
+    choose.title = `${row.title}, ${row.time}${row.placeName ? `, ${row.placeName}` : ''}`;
+    choose.append(name, details);
+    if (row.onNow) {
+      const badge = document.createElement('span');
+      badge.className = 'place-event-now';
+      badge.textContent = 'On now';
+      choose.append(badge);
+    }
+    if (row.note) {
+      const note = document.createElement('span');
+      note.className = 'event-venue-closed';
+      note.textContent = row.note;
+      choose.title += `. ${row.note}`;
+      // The space keeps the note apart from the place's name for a screen reader.
+      choose.append(' ', note);
+    }
+    choose.addEventListener('click', () => {
+      dialog.close();
+      if (row.choose) row.choose();
+      else onChoose(places.find((place) => place.properties.id === row.placeId)!);
+    });
+    const element = document.createElement('li');
+    element.append(choose);
+    return element;
+  }
+
   function refresh(): void {
     const now = Date.now();
     const view = resolveViewTime(previewDay, previewTime, now);
     const { shown, headingDay, noteNow, isLive } = resolveTodayList(events, previewDay, previewTime, now, text.onDay);
     const upcoming = picker ? nextEventDay(events, view.day) : null;
+    const comingUp = text.afterDay?.(events, view.day) ?? [];
     lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
-    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    const focused = body.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
     title.textContent = text.heading(headingDay);
-    button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
+    say(button, (words) => {
+      if (picker) return words.browseEvents;
+      return shown.length ? words.closedPlaces(shown.length) : words.plannedClosures(comingUp.length);
+    });
     if (picker) {
       picker.syncNext(upcoming, () => title.focus());
       empty.textContent = shown.length ? '' : headingDay ? 'No events on this date.' : 'No upcoming events today.';
       empty.hidden = shown.length > 0;
     }
-    list.replaceChildren(
-      ...text.rows(shown, places, noteNow, getPlaceName).map((row, index) => {
-        const choose = document.createElement('button');
-        choose.type = 'button';
-        choose.dataset.key = String(events.indexOf(shown[index]!));
-        choose.disabled = !row.choose && !row.placeName;
-        const name = document.createElement('strong');
-        name.textContent = row.title;
-        // The place name is the part that gives way when the line is too long.
-        const time = document.createElement('span');
-        time.className = 'place-event-time';
-        time.textContent = row.time;
-        const place = document.createElement('span');
-        place.className = 'today-row-place';
-        place.textContent = row.placeName ? `· ${row.placeName}` : '';
-        const details = document.createElement('span');
-        details.className = 'today-row-details';
-        details.append(time, place);
-        choose.title = `${row.title}, ${row.time}${row.placeName ? `, ${row.placeName}` : ''}`;
-        choose.append(name, details);
-        if (row.onNow) {
-          const badge = document.createElement('span');
-          badge.className = 'place-event-now';
-          badge.textContent = 'On now';
-          choose.append(badge);
-        }
-        if (row.note) {
-          const note = document.createElement('span');
-          note.className = 'event-venue-closed';
-          note.textContent = row.note;
-          choose.title += `. ${row.note}`;
-          // The space keeps the note apart from the place's name for a screen reader.
-          choose.append(' ', note);
-        }
-        choose.addEventListener('click', () => {
-          dialog.close();
-          if (row.choose) row.choose();
-          else onChoose(places.find((place) => place.properties.id === row.placeId)!);
-        });
-        const item = document.createElement('li');
-        item.append(choose);
-        return item;
-      }),
-    );
+    list.replaceChildren(...text.rows(shown, places, noteNow, getPlaceName).map((row, index) => listRow(shown[index]!, row)));
+    comingUpList.replaceChildren(...(text.comingUpRows?.(comingUp, places) ?? []).map((row, index) => listRow(comingUp[index]!, row)));
+    comingUpTitle.hidden = comingUpList.hidden = comingUp.length === 0;
+    nothingToday.textContent = headingDay ? 'Nothing is closed on this date.' : 'Nothing is closed today.';
+    nothingToday.hidden = shown.length > 0;
 
-    button.hidden = !picker && shown.length === 0;
+    button.hidden = !picker && shown.length + comingUp.length === 0;
     if (dialog.open && button.hidden) dialog.close();
-    else if (focused) ([...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.dataset.key === focused) ?? title).focus();
+    else if (focused) ([...body.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.dataset.key === focused) ?? title).focus();
 
     clearTimeout(timer);
     // Only live lists change on their own as time passes.
     if (isLive) timer = setTimeout(refresh, nextChange(events, now) - now);
-    text.onRefresh?.(shown);
+    text.onRefresh?.(shown, comingUp);
   }
 
   refresh();

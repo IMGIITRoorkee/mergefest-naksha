@@ -1,5 +1,6 @@
 import { pinLabel, savedPin, savedPinId, type DroppedPin } from './dropped-pin.ts';
 import type { Place } from './places.ts';
+import { put, say, text } from './text.ts';
 
 export const RECENT_LIMIT = 5;
 const SAVED_PLACES = 'naksha.saved-places.v1';
@@ -272,7 +273,7 @@ export interface SavedRooms {
   /** In the order they were saved. A room stays until it's removed, even if it's no longer on the map. */
   all(): readonly SavedRoom[];
   isSaved(room: RoomKey): boolean;
-  save(room: Omit<SavedRoom, 'note'>): void;
+  save(room: Omit<SavedRoom, 'note'>, note?: string): void;
   remove(room: RoomKey): void;
   setNote(room: RoomKey, note: string): void;
 }
@@ -343,9 +344,9 @@ export function openSavedRooms(
   return {
     all: read,
     isSaved: (room) => read().some((other) => isSameRoom(other, room)),
-    save({ building, id, label, name }) {
+    save({ building, id, label, name }, note) {
       const rooms = read();
-      const room = { building, id, label, name, note: removedNotes.get(noteKey({ building, id })) ?? '' };
+      const room = { building, id, label, name, note: note ?? removedNotes.get(noteKey({ building, id })) ?? '' };
       if (!rooms.some((other) => isSameRoom(other, room))) write([...rooms, room]);
     },
     remove(room) {
@@ -423,16 +424,15 @@ export function setUpSavedPlaces(
     return 'properties' in target ? undefined : target.label;
   }
 
-  function createList(label: string): HTMLUListElement {
+  function createList(key: 'starredPlaces' | 'recentPlaces'): HTMLUListElement {
     const list = document.createElement('ul');
     // Safari stops calling it a list once CSS removes the bullets, unless the role is explicit.
     list.setAttribute('role', 'list');
-    list.setAttribute('aria-label', label);
-    return list;
+    return say(list, (text) => text[key], 'aria-label');
   }
 
-  const starredList = createList('Starred places');
-  const recentList = createList('Recent places');
+  const starredList = createList('starredPlaces');
+  const recentList = createList('recentPlaces');
   const scroller = document.createElement('div');
   scroller.className = 'saved-places-scroll';
   scroller.append(starredList, recentList);
@@ -440,8 +440,8 @@ export function setUpSavedPlaces(
   const clear = document.createElement('button');
   clear.type = 'button';
   clear.className = 'saved-places-clear';
-  clear.textContent = 'Clear';
-  clear.setAttribute('aria-label', 'Clear recent places');
+  say(clear, (text) => text.clear);
+  say(clear, (text) => text.clearRecent, 'aria-label');
   clear.addEventListener('click', () => {
     saved.clearRecent();
     render();
@@ -459,13 +459,10 @@ export function setUpSavedPlaces(
     if (existing) return existing;
 
     const place = placesById.get(id);
-    const shown = labelOf(id);
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'saved-place-open';
     open.dir = 'auto';
-    open.textContent = shown;
-    open.title = shown;
     open.addEventListener('click', () => {
       onInteract();
       if (place) onChoose(place, open);
@@ -476,7 +473,6 @@ export function setUpSavedPlaces(
     unstar.type = 'button';
     unstar.className = 'saved-place-unstar';
     unstar.textContent = '★';
-    unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
       onInteract();
       const index = [...starredList.children].indexOf(item);
@@ -500,9 +496,9 @@ export function setUpSavedPlaces(
       ...ids.map((id) => {
         const { item, open, unstar } = chipFor(id);
         const shown = labelOf(id);
-        open.textContent = shown;
+        put(open, shown);
         open.title = shown;
-        unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
+        put(unstar, text().removeStar(shown), 'aria-label');
         unstar.hidden = !starred;
         return item;
       }),
@@ -528,14 +524,14 @@ export function setUpSavedPlaces(
       render();
     },
     createStarButton(target) {
-      const { id, label: shown } = describe(target);
+      const { id } = describe(target);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'place-share-button';
       syncStarButton = () => {
         const starred = saved.isStarred(id);
-        button.textContent = starred ? '★ Starred' : '☆ Star';
-        button.setAttribute('aria-label', starred ? `Remove ${shown} from starred` : `Add ${shown} to starred`);
+        say(button, (text) => (starred ? text.starred : text.star));
+        say(button, (text) => text[starred ? 'removeStar' : 'addStar'](describe(target).label), 'aria-label');
       };
       syncStarButton();
       button.addEventListener('click', () => {

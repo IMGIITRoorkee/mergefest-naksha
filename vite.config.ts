@@ -1,4 +1,5 @@
 import { indoorFiles } from './scripts/indoor.ts';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
@@ -103,6 +104,14 @@ const mapCacheName = (() => {
   return 'naksha-map-v1';
 })();
 
+// The date of the latest commit, for the About panel. Falls back to the build time without Git.
+const lastUpdated = (() => {
+  try {
+    return execFileSync('git', ['log', '-1', '--format=%cI'], { encoding: 'utf8' }).trim();
+  } catch {
+    return new Date().toISOString();
+  }
+})();
 export default defineConfig({
   plugins: [
     publicData(),
@@ -147,6 +156,7 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase),
     'import.meta.env.VITE_MAP_CACHE_NAME': JSON.stringify(mapCacheName),
+    'import.meta.env.VITE_LAST_UPDATED': JSON.stringify(lastUpdated),
   },
   build: {
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.

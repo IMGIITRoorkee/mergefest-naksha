@@ -48,20 +48,72 @@ export function nearestDot<T extends { x: number; y: number }>(
   return nearest;
 }
 
-export type OverviewTap<T> =
-  | { type: 'drop'; point: LngLat }
-  | { type: 'place'; dot: T };
+export interface OverviewRoad<R = unknown> {
+  road: R;
+  points: ReadonlyArray<readonly [number, number]>;
+}
 
-/** In drop mode every tap drops a pin, even right on top of a place dot. */
-export function resolveOverviewTap<T extends { x: number; y: number }>(
+function pointToSegmentDistance(
+  px: number, py: number,
+  ax: number, ay: number,
+  bx: number, by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+/** Return road closures within `radiusPx` of `point`, keeping overlapping stretches within `overlapMarginPx` of the closest. */
+export function nearestRoads<R>(
+  roads: readonly OverviewRoad<R>[],
+  point: { x: number; y: number },
+  scale: number,
+  radiusPx = 12,
+  overlapMarginPx = 6,
+): R[] {
+  if (!(scale > 0)) return [];
+  const maxDistance = radiusPx / scale;
+  const hits: Array<{ road: R; distance: number; order: number }> = [];
+  for (const [order, entry] of roads.entries()) {
+    let best = Infinity;
+    for (let i = 1; i < entry.points.length; i++) {
+      const a = entry.points[i - 1]!;
+      const b = entry.points[i]!;
+      const d = pointToSegmentDistance(point.x, point.y, a[0], a[1], b[0], b[1]);
+      if (d < best) best = d;
+    }
+    if (best <= maxDistance) hits.push({ road: entry.road, distance: best, order });
+  }
+  if (!hits.length) return [];
+  const minDistance = hits.reduce((min, hit) => Math.min(min, hit.distance), Infinity);
+  const overlapLimit = minDistance + overlapMarginPx / scale;
+  return hits
+    .filter((hit) => hit.distance <= overlapLimit)
+    .sort((a, b) => a.distance - b.distance || a.order - b.order)
+    .map((hit) => hit.road);
+}
+
+export type OverviewTap<T, R = never> =
+  | { type: 'drop'; point: LngLat }
+  | { type: 'place'; dot: T }
+  | { type: 'road'; roads: R[] };
+
+/** In drop mode every tap drops a pin; otherwise place dots take priority over closed roads. */
+export function resolveOverviewTap<T extends { x: number; y: number }, R = never>(
   dots: T[],
   point: { x: number; y: number },
   scale: number,
   dropMode: boolean,
-): OverviewTap<T> | undefined {
+  roads: readonly OverviewRoad<R>[] = [],
+  roadRadiusPx = 12,
+): OverviewTap<T, R> | undefined {
   if (dropMode) return { type: 'drop', point: unprojectCampusPoint(point.x, point.y) };
   const dot = nearestDot(dots, point, scale);
-  return dot ? { type: 'place', dot } : undefined;
+  if (dot) return { type: 'place', dot };
+  const hits = nearestRoads(roads, point, scale, roadRadiusPx);
+  return hits.length ? { type: 'road', roads: hits } : undefined;
 }
 
 export interface OverviewMarker<T = unknown, P extends { properties: { category?: string } } = { properties: { id: string; category?: string; name: string } }> {

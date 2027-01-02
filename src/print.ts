@@ -1,6 +1,7 @@
 import type { ListedBuilding, ListedPlace, Place } from './places.ts';
 import { createPrintPicker } from './print-picker.ts';
 import { numberPlaces, numberSelectedPlaces, type NumberedGroup, type NumberedPlace } from './print-index.ts';
+import { put, say } from './text.ts';
 
 // The sheet's min-height in print.css (272mm), in CSS pixels.
 const PAGE_HEIGHT = (272 * 96) / 25.4;
@@ -42,7 +43,7 @@ export function setUpPrint(
     if (busy || !ids.size) return;
     busy = true;
     try {
-      button.textContent = 'Preparing…';
+      say(button, (text) => text.preparing);
       const groups = numberSelectedPlaces([...places, ...buildings], ids);
       replaceSheet(groups);
       const mapBox = sheet.element.querySelector<HTMLElement>('.print-map')!;
@@ -52,11 +53,11 @@ export function setUpPrint(
         paginate(sheet.element);
       });
       mapBox.replaceChildren(...drawing);
-      button.textContent = 'Print';
+      say(button, (text) => text.print);
       window.print();
     } catch (error) {
       console.error(error);
-      button.textContent = 'Print failed, try again';
+      say(button, (text) => text.printFailed);
     } finally {
       busy = false;
     }
@@ -122,7 +123,8 @@ function buildSheet(groups: NumberedGroup[], placeLabel: (place: ListedPlace) =>
   const index = element('div', 'print-index');
   for (const group of groups) {
     const items = group.places.map(({ number, place }) => {
-      const el = element('p', '', `${number}. ${placeLabel(place)}`);
+      const el = element('p', '');
+      put(el, `${number}. ${placeLabel(place)}`);
       rows.push({ number, place, el });
       return el;
     });
@@ -135,13 +137,13 @@ function buildSheet(groups: NumberedGroup[], placeLabel: (place: ListedPlace) =>
   const footer = element('p', 'print-footer', footerText());
 
   const sheet = element('div', 'print-sheet');
+  sheet.lang = 'en';
   sheet.append(title, map, index, footer);
   return {
     element: sheet,
     refreshLabels() {
       for (const { number, place, el } of rows) {
-        const next = `${number}. ${placeLabel(place)}`;
-        if (el.textContent !== next) el.textContent = next;
+        put(el, `${number}. ${placeLabel(place)}`);
       }
     },
   };
