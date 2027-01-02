@@ -1,4 +1,4 @@
-import{t as e}from"./index-D4-k08KQ.js";import{dt as t}from"./hindi-font-WqXY-OCN.js";var n=[{placeId:`main-gate`,camera:{zoom:17,bearing:0,pitch:0},title:`Main Gate`,description:`The familiar entrance to campus.
+import{t as e}from"./index-Dpn0T86g.js";import{dt as t}from"./hindi-font-KwAms--V.js";var n=[{placeId:`main-gate`,camera:{zoom:17,bearing:0,pitch:0},title:`Main Gate`,description:`The familiar entrance to campus.
 Start here to get your bearings and see the main route in.`,title_hi:`मुख्य द्वार`,description_hi:`परिसर का जाना-पहचाना प्रवेश द्वार।
 यहाँ से शुरू करें, दिशाएँ समझें और अंदर जाने वाला मुख्य रास्ता देखें।`},{placeId:`main-building`,camera:{zoom:17,bearing:25,pitch:35},title:`James Thomason Building`,description:`The institute’s historic central building.
  Inside are the Director's Office, Registrar, Dean offices, conference rooms, and administrative sections that manage academics, admissions, and institute operations.`,title_hi:`जेम्स थॉमसन भवन`,description_hi:`संस्थान का ऐतिहासिक मुख्य भवन।
