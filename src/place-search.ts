@@ -369,5 +369,6 @@ export function setUpPlaceSearch(
     }
   });
 
+  input.dataset.searchReady = 'true';
   return { refresh: refreshMatches };
 }

@@ -425,6 +425,7 @@ test.describe('room directions on a phone', () => {
 
   test('shows the full New LHC result and opens the APJ ground floor', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('#place-search')).toHaveAttribute('data-search-ready', 'true');
     await page.locator('#place-search').fill('New LHC 005');
     const result = page.getByRole('option', { name: /005.*A\.P\.J\. Abdul Kalam Block/ });
     await expect(result).toBeVisible();
@@ -458,6 +459,7 @@ test.describe('room directions on a phone', () => {
       });
       await page.goto('/');
       const input = page.locator('#place-search');
+      await expect(input).toHaveAttribute('data-search-ready', 'true');
       await input.fill('LHC');
       await expect(page.locator('#place-search-results')).toContainText('Gargi Block');
       await input.fill('New LHC');
@@ -546,6 +548,9 @@ for (const view of ['search', 'list']) {
     await page.reload();
     await page.locator('#open-now-toggle').click();
     const input = page.locator('#place-search');
+    if (view === 'search') {
+      await expect(input).toHaveAttribute('data-search-ready', 'true');
+    }
     const list = page.locator('#place-list .place-list-body');
     if (view === 'search') await input.fill('State Bank');
     else {
@@ -985,6 +990,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
 test('search results say whether a place is open and keep up with the time', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T23:59:00+05:30') });
   await page.goto('/');
+  await expect(page.locator('.fallback-label')).toHaveCount(expected.length);
   await page.getByRole('combobox', { name: /search/i }).fill('central library');
   const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('em[data-state]');
 
@@ -1175,4 +1181,238 @@ test('exports and restores a starred mapped building with its name in a fresh br
 
   await expect(page.locator('#saved-places')).toContainText('International Relations');
   await expect(page.locator('#saved-places')).not.toContainText('Mapped building');
+});
+
+
+test.describe('Near me location visibility', () => {
+  test.use({ startOnMap: false });
+
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const mock = {
+        success: undefined as ((position: GeolocationPosition) => void) | undefined,
+        error: undefined as ((error: GeolocationPositionError) => void) | undefined,
+      };
+
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          watchPosition(success: typeof mock.success, error: typeof mock.error) {
+            mock.success = success ?? undefined;
+            mock.error = error ?? undefined;
+            return 1;
+          },
+          clearWatch() {},
+          getCurrentPosition(
+  success: typeof mock.success,
+  error: typeof mock.error,
+) {
+  mock.success = success ?? undefined;
+  mock.error = error ?? undefined;
+},
+        },
+      });
+
+      (window as unknown as Window & { mockLocation: typeof mock }).mockLocation = mock;
+    });
+
+    await page.goto('/');
+    await page.locator('.maplibregl-ctrl-geolocate').click();
+
+    await expect.poll(() =>
+      page.evaluate(() =>
+        Boolean((window as unknown as Window & {
+          mockLocation: { success?: unknown };
+        }).mockLocation.success),
+      ),
+    ).toBe(true);
+  });
+
+  test('hides Near me after location permission is denied', async ({ page }) => {
+    await page.evaluate(() => {
+      const mock = (window as unknown as Window & {
+        mockLocation: {
+          success?: (position: GeolocationPosition) => void;
+          error?: (error: GeolocationPositionError) => void;
+        };
+      }).mockLocation;
+
+      mock.success?.({
+        coords: {
+          longitude: 77.8962, latitude: 29.8664, accuracy: 10,
+          altitude: null, altitudeAccuracy: null, heading: null, speed: null,
+          toJSON() {
+           return {
+             longitude: this.longitude,
+             latitude: this.latitude,
+             accuracy: this.accuracy,
+             altitude: this.altitude,
+             altitudeAccuracy: this.altitudeAccuracy,
+             heading: this.heading,
+             speed: this.speed,
+           };
+         },
+        },
+timestamp: Date.now(),
+toJSON() {
+  return {
+    coords: this.coords,
+    timestamp: this.timestamp,
+  };
+},
+});
+    });
+
+    await page.getByRole('button', { name: 'List of places' }).click();
+    const section = page.locator('.near-me-section');
+    await expect(section).toBeVisible();
+    await expect(
+      section.locator('button').first(),
+    ).toContainText(/— (about \d+ m|nearby)$/);
+
+    await page.evaluate(() => {
+      const mock = (window as unknown as Window & {
+        mockLocation: {
+          error?: (error: GeolocationPositionError) => void;
+        };
+      }).mockLocation;
+
+      mock.error?.({
+        code: 1, message: 'Permission denied',
+        PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3,
+      });
+    });
+
+    await expect(section).toBeHidden();
+  });
+
+  test('Open now removes closed places from Near me', async ({ page }) => {
+  await page.clock.install({
+    time: new Date('2026-12-21T15:59:50+05:30'),
+  });
+
+  await page.evaluate(() => {
+    const mock = (window as unknown as Window & {
+      mockLocation: {
+        success?: (position: GeolocationPosition) => void;
+      };
+    }).mockLocation;
+
+    mock.success?.({
+      coords: {
+        longitude: 77.89595,
+        latitude: 29.864516,
+        accuracy: 10,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+        toJSON() {
+          return {
+            longitude: this.longitude,
+            latitude: this.latitude,
+            accuracy: this.accuracy,
+            altitude: this.altitude,
+            altitudeAccuracy: this.altitudeAccuracy,
+            heading: this.heading,
+            speed: this.speed,
+          };
+        },
+      },
+      timestamp: Date.now(),
+      toJSON() {
+        return { coords: this.coords, timestamp: this.timestamp };
+      },
+    });
+  });
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+
+  const nearMe = page.locator('.near-me-section');
+  await expect(nearMe).toContainText('State Bank of India');
+
+  await page.locator('#place-list .place-list-close').click();
+
+  await page.locator('#open-now-toggle').click();
+
+  await page.clock.fastForward(25_000);
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+
+  await expect(nearMe).not.toContainText('State Bank of India');
+  });
+
+  test('hides Near me when the reported location is outside campus bounds', async ({ page }) => {
+    await page.evaluate(() => {
+      const mock = (window as unknown as Window & {
+        mockLocation: {
+          success?: (position: GeolocationPosition) => void;
+        };
+      }).mockLocation;
+
+      mock.success?.({
+        coords: {
+          longitude: 77.8962, latitude: 29.8664, accuracy: 10,
+          altitude: null, altitudeAccuracy: null, heading: null, speed: null,
+          toJSON() {
+            return {
+              longitude: this.longitude,
+              latitude: this.latitude,
+              accuracy: this.accuracy,
+              altitude: this.altitude,
+              altitudeAccuracy: this.altitudeAccuracy,
+              heading: this.heading,
+              speed: this.speed,
+            };
+          },
+        },
+timestamp: Date.now(),
+toJSON() {
+  return {
+    coords: this.coords,
+    timestamp: this.timestamp,
+  };
+},
+});
+    });
+
+    await page.getByRole('button', { name: 'List of places' }).click();
+    const section = page.locator('.near-me-section');
+    await expect(section).toBeVisible();
+
+    await page.evaluate(() => {
+      const mock = (window as unknown as Window & {
+        mockLocation: {
+          success?: (position: GeolocationPosition) => void;
+        };
+      }).mockLocation;
+
+      mock.success?.({
+        coords: {
+          longitude: 78, latitude: 30, accuracy: 10,
+          altitude: null, altitudeAccuracy: null, heading: null, speed: null,
+          toJSON() {
+            return {
+              longitude: this.longitude,
+              latitude: this.latitude,
+              accuracy: this.accuracy,
+              altitude: this.altitude,
+              altitudeAccuracy: this.altitudeAccuracy,
+              heading: this.heading,
+              speed: this.speed,
+            };
+          },
+        },
+ timestamp: Date.now(),
+toJSON() {
+  return {
+    coords: this.coords,
+    timestamp: this.timestamp,
+  };
+},
+});
+    });
+
+    await expect(section).toBeHidden();
+  });
 });

@@ -1,4 +1,6 @@
 import { CATEGORIES } from './categories.ts';
+import type { LngLat } from './campus.ts';
+import { formatNearMeDistance, nearestPlaces } from './near-me.ts';
 import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
 import { setUpMyLists, type ListSource, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type ListedPlace, type Place } from './places.ts';
@@ -22,6 +24,7 @@ export function setUpPlaceList(
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
   myRooms?: MyRooms,
+  getNearMeLocation?: () => LngLat | undefined,
   backup?: { saved: SavedPlaces | undefined; savedRooms?: SavedRooms | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
 ): { refresh: () => void } {
   const title = document.createElement('h2');
@@ -70,12 +73,41 @@ export function setUpPlaceList(
     refreshRooms = setUpMyRooms(section, myRooms, syncExport);
     saved.append(section);
   }
-  body.append(saved);
+  const nearMeSection = document.createElement('section');
+  nearMeSection.className = 'near-me-section';
+  nearMeSection.hidden = true;
+
+  const nearMeHeading = document.createElement('h3');
+  nearMeHeading.className = 'place-list-category';
+  nearMeHeading.textContent = 'Near me';
+
+  const nearMeList = document.createElement('ul');
+  nearMeList.setAttribute('role', 'list');
+  nearMeSection.append(nearMeHeading, nearMeList);
+  body.append(nearMeSection, saved);
 
   function renderBody(): void {
     // Leave the saved lists' and rooms' controls mounted so a clock tick cannot blur them.
     while (saved.nextSibling) saved.nextSibling.remove();
+
+    nearMeList.replaceChildren();
+    nearMeSection.hidden = true;
     const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
+    const location = getNearMeLocation?.();
+    if (location) {
+      for (const { place, meters } of nearestPlaces(location, visiblePlaces)) {
+        const choose = document.createElement('button');
+        choose.type = 'button';
+        choose.dataset.nearMePlaceId = place.properties.id;
+        choose.textContent = `${getPlaceName(place)} — ${formatNearMeDistance(meters)}`;
+        choose.addEventListener('click', () => choosePlace(place));
+
+        const item = document.createElement('li');
+        item.append(choose);
+        nearMeList.append(item);
+      }
+      nearMeSection.hidden = nearMeList.childElementCount === 0;
+    }
     for (const group of groupPlaces(visiblePlaces)) {
       const { label, color, darkColor } = CATEGORIES[group.category];
 
@@ -123,14 +155,33 @@ export function setUpPlaceList(
   return {
     refresh() {
       if (!dialog.open) return;
+
       const scroll = body.scrollTop;
       const focused = document.activeElement;
-      const id = focused instanceof HTMLButtonElement && body.contains(focused) ? focused.dataset.placeId : undefined;
+
+      const nearMeId =
+        focused instanceof HTMLButtonElement && body.contains(focused)
+          ? focused.dataset.nearMePlaceId
+          : undefined;
+
+      const placeId =
+        focused instanceof HTMLButtonElement && body.contains(focused)
+          ? focused.dataset.placeId
+          : undefined;
+
       renderBody();
-      if (id) {
-        const button = body.querySelector<HTMLButtonElement>(`button[data-place-id="${CSS.escape(id)}"]`);
-        (button ?? title).focus({ preventScroll: true });
+
+      const selector = nearMeId
+        ? `button[data-near-me-place-id="${CSS.escape(nearMeId)}"]`
+        : placeId
+          ? `button[data-place-id="${CSS.escape(placeId)}"]`
+          : undefined;
+
+      if (selector) {
+        (body.querySelector<HTMLButtonElement>(selector) ?? title)
+          .focus({ preventScroll: true });
       }
+
       body.scrollTop = scroll;
     },
   };
