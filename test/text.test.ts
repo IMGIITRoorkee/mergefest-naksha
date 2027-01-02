@@ -19,7 +19,8 @@ test('every line has Hindi, and names and numbers survive in it', () => {
   for (const { key, en: english, hi: hindi } of textRows()) {
     // The language button is in the other language on purpose.
     if (key === 'otherLanguage' || key === 'switchLanguage') continue;
-    assert.equal(langOf(english), 'en', key);
+    // This one names the button to press again, which is in Hindi.
+    if (key !== 'hindiFailed') assert.equal(langOf(english), 'en', key);
     assert.equal(langOf(hindi), 'hi', `${key}: ${hindi}`);
     assert.doesNotMatch(hindi, /undefined|NaN|\[object/, key);
     for (const name of ['Diwali', 'Nesci', 'hostel', 'A. Student', '29.866000, 77.896000']) {
@@ -28,14 +29,18 @@ test('every line has Hindi, and names and numbers survive in it', () => {
   }
 });
 
-test('index.html has the English line for each key it names', () => {
-  const html = readFileSync('index.html', 'utf8');
-  const tags = [...html.matchAll(/<[a-z][^>]*\bdata-(text|label)="(\w+)"[^>]*>([^<]*)/g)];
-  assert.ok(tags.length > 15);
-  for (const [tag, kind, key, words] of tags) {
-    const line = en[key as 'more'];
-    assert.equal(typeof line, 'string', key);
-    assert.equal(kind === 'label' ? /aria-label="([^"]*)"/.exec(tag!)?.[1] : words!.replace('&amp;', '&'), line, key);
+test('the pages have the English line for each key they name', () => {
+  for (const file of ['index.html', 'cards.html']) {
+    const tags = [...readFileSync(file, 'utf8').matchAll(/<[a-z][^>]*\bdata-(?:text|label|placeholder)="[^>]*>([^<]*)/g)];
+    assert.ok(tags.length > 10, file);
+    for (const [tag, words] of tags) {
+      const attribute = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag!)?.[1];
+      const shown = { 'data-text': words, 'data-label': attribute('aria-label'), 'data-placeholder': attribute('placeholder') };
+      for (const [name, english] of Object.entries(shown)) {
+        const key = attribute(name);
+        if (key) assert.equal(english!.trim().replaceAll('&amp;', '&'), en[key as 'more'], `${file}: ${key}`);
+      }
+    }
   }
 });
 

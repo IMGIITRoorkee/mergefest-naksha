@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolvePlaceId } from '../src/place-ids.ts';
 import { openNamedPlaceLists, openSavedPlaces, type NamedPlaceLists } from '../src/saved-places.ts';
+import type { Line } from '../src/text.ts';
+import { en } from '../src/text-en.ts';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -25,7 +27,7 @@ const blocked = (): never => {
 test('validates trimmed names on creation and renaming', () => {
   const storage = memoryStorage();
   const lists = openNamedPlaceLists(identity, () => storage);
-  assert.deepEqual(lists.create('   '), { error: 'Enter a list name.' });
+  assert.equal((lists.create('   ') as { error: Line }).error(en), 'Enter a list name.');
   const classes = create(lists, ' Classes ');
   const sports = create(lists, 'Sports');
   assert.equal(classes.name, 'Classes');

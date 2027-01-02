@@ -66,7 +66,7 @@ Naksha (नक्शा, "map") is an open, interactive map of IIT Roorkee, buil
 | 🧭 | **Nearby** | Each place lists the closest ones, with distance and direction |
 | 📅 | **What's on** | Today's campus events and holiday notices on the map |
 | 🖨️ | **Print** | A printable map with an index of places |
-| 🇮🇳 | **हिन्दी** | Place names in Hindi with one tap |
+| 🇮🇳 | **हिन्दी** | The whole app in Hindi with one tap |
 | 🌙 | **Dark mode** | Follows your system, or switch it yourself |
 | ☀️ | **Real sunlight** | Tilt the map and the sky and light follow the sun over Roorkee |
 | ➕ | **Add a place** | Fill in a form on the map and send it as a GitHub request, no code needed |

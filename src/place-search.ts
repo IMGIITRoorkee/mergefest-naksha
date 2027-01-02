@@ -79,7 +79,7 @@ export function setUpPlaceSearch(
     list.replaceChildren();
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
-    status.textContent = '';
+    put(status, '');
   }
 
   function clear(): void {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchLanguage, toggle, withoutMap, wrongLanguage } from './hindi-page.ts';
 
 test.use({ viewport: { width: 390, height: 800 } });
 
@@ -19,35 +20,6 @@ test.beforeEach(async ({ context, baseURL }) => {
     }
     return route.continue();
   });
-});
-
-async function withoutMap(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const canvas = HTMLCanvasElement.prototype;
-    canvas.getContext = new Proxy(canvas.getContext, {
-      apply: (getContext, element, args) => args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
-    });
-  });
-}
-
-const toggle = (page: Page) => page.locator('#lang-toggle');
-/** Pressed from a script, as opening More would cover the popup and move the focus. */
-const switchLanguage = (page: Page) => toggle(page).evaluate((button: HTMLButtonElement) => button.click());
-
-/** Visible words and labels whose `lang`, set on them or around them, isn't the language they're in. */
-const wrongLanguage = (page: Page) => page.evaluate(() => {
-  const wrong: string[] = [];
-  const check = (words: string | null | undefined, element: Element) => {
-    if (!words || !/\p{L}{2}/u.test(words)) return;
-    const lang = /[\u0900-\u097f]/.test(words) ? 'hi' : 'en';
-    if (element.closest('[lang]')!.getAttribute('lang') !== lang) wrong.push(words.trim());
-  };
-  for (const element of document.body.querySelectorAll('*')) {
-    if (!element.checkVisibility() || element.closest('svg, script, style')) continue;
-    check(element.getAttribute('aria-label'), element);
-    for (const node of element.childNodes) if (node.nodeType === Node.TEXT_NODE) check(node.textContent, element);
-  }
-  return wrong;
 });
 
 for (const view of ['map', 'text view'] as const) {
@@ -216,6 +188,44 @@ test('if the Hindi cannot load, the page stays in English and pressing the butto
   await toggle(page).click();
   await expect(page.locator('#place-list-button')).toHaveText('स्थानों की सूची');
   await expect(notice).toBeHidden();
+});
+
+test('the QR cards page drops the message that the Hindi could not load once it has', async ({ page }) => {
+  online = false;
+  await page.goto('/cards.html');
+  await toggle(page).click();
+  const status = page.locator('#download-status');
+  await expect(status).toContainText("Hindi couldn't load.");
+
+  online = true;
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveText('English');
+  await expect(status).toBeEmpty();
+  // Nor does it come back with the next change.
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveText('हिन्दी');
+  await expect(status).toBeEmpty();
+});
+
+test('a message that a room could not load does not come back after a search', async ({ page, context }) => {
+  await context.route(/\/room-panel\b/, route => route.abort());
+  await page.goto('/#room=apj-abdul-kalam-block/004');
+  const status = page.locator('#place-search-status');
+  await expect(status).toHaveText('Room directions unavailable. Please try again.');
+  await switchLanguage(page);
+  await expect(status).toHaveText('कमरे तक का रास्ता अभी उपलब्ध नहीं है। फिर से कोशिश करें।');
+
+  const search = page.getByRole('combobox');
+  await search.fill('hostel');
+  await expect(status).toHaveText(/^\d+ परिणाम$/);
+  await switchLanguage(page);
+  await expect(toggle(page)).toHaveText('हिन्दी');
+  await expect(status).not.toContainText('Room directions');
+  await search.fill('');
+  await expect(status).toBeEmpty();
+  await switchLanguage(page);
+  await expect(toggle(page)).toHaveText('English');
+  await expect(status).toBeEmpty();
 });
 
 test('search results and the note on the map are in Hindi', async ({ page }) => {

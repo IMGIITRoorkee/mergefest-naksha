@@ -1,3 +1,5 @@
+import type { Line } from './text.ts';
+
 export const ROOM_HASH_PREFIX = 'room=';
 
 export interface RoomLink {
@@ -28,22 +30,22 @@ export function roomShareUrl(
 export function resolveRoomLink(
   hash: string,
   resolvePlace: (id: string) => string | undefined,
-): { room?: RoomLink; notice?: string } | undefined {
+): { room?: RoomLink; notice?: Line } | undefined {
   const value = hash.replace(/^#/, '').trim();
   if (!value.startsWith(ROOM_HASH_PREFIX)) return undefined;
   const content = value.slice(ROOM_HASH_PREFIX.length);
   const slash = content.indexOf('/');
-  if (slash < 0) return { notice: 'This room link is invalid.' };
+  if (slash < 0) return { notice: (text) => text.roomLinkBroken };
   let rawBuilding: string;
   let roomId: string;
   try {
     rawBuilding = decodeURIComponent(content.slice(0, slash)).trim();
     roomId = decodeURIComponent(content.slice(slash + 1)).trim();
   } catch {
-    return { notice: 'This room link is invalid.' };
+    return { notice: (text) => text.roomLinkBroken };
   }
-  if (!rawBuilding || !roomId) return { notice: 'This room link is invalid.' };
+  if (!rawBuilding || !roomId) return { notice: (text) => text.roomLinkBroken };
   const building = resolvePlace(rawBuilding);
-  if (!building) return { notice: 'This room could not be found.' };
+  if (!building) return { notice: (text) => text.roomLinkGone };
   return { room: { building, roomId } };
 }

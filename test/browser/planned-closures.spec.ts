@@ -100,6 +100,20 @@ for (const view of ['map', 'directory'] as const) {
   });
 }
 
+test('the list of closures changes language while it is open', async ({ page }) => {
+  await setup(page, 'directory', [gate]);
+  await page.clock.setFixedTime(new Date(sundayNight));
+  await page.goto(url);
+  const list = page.locator('#closed-list');
+  await page.locator('#closed-button').click();
+  await expect(list).toContainText('Nothing is closed today.');
+
+  await page.locator('#lang-toggle').evaluate((button: HTMLButtonElement) => button.click());
+  await expect(page.locator('#closed-button')).toHaveText('आगे की बंदी (1)');
+  await expect(list).toContainText('आज कुछ बंद नहीं है।');
+  await expect(list.getByRole('list', { name: 'आने वाले दिनों में' })).toContainText(/बंद: .*28 दिसंबर/);
+});
+
 test('counts what is coming up from Open at… and ?date=', async ({ page }) => {
   await setup(page, 'directory', [tooFar, gate]);
   await page.clock.setFixedTime(new Date(sundayNight));

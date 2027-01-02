@@ -111,7 +111,7 @@ class FakeNode {
   tag: string;
   className = '';
   type = '';
-  textContent = '';
+  private ownText = '';
   dataset: Record<string, string> = {};
   attrs = new Map<string, string>();
   children: FakeNode[] = [];
@@ -127,6 +127,15 @@ class FakeNode {
 
   constructor(tag: string) {
     this.tag = tag;
+  }
+
+  get textContent(): string {
+    return this.ownText + this.children.map((child) => child.textContent).join('');
+  }
+
+  set textContent(text: string) {
+    this.ownText = text;
+    this.children = [];
   }
 
   append(...nodes: (FakeNode | string)[]): void {

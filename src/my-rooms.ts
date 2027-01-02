@@ -1,5 +1,6 @@
 import type { RoomMatch } from './rooms.ts';
 import { isSameRoom, type RoomKey, type SavedRoom, type SavedRooms } from './saved-places.ts';
+import { put, say, type Line } from './text.ts';
 
 export const NOTE_LENGTH = 80;
 
@@ -11,7 +12,7 @@ export interface MyRooms {
   open(
     room: RoomKey & { name: string },
     returnFocusTo: Pick<HTMLElement, 'focus'>,
-    options: { onStar(): void; onError(message: string): void },
+    options: { onStar(): void; onError(message: Line): void },
   ): void;
 }
 
@@ -19,19 +20,19 @@ function noteForm(room: string, note: string, saveNote: (note: string) => void, 
   const form = document.createElement('form');
   form.className = 'list-name-form';
   const label = document.createElement('label');
-  label.textContent = `Note for ${room}`;
+  const labelText = say(document.createElement('span'), (text) => text.noteFor(room));
   const input = document.createElement('input');
   input.type = 'text';
   input.maxLength = NOTE_LENGTH;
-  input.placeholder = 'Maths, Mon and Wed 9 am';
+  say(input, (text) => text.noteExample, 'placeholder');
   input.value = note;
-  label.append(input);
+  label.append(labelText, input);
   const save = document.createElement('button');
   save.type = 'submit';
-  save.textContent = 'Save note';
+  say(save, (text) => text.saveNote);
   const cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.textContent = 'Cancel';
+  say(cancel, (text) => text.cancel);
   cancel.addEventListener('click', close);
   form.append(label, save, cancel);
   form.addEventListener('submit', (event) => {
@@ -48,7 +49,7 @@ function noteForm(room: string, note: string, saveNote: (note: string) => void, 
  */
 export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingName, open }: MyRooms, onChange?: () => void): () => void {
   const heading = document.createElement('h3');
-  heading.textContent = 'My rooms';
+  say(heading, (text) => text.myRooms);
   heading.tabIndex = -1;
   const status = document.createElement('p');
   status.setAttribute('role', 'alert');
@@ -60,46 +61,45 @@ export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingN
 
   function createRow(room: SavedRoom): (typeof rows)[number] {
     const item = document.createElement('li');
-    const building = buildingName(room);
     let label = room.label;
 
     const openButton = document.createElement('button');
     openButton.type = 'button';
     openButton.addEventListener('click', () => {
-      status.textContent = '';
+      say(status, () => '');
       // The panel opens over this list, and its star can add or remove rows.
-      open({ building: room.building, id: room.id, name: building }, {
+      open({ building: room.building, id: room.id, name: buildingName(room) }, {
         focus: () => (rows.find((row) => isSameRoom(row.room, room)) ?? heading).focus(),
       }, {
         onStar: () => { render(); onChange?.(); },
-        onError(message) { status.textContent = message; },
+        onError(message) { say(status, message); },
       });
     });
     // Takes the button's place when the room is no longer in its building's survey.
     const title = document.createElement('p');
     title.className = 'my-room-title';
     const gone = document.createElement('p');
-    gone.textContent = "This room isn't on the map any more.";
 
     const note = document.createElement('p');
     const edit = document.createElement('button');
     edit.type = 'button';
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.textContent = 'Remove';
+    say(remove, (text) => text.remove);
     const actions = document.createElement('div');
     actions.className = 'list-management';
     actions.append(edit, remove);
 
     function sync(): void {
-      const text = `${label} · ${building}`;
-      openButton.textContent = title.textContent = text;
+      const name = () => `${label} · ${buildingName(room)}`;
+      say(openButton, name);
+      say(title, name);
       const current = saved.all().find((other) => isSameRoom(other, room))?.note ?? '';
-      note.textContent = current;
+      put(note, current);
       note.hidden = !current;
-      edit.textContent = current ? 'Edit note' : 'Add note';
-      edit.setAttribute('aria-label', `${edit.textContent} for ${text}`);
-      remove.setAttribute('aria-label', `Remove ${text}`);
+      say(edit, (text) => (current ? text.editNote : text.addNote));
+      say(edit, (text) => (current ? text.editNoteFor : text.addNoteFor)(name()), 'aria-label');
+      say(remove, (text) => text.removeNamed(name()), 'aria-label');
     }
 
     edit.addEventListener('click', () => {
@@ -139,18 +139,18 @@ export function setUpMyRooms(section: HTMLElement, { saved, loadIndex, buildingN
         if (match) return;
         const hadFocus = document.activeElement === openButton;
         openButton.replaceWith(title);
-        note.after(gone);
+        note.after(say(gone, (text) => text.roomGone));
         if (hadFocus) edit.focus();
       },
     };
   }
 
   function render(): void {
-    status.textContent = '';
+    say(status, () => '');
     const drawn = rows = saved.all().map(createRow);
     if (!drawn.length) {
       const empty = document.createElement('p');
-      empty.textContent = 'Search for a room, like "APJ 004", and choose Save room.';
+      say(empty, (text) => text.noRooms);
       content.replaceChildren(empty);
       return;
     }

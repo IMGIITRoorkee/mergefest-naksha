@@ -1,5 +1,6 @@
 import type { IControl, Map as MapLibreMap } from 'maplibre-gl';
 import { LANDMARK_LAYER_IDS } from './landmark-layers.ts';
+import { sayName } from './text.ts';
 
 const PREFERENCE = 'naksha.building-mode';
 const PITCH = 50;
@@ -39,8 +40,7 @@ export function buildingControl(): IControl {
     mode = modeAt(map.getPitch());
     const target = mode === '2D' ? '3D' : '2D';
     button.textContent = target;
-    button.title = `Switch to ${target} buildings`;
-    button.setAttribute('aria-label', button.title);
+    sayName(button, (text) => text.switchBuildings(target));
     group.hidden = !map.getLayer('buildings-3d');
     if (!group.hidden && !map.getLayer('satellite')) setBuildingMode(map, mode);
   }

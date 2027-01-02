@@ -5,6 +5,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { toTileFeatures } from '../scripts/map-data.ts';
 import { highlightBuilding, tileBounds } from '../src/building-highlight.ts';
 import { entranceOffsets, entrancesFor, type Entrance } from '../src/entrances.ts';
+import { en } from '../src/text-en.ts';
 
 const outer = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]];
 const court = [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]];
@@ -45,7 +46,7 @@ test('keeps distinct entrance IDs at one vertex and emits each ID once per build
   ]);
   const doors = data.filter(f => f.tippecanoe.layer === 'entrance');
   assert.deepEqual(doors.map(d => d.properties.osm), ['node/1', 'node/2']);
-  assert.deepEqual(entrancesFor(['way/42'], doors).map(d => d.label),
+  assert.deepEqual(entrancesFor(['way/42'], doors).map(d => d.label(en)),
     ['Main entrance', 'Mapped entrance · Private access']);
 });
 
@@ -63,11 +64,11 @@ function door(tags = {}): Feature {
 }
 
 test('deduplicates tile copies and never infers main, public or accessible from entrance=yes', () => {
-  assert.deepEqual(entrancesFor(['way/42'], [door(), door(), door({ building: 'way/43' })]),
+  assert.deepEqual(entrancesFor(['way/42'], [door(), door(), door({ building: 'way/43' })]).map((d) => ({ ...d, label: d.label(en) })),
     [{ osm: 'node/1', point: [0, 0], label: 'Mapped entrance' }]);
   assert.deepEqual(entrancesFor(['way/42'], []), []);
   assert.deepEqual(entrancesFor(['way/42'], [door({ entrance: 'no' }), door({ osm: 'bad' })]), []);
-  const label = (tags: object) => entrancesFor(['way/42'], [door(tags)])[0]!.label;
+  const label = (tags: object) => entrancesFor(['way/42'], [door(tags)])[0]!.label(en);
   assert.equal(label({ entrance: 'main', wheelchair: 'yes' }), 'Main entrance · Wheelchair accessible');
   assert.equal(label({ access: 'private', wheelchair: 'limited' }), 'Mapped entrance · Private access · Limited wheelchair access');
   assert.equal(label({ access: 'no', wheelchair: 'no' }), 'Mapped entrance · No access · No wheelchair access');

@@ -6,6 +6,7 @@ import { formatPinHash, type DroppedPin } from './dropped-pin.ts';
 import { formatPlaceHash, resolveBuildingLink } from './place-link.ts';
 import type { Place } from './places.ts';
 import { findPlaces } from './search.ts';
+import { en, type Text } from './text-en.ts';
 
 /** Cards are printed and stay up for years, so they always use the live site, even when made from a PR preview. */
 export const LIVE_SITE = 'https://imgiitroorkee.github.io/mergefest-naksha/';
@@ -32,10 +33,10 @@ export function placeCard(place: Place, name = place.properties.name): Card {
 }
 
 /** A pin's card has its DIGIPIN under the code, for anyone who can't scan it. */
-export function pinCard(pin: DroppedPin): Card {
+export function pinCard(pin: DroppedPin, text: Text = en): Card {
   return {
     id: `pin-${pin.code}`,
-    name: pin.name ?? 'Dropped pin',
+    name: pin.name ?? text.droppedPin,
     url: LIVE_SITE + formatPinHash(pin),
     note: [`DIGIPIN ${formatDigipin(pin.code)}`],
   };
@@ -239,27 +240,12 @@ export function cardListNoticeText({
   cardCount: number;
   omittedBuildings: number;
   skipped: number;
-}): string {
+}, text: Text = en): string {
   const extras: string[] = [];
-  if (omittedBuildings > 0) {
-    extras.push(
-      omittedBuildings === 1
-        ? '1 building not in the directory left out (no QR card)'
-        : `${omittedBuildings} buildings not in the directory left out (no QR cards)`,
-    );
-  }
-  if (skipped > 0) {
-    extras.push(
-      skipped === 1
-        ? '1 place skipped, no longer on the map'
-        : `${skipped} places skipped, no longer on the map`,
-    );
-  }
-  if (cardCount === 0) {
-    const lead = `None of the places in "${name}" have QR cards`;
-    return extras.length ? `${lead} · ${extras.join(' · ')}` : `${lead}.`;
-  }
-  return [name, ...extras].join(' · ');
+  if (omittedBuildings > 0) extras.push(text.cardsLeftOut(omittedBuildings));
+  if (skipped > 0) extras.push(text.listSkipped(skipped));
+  if (cardCount > 0) return [name, ...extras].join(' · ');
+  return extras.length ? [text.noCardsInList(name), ...extras].join(' · ') : `${text.noCardsInList(name)}${text.fullStop}`;
 }
 
 export interface BulkDownloadState {
@@ -270,22 +256,13 @@ export interface BulkDownloadState {
 }
 
 /** Labels and enabled state for the bulk PDF and PNG zip download buttons. */
-export function bulkDownloadState(matchCount: number, totalCount: number): BulkDownloadState {
-  if (matchCount === 0) {
-    return {
-      disabled: true,
-      pages: 0,
-      pdfLabel: '0 matching as PDF',
-      pngLabel: '0 matching as PNG (zip)',
-    };
-  }
+export function bulkDownloadState(matchCount: number, totalCount: number, text: Text = en): BulkDownloadState {
   const pages = Math.ceil(matchCount / CARDS_PER_PAGE);
-  const prefix = matchCount === totalCount ? `All ${matchCount}` : `${matchCount} matching`;
-  const pageWord = pages === 1 ? 'page' : 'pages';
+  const all = matchCount > 0 && matchCount === totalCount;
   return {
-    disabled: false,
+    disabled: matchCount === 0,
     pages,
-    pdfLabel: `${prefix} as PDF (${pages} A4 ${pageWord})`,
-    pngLabel: `${prefix} as PNG (zip)`,
+    pdfLabel: text.cardsAsPdf(matchCount, all, pages),
+    pngLabel: text.cardsAsPng(matchCount, all),
   };
 }

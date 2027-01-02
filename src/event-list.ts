@@ -4,11 +4,12 @@ import { eventShareUrl } from './event-link.ts';
 import { venueClosedNote, type Closure } from './closures.ts';
 import { formatEventTime, isOnNow, type CampusEvent } from './events.ts';
 import { createLinkControl } from './share-place.ts';
+import { put, say, type Line } from './text.ts';
 
 /** Lists events under a heading. `now` is null when previewing another day, so nothing is marked "On now". */
 export function eventList(
   events: CampusEvent[],
-  heading: string,
+  heading: Line,
   now: number | null,
   venue: string,
   placeUrl: string,
@@ -19,7 +20,7 @@ export function eventList(
   section.className = 'place-events';
 
   const title = document.createElement('h3');
-  title.textContent = heading;
+  say(title, heading);
 
   const list = document.createElement('ul');
   for (const event of events) {
@@ -27,7 +28,7 @@ export function eventList(
 
     const time = document.createElement('span');
     time.className = 'place-event-time';
-    time.textContent = formatEventTime(event, includeDate);
+    say(time, (text) => formatEventTime(event, includeDate, text));
     item.append(time, ' ');
 
     if (event.url) {
@@ -35,32 +36,33 @@ export function eventList(
       link.href = event.url;
       link.target = '_blank';
       link.rel = 'noopener';
-      link.textContent = event.title;
+      put(link, event.title);
       item.append(link);
     } else {
-      item.append(event.title);
+      const name = document.createElement('span');
+      put(name, event.title);
+      item.append(name);
     }
 
     if (now !== null && isOnNow(event, now)) {
       const badge = document.createElement('span');
       badge.className = 'place-event-now';
-      badge.textContent = 'On now';
+      say(badge, (text) => text.onNow);
       item.append(' ', badge);
     }
 
-    const closedNote = venueClosedNote(event, closures);
-    if (closedNote) {
+    if (venueClosedNote(event, closures)) {
       const note = document.createElement('p');
       note.className = 'event-venue-closed';
-      note.textContent = closedNote;
+      say(note, (text) => venueClosedNote(event, closures, text)!);
       item.append(note);
     }
 
     const calendar = document.createElement('button');
     calendar.type = 'button';
     calendar.className = 'place-event-calendar';
-    calendar.textContent = 'Add to calendar';
-    calendar.setAttribute('aria-label', 'Add to calendar: ' + event.title);
+    say(calendar, (text) => text.addToCalendar);
+    say(calendar, (text) => text.addToCalendarNamed(event.title), 'aria-label');
     calendar.addEventListener('click', () => {
       const file = eventCalendar(event, venue, placeUrl, new Date());
       const download = document.createElement('a');
@@ -72,8 +74,8 @@ export function eventList(
     const actions = document.createElement('div');
     actions.className = 'place-event-actions';
     actions.append(calendar, createLinkControl({
-      buttonText: 'Copy event link',
-      buttonLabel: 'Copy event link: ' + event.title,
+      buttonText: (text) => text.copyEventLink,
+      buttonLabel: (text) => text.copyEventLinkNamed(event.title),
       title: event.title,
       url: () => eventShareUrl(location, event.id),
       copyOnly: true,

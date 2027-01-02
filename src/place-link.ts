@@ -2,6 +2,7 @@ import { EVENT_HASH_PREFIX } from './event-link.ts';
 import { LIST_HASH_PREFIX } from './list-link.ts';
 import { ROOM_HASH_PREFIX } from './room-link.ts';
 import type { Place } from './places.ts';
+import type { Line } from './text.ts';
 
 const BUILDING_PREFIX = 'building/';
 
@@ -9,11 +10,11 @@ export function buildingHash(osm: string): string {
   return `#${BUILDING_PREFIX}${osm}`;
 }
 
-export function resolveBuildingLink(hash: string, places: readonly Place[]) {
+export function resolveBuildingLink(hash: string, places: readonly Place[]): { place: Place | undefined; building?: string; notice?: Line } | undefined {
   if (!hash.startsWith(`#${BUILDING_PREFIX}`)) return;
   const osm = hash.slice(BUILDING_PREFIX.length + 1);
   if (!/^(way|relation)\/[1-9]\d*$/.test(osm)) {
-    return { place: undefined, notice: 'Invalid building link.' };
+    return { place: undefined, notice: (text) => text.buildingLinkBroken };
   }
   const place = places.find(({ properties }) => properties.osm === osm || properties.buildings?.includes(osm));
   return place ? { place } : { place: undefined, building: osm };

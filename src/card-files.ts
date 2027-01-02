@@ -1,5 +1,6 @@
 import { CARD, CARDS_PER_PAGE, cardPosition, type Card } from './qr-card.ts';
 import { drawCard, PRINT_SCALE } from './draw-card.ts';
+import { text } from './text.ts';
 
 // toBlob would be the usual way, but Chrome can wait a second before each one, which adds up to
 // half a minute for a zip of every card.
@@ -27,7 +28,7 @@ export async function cardsZip(cards: Card[]): Promise<Blob> {
 export async function cardsPdf(cards: Card[]): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-  pdf.setProperties({ title: 'Naksha QR cards' });
+  pdf.setProperties({ title: text().qrCardsTitle });
   // The same card can come more than once, to fill a page.
   const pictures = new Map<Card, Uint8Array>();
   for (const [index, card] of cards.entries()) {

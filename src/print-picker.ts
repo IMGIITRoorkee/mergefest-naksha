@@ -1,17 +1,15 @@
 import { CATEGORIES } from './categories.ts';
 import { groupPlaces, type ListedBuilding, type ListedPlace, type Place } from './places.ts';
-import { OTHER_BUILDINGS } from './print-index.ts';
-import { langOf } from './text.ts';
+import { say, type Line } from './text.ts';
 
-function addOption(parent: HTMLElement, text: string): { input: HTMLInputElement; labelText: Text } {
+function addOption(parent: HTMLElement, words: Line): HTMLInputElement {
   const label = document.createElement('label');
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.className = 'category-filter-checkbox';
-  const labelText = document.createTextNode(text);
-  label.append(input, labelText);
+  label.append(input, say(document.createElement('span'), words));
   parent.append(label);
-  return { input, labelText };
+  return input;
 }
 
 // A category and Select all both reflect the state of their individual places.
@@ -31,7 +29,7 @@ export function createPrintPicker(
   onPrint: (ids: Set<string>) => void,
   placeLabel: (place: ListedPlace) => string = (place) => place.properties.name,
   getFilteredIds?: () => ReadonlySet<string> | undefined,
-): (selectedIds?: ReadonlySet<string>, buildings?: ListedBuilding[], note?: string) => void {
+): (selectedIds?: ReadonlySet<string>, buildings?: ListedBuilding[], note?: Line) => void {
   const dialog = document.querySelector<HTMLDialogElement>('#print-picker')!;
   const all = dialog.querySelector('input')!;
   const matchFilters = dialog.querySelector<HTMLButtonElement>('.print-match-filters');
@@ -40,23 +38,21 @@ export function createPrintPicker(
   const count = dialog.querySelector('output')!;
   const print = dialog.querySelector<HTMLButtonElement>('.print-confirm')!;
   const inputs: HTMLInputElement[] = [];
-  const optionRows: { place: Place; labelText: Text }[] = [];
   let filteredIds: ReadonlySet<string> | undefined;
-  let note = '';
+  let note: Line | undefined;
   // The list's buildings that aren't in the directory. Made again each time, as only some lists have them.
   let others: { group: HTMLElement; count: number; update: () => void } | undefined;
   const updates = groupPlaces(places).map(({ category, places }) => {
-    const { label, color, darkColor } = CATEGORIES[category];
+    const { color, darkColor } = CATEGORIES[category];
     const group = document.createElement('div');
-    const { input: toggle } = addOption(group, label);
+    const toggle = addOption(group, (text) => text.category(category));
     const heading = toggle.parentElement!;
     heading.className = 'legend-item';
     heading.style.setProperty('--dot-light', color);
     heading.style.setProperty('--dot-dark', darkColor);
     const children = places.map((place) => {
-      const { input, labelText } = addOption(group, placeLabel(place));
+      const input = addOption(group, () => placeLabel(place));
       input.value = place.properties.id;
-      optionRows.push({ place, labelText });
       return input;
     });
     list.append(group);
@@ -73,10 +69,10 @@ export function createPrintPicker(
     }
     if (!buildings.length) return;
     const group = document.createElement('div');
-    const { input: toggle } = addOption(group, OTHER_BUILDINGS);
+    const toggle = addOption(group, (text) => text.otherListed);
     toggle.parentElement!.className = 'legend-item';
     const children = buildings.map((building) => {
-      const { input } = addOption(group, placeLabel(building));
+      const input = addOption(group, () => placeLabel(building));
       input.value = building.properties.id;
       return input;
     });
@@ -89,7 +85,7 @@ export function createPrintPicker(
     others?.update();
     for (const update of updates) update();
     const n = inputs.filter((input) => input.checked).length;
-    count.textContent = n + (n === 1 ? ' place selected' : ' places selected') + note;
+    say(count, (text) => text.placesSelected(n) + (note?.(text) ?? ''));
     print.disabled = n === 0;
   }
 
@@ -106,21 +102,17 @@ export function createPrintPicker(
     onPrint(ids);
   });
 
-  return (selectedIds, buildings = [], newNote = '') => {
+  return (selectedIds, buildings = [], newNote) => {
     if (dialog.open) return;
     note = newNote;
     showOthers(buildings);
-    for (const { place, labelText } of optionRows) {
-      labelText.data = placeLabel(place);
-      if (labelText.parentElement) labelText.parentElement.lang = langOf(labelText.data);
-    }
     filteredIds = getFilteredIds?.();
     if (matchFilters) {
       if (filteredIds) {
         const visibleCount = inputs.filter((input) => filteredIds!.has(input.value)).length;
         matchFilters.hidden = false;
         matchFilters.disabled = visibleCount === 0;
-        matchFilters.textContent = `Match current filters (${visibleCount})`;
+        say(matchFilters, (text) => text.matchFilters(visibleCount));
       } else {
         matchFilters.hidden = true;
         matchFilters.disabled = false;

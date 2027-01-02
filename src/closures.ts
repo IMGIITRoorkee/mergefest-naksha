@@ -95,8 +95,8 @@ export function plannedNote(closure: Closure, text: Text = en): string {
 }
 
 /** The heading of the list, which says which day it shows. */
-export function closedHeading(previewDay: string | null): string {
-  return previewDay ? `Closed ${formatDay(previewDay)}` : 'Closed today';
+export function closedHeading(previewDay: string | null, text: Text = en): string {
+  return previewDay ? text.closedOn(formatDay(previewDay, text)) : text.closedToday;
 }
 
 /** Unlike an evening event, a closure after midnight affects both days. */
@@ -122,7 +122,8 @@ export function closureRows(
   now: number | null,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   openRoad?: (road: RoadClosure) => void,
-  note: (closure: Closure) => string = (closure) => closedNote(closure, now),
+  text: Text = en,
+  note: (closure: Closure) => string = (closure) => closedNote(closure, now, text),
 ) {
   const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return closures.map((closure) => ({
@@ -165,14 +166,14 @@ export function closedDuring(event: CampusEvent, closures: readonly Closure[]): 
 }
 
 /** "Venue closed until 8:00 pm. Check with the organisers.", or which part of the event is affected. */
-export function venueClosedNote(event: CampusEvent, closures: readonly Closure[]): string | undefined {
+export function venueClosedNote(event: CampusEvent, closures: readonly Closure[], text: Text = en): string | undefined {
   const during = closedDuring(event, closures);
   const [first] = during;
   if (!first) return undefined;
   const eventStart = Date.parse(event.start);
   const eventEnd = Date.parse(event.end);
   if (Date.parse(first.start) <= eventStart && Date.parse(first.end) >= eventEnd) {
-    return `Venue closed until ${timeOnDay(first.end, istDay(eventStart))}. Check with the organisers.`;
+    return text.venueClosedUntil(timeOnDay(first.end, istDay(eventStart), text));
   }
   // A time alone could be on more than one day of a longer event.
   const includeDate = eventEnd - eventStart > 24 * 60 * 60 * 1000;
@@ -180,8 +181,8 @@ export function venueClosedNote(event: CampusEvent, closures: readonly Closure[]
     ...event,
     start: Date.parse(start) > eventStart ? start : event.start,
     end: Date.parse(end) < eventEnd ? end : event.end,
-  }, includeDate));
-  return `Venue closed for part of this event: ${parts.join(' and ')}. Check with the organisers.`;
+  }, includeDate, text));
+  return text.venueClosedPart(parts);
 }
 
 /** One warning for each event with a closed venue, for `npm run check-data`. */

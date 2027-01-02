@@ -75,7 +75,6 @@ import { buildReportIssueUrl } from './report-issue.ts';
 import { createLinkControl, createShareControl } from './share-place.ts';
 import { formatDigipin } from './digipin.ts';
 import {
-  describeNearestPlace,
   formatPinHash,
   lookUpPin,
   pinAt,
@@ -130,7 +129,7 @@ import { linksToSomething, readSavedView, saveView } from './saved-view.ts';
 import { SelectionHold } from './selection-hold.ts';
 import { displayPlaceName, placeLabelTextField, readLanguage, saveLanguage, type Language } from './i18n.ts';
 import { en } from './text-en.ts';
-import { langOf, put, say, text, useText } from './text.ts';
+import { langOf, put, say, sayName, text, useText, type Line } from './text.ts';
 
 const photos = JSON.parse(photosText) as Photo[];
 
@@ -214,7 +213,7 @@ async function setLanguage(lang: Language): Promise<void> {
       if (wantedLang !== lang) return;
       wantedLang = 'en';
       hindiFailed = true;
-      return showNotice("Hindi couldn't load. Check your connection and press हिन्दी again.");
+      return showNotice((t) => t.hindiFailed);
     }
   }
   if (wantedLang !== lang) return;
@@ -224,18 +223,8 @@ async function setLanguage(lang: Language): Promise<void> {
   document.documentElement.lang = lang;
   useText(next);
   savedPlacesUi?.refreshLabels();
-  refreshEventLists?.(previewDay);
-  if (!fallbackPin.hidden) {
-    for (const { place, button } of fallbackListButtons) put(button, displayPlaceName(place, lang));
-    if (fallbackDroppedPin) showNearest(fallbackPin, fallbackDroppedPin);
-  }
+  redrawEventLists?.();
   onLanguageChange?.();
-}
-
-/** Writes the name of the place nearest to a pin again. */
-function showNearest(card: HTMLElement, { point }: DroppedPin): void {
-  const nearest = card.querySelector<HTMLElement>('.dropped-pin-nearest');
-  if (nearest) put(nearest, describeNearestPlace(places.features, point, (p) => displayPlaceName(p, currentLang)) ?? '');
 }
 
 // Picked on an earlier visit.
@@ -302,7 +291,7 @@ function chooseRoadClosure(
   open: (road: RoadClosure) => void,
   returnFocusTo: HTMLElement,
 ): void {
-  showChoices('Choose a road closure', roads, open, returnFocusTo, (road) => road.title);
+  showChoices((t) => t.chooseRoadClosure, roads, open, returnFocusTo, (road) => road.title);
 }
 
 const resolveSavedId = (id: string) => resolvePlaceId(id, activePlaceIds, retiredPlaceIds);
@@ -312,7 +301,7 @@ function findPlace(id: string | undefined): Place | undefined {
   return currentId ? places.features.find((p) => p.properties.id === currentId) : undefined;
 }
 
-function placeFromLocation(): { place: Place | undefined; building?: string; notice?: string } {
+function placeFromLocation(): { place: Place | undefined; building?: string; notice?: Line } {
   const { hash } = window.location;
   const building = resolveBuildingLink(hash, places.features);
   if (building) return building;
@@ -321,13 +310,13 @@ function placeFromLocation(): { place: Place | undefined; building?: string; not
   const eventLink = resolveEventLink(hash, events);
   if (eventLink) {
     const place = findPlace(eventLink.event?.place);
-    return place ? { place } : { place, notice: 'This event could not be found. It may have been removed.' };
+    return place ? { place } : { place, notice: (t) => t.eventGone };
   }
   const roomLink = resolveRoomLink(hash, resolveSavedId);
   if (roomLink) return { place: undefined, notice: roomLink.notice };
   const id = selectedPlaceId(window.location.pathname, hash);
   const place = findPlace(id);
-  return !place && id !== undefined ? { place, notice: `Place not found: "${id}"` } : { place };
+  return !place && id !== undefined ? { place, notice: (t) => t.placeNotFound(id) } : { place };
 }
 
 /** The list in the address, if it has places to show. */
@@ -337,15 +326,15 @@ function listFromLocation(): SharedList | undefined {
 }
 
 /** "Save to My lists" for a shared list. Undefined when it's already saved. */
-function createSaveListButton(list: SharedList, onSaved: (message: string) => void): HTMLButtonElement | undefined {
+function createSaveListButton(list: SharedList, onSaved: (message: Line) => void): HTMLButtonElement | undefined {
   if (namedLists.findCopy(list.name, list.placeIds)) return undefined;
   const save = document.createElement('button');
   save.type = 'button';
-  save.textContent = 'Save to My lists';
+  say(save, (t) => t.saveToMyLists);
   save.addEventListener('click', () => {
     const { name } = namedLists.saveCopy(list.name, list.placeIds);
     save.remove();
-    onSaved(name === list.name ? 'Saved to My lists' : `Saved to My lists as "${name}"`);
+    onSaved((t) => (name === list.name ? t.savedToMyLists : t.savedToMyListsAs(name)));
   });
   return save;
 }
@@ -379,7 +368,7 @@ function updateLoadedList(list: SharedList, hash: string, loaded: boolean): void
 function printListed(ids: readonly string[], opener: HTMLElement): void {
   const open = (loaded = true) => {
     const buildings = ids.flatMap((id) => listedBuildings?.get(id) ?? []);
-    openListPrint(new Set(ids), opener, buildings, loaded ? '' : ". Some buildings couldn't load");
+    openListPrint(new Set(ids), opener, buildings, loaded ? undefined : (t) => t.someBuildingsFailed);
   };
   const loading = loadListed(ids);
   if (loading) void loading.then(open);
@@ -389,8 +378,8 @@ function printListed(ids: readonly string[], opener: HTMLElement): void {
 function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'Print this list';
-  button.setAttribute('aria-label', `Print this list: ${list.name}`);
+  say(button, (t) => t.printList);
+  say(button, (t) => t.printListNamed(list.name), 'aria-label');
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', 'print-picker');
   button.addEventListener('click', () => printListed(list.placeIds, button));
@@ -401,8 +390,8 @@ function createListCardsLink(list: Pick<SharedList, 'name' | 'placeIds'>): HTMLA
   const link = document.createElement('a');
   link.className = 'list-cards-link';
   link.href = listCardsUrl(window.location, list.name, list.placeIds);
-  link.textContent = 'QR cards';
-  link.setAttribute('aria-label', `QR cards for ${list.name}`);
+  say(link, (t) => t.qrCards);
+  say(link, (t) => t.qrCardsFor(list.name), 'aria-label');
   return link;
 }
 
@@ -452,10 +441,10 @@ function closeActiveRoom(): void {
 function openRoomPanel(
   target: { building: string; name: string; id?: string },
   trigger: Pick<HTMLElement, 'focus'>,
-  { updateHistory = true, onStar, onError = (message) => { searchStatus.textContent = message; } }: {
+  { updateHistory = true, onStar, onError = (message) => { say(searchStatus, message); } }: {
     updateHistory?: boolean;
     onStar?: () => void;
-    onError?: (message: string) => void;
+    onError?: (message: Line) => void;
   } = {},
 ): void {
   if (activeRoom && activeRoom.building === target.building && target.id !== undefined && activeRoom.select?.(target.id)) {
@@ -498,7 +487,7 @@ function openRoomPanel(
     .catch(() => {
       if (activeRoom !== session || abort.signal.aborted) return;
       activeRoom = undefined;
-      onError('Room directions unavailable. Please try again.');
+      onError((t) => t.roomPanelFailed);
     });
 }
 
@@ -548,7 +537,7 @@ function attachRoomsAction(actions: HTMLElement, place: Place, isActive: () => b
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
 
 const mapElement = document.querySelector<HTMLDivElement>('#map')!;
-// MapLibre's own buttons only have English labels.
+// The credit for the map only comes in English.
 mapElement.lang = 'en';
 const mapTools = document.querySelector<HTMLElement>('.map-tools')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
@@ -564,26 +553,18 @@ function renderOfflineStatus(state: OfflineStatus): void {
   const wasHidden = offlineStatus.hidden;
   offlineStatus.hidden = false;
   offlineStatus.dataset.state = state.state;
-  let message: string;
-  let count = '';
-  if (state.state === 'downloading') {
-    message = 'Saving campus map for offline use…';
-    count = state.total > 0 ? ` (${state.cached}/${state.total})` : '';
-    offlineRetry.hidden = true;
-  } else if (state.state === 'ready') {
-    message = 'Campus map: Ready offline';
-    offlineRetry.hidden = true;
-  } else if (state.state === 'incomplete') {
-    message = 'Campus map offline download incomplete';
-    count = ` (${state.missing} missing)`;
-    offlineRetry.hidden = false;
-    offlineRetry.disabled = false;
-  } else {
-    message = "Offline readiness couldn't be confirmed (cache blocked)";
-    offlineRetry.hidden = true;
-  }
-  if (offlineStatusText.textContent !== message) offlineStatusText.textContent = message;
-  offlineStatusCount.textContent = count;
+  offlineRetry.hidden = state.state !== 'incomplete';
+  if (state.state === 'incomplete') offlineRetry.disabled = false;
+  say(offlineStatusText, (t) => ({
+    downloading: t.savingOffline,
+    ready: t.offlineReady,
+    incomplete: t.offlineIncomplete,
+    unconfirmed: t.offlineUnknown,
+  })[state.state]);
+  say(offlineStatusCount, (t) => {
+    if (state.state === 'incomplete') return t.offlineMissing(state.missing);
+    return state.state === 'downloading' && state.total > 0 ? ` (${state.cached}/${state.total})` : '';
+  });
   if (wasHidden) positionBelowTitleCard();
 }
 
@@ -671,8 +652,7 @@ const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
 const searchNote = document.querySelector<HTMLElement>('#search-note')!;
 let fallbackDroppedPin: DroppedPin | undefined;
-let fallbackListButtons: Array<{ place: ListedPlace; button: HTMLButtonElement }> = [];
-let activeFallbackList: { list: SharedList; note: HTMLParagraphElement; savedMessage?: string } | undefined;
+let activeFallbackList: { list: SharedList; note: HTMLParagraphElement; savedMessage?: Line } | undefined;
 let fallbackSearchHighlight: { query: string; places: Place[] } | undefined;
 let notedFallbackHighlight: { query: string; places: Place[] } | undefined;
 let fallbackHours: ReturnType<typeof appendHours>;
@@ -787,10 +767,11 @@ titleCard.addEventListener('keydown', (event) => {
 
 const aboutButton = document.querySelector<HTMLButtonElement>('#about-button')!;
 const aboutPanel = document.querySelector<HTMLDialogElement>('#about-panel')!;
-document.querySelector<HTMLElement>('#about-stats')!.textContent = aboutStats(
+say(document.querySelector<HTMLElement>('#about-stats')!, (t) => aboutStats(
   places.features.length,
   import.meta.env.VITE_LAST_UPDATED,
-);
+  t,
+));
 aboutButton.addEventListener('click', () => {
   // On phones the More menu covers the map, so close it first.
   if (compact.matches) showActions(false);
@@ -840,37 +821,28 @@ function syncHolidayNotice(): void {
     return;
   }
 
-  holidayNotice.replaceChildren();
-  const text = document.createElement('span');
-  text.textContent = message;
-  const dismiss = document.createElement('button');
-  dismiss.type = 'button';
-  dismiss.setAttribute('aria-label', 'Dismiss holiday notice');
-  dismiss.textContent = '×';
-  dismiss.addEventListener('click', () => {
+  const line: Line = (t) => formatHolidayNotice(activeDate, holidays, t)!;
+  fillNotice(holidayNotice, line, (t) => t.dismissHoliday, () => {
     dismissedHolidayDate = activeDate;
     writeDismissedHolidayDate(activeDate);
     syncHolidayNotice();
   });
-  holidayNotice.append(text, dismiss);
-  holidayNotice.hidden = false;
-
-  noWebglHolidayNotice.textContent = message;
+  say(noWebglHolidayNotice, line);
   noWebglHolidayNotice.hidden = false;
   positionBelowTitleCard();
 }
 
-function showNotice(message: string): void {
-  placeNotice.replaceChildren();
-  const text = document.createElement('span');
-  text.textContent = message;
+function fillNotice(notice: HTMLElement, line: Line, dismissLabel: Line, onDismiss: () => void): void {
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
-  dismiss.setAttribute('aria-label', 'Dismiss notice');
   dismiss.textContent = '×';
-  dismiss.addEventListener('click', hidePlaceNotFound);
-  placeNotice.append(text, dismiss);
-  placeNotice.hidden = false;
+  dismiss.addEventListener('click', onDismiss);
+  notice.replaceChildren(say(document.createElement('span'), line), say(dismiss, dismissLabel, 'aria-label'));
+  notice.hidden = false;
+}
+
+function showNotice(message: Line): void {
+  fillNotice(placeNotice, message, (t) => t.dismissNotice, hidePlaceNotFound);
   positionBelowTitleCard();
 }
 
@@ -982,9 +954,9 @@ async function openLinkedBuilding(osm: string, open: (building: MappedBuilding) 
   const request = ++buildingRequest;
   const buildings = await loadBuildings().catch(() => undefined);
   if (request !== buildingRequest || location.hash !== buildingHash(osm)) return;
-  if (!buildings) return showNotice('Could not load the building list. Try again later.');
+  if (!buildings) return showNotice((t) => t.buildingListFailed);
   const building = buildings.find(b => b.osm === osm);
-  if (!building) return showNotice('This building could not be found on the map.');
+  if (!building) return showNotice((t) => t.buildingGone);
   open(building);
 }
 
@@ -1006,11 +978,11 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails | RoadC
   if ('steps' in feature) {
     const details = document.createElement('dl');
     details.className = 'path-details';
-    for (const [label, value] of [['Steps', feature.steps], ['Ramp', feature.ramp], ['Handrail', feature.handrail]] as const) {
+    for (const [label, value] of [['steps', feature.steps], ['ramp', feature.ramp], ['handrail', feature.handrail]] as const) {
       const term = document.createElement('dt');
-      term.textContent = label;
+      say(term, (t) => t[label]);
       const description = document.createElement('dd');
-      description.textContent = value;
+      say(description, (t) => t.pathValue(value));
       details.append(term, description);
     }
     root.append(details);
@@ -1183,8 +1155,10 @@ function updateFallbackListNote(): void {
   const { list, note, savedMessage } = activeFallbackList;
   const found = findAllListed(list.placeIds);
   const { shown } = filterFallbackPlaces(found);
-  const base = listNoteText(list, shown.length, found.length);
-  note.textContent = savedMessage ? `${base} · ${savedMessage}` : base;
+  say(note, (t) => {
+    const base = listNoteText(list, shown.length, found.length, t);
+    return savedMessage ? `${base} · ${savedMessage(t)}` : base;
+  });
 }
 
 function openFallbackListed(place: ListedPlace): void {
@@ -1200,12 +1174,12 @@ function showListOnOverview({ placeIds }: SharedList): void {
 function openFallbackList(list: SharedList): void {
   const title = document.createElement('h2');
   title.tabIndex = -1;
-  title.textContent = list.name;
+  put(title, list.name);
   const note = document.createElement('p');
   note.setAttribute('role', 'status');
   activeFallbackList = { list, note };
   updateFallbackListNote();
-  const items = listItems(list.placeIds, listSource, openFallbackListed, (place, button) => fallbackListButtons.push({ place, button }));
+  const items = listItems(list.placeIds, listSource, openFallbackListed);
   const { hash } = window.location;
   void loadListed(list.placeIds)?.then((loaded) => {
     if (activeFallbackList?.list !== list) return;
@@ -1241,7 +1215,6 @@ function clearFallbackPin(): void {
     refreshRoads();
   }
   fallbackDroppedPin = undefined;
-  fallbackListButtons = [];
   activeFallbackList = undefined;
   clearFallbackSearchHighlight();
   syncOverviewList?.(undefined);
@@ -1265,9 +1238,9 @@ function pinCardUrl(pin: DroppedPin): string {
 
 function createPinLinkControl(pin: DroppedPin): HTMLElement {
   return createLinkControl({
-    buttonText: 'Copy link',
-    buttonLabel: 'Copy a link to this pin',
-    title: pin.name ?? 'Dropped pin',
+    buttonText: (t) => t.copyLink,
+    buttonLabel: (t) => t.copyPinLink,
+    title: (t) => pin.name ?? t.droppedPin,
     url: () => pinShareUrl(window.location, pin),
     copyOnly: true,
   });
@@ -1445,19 +1418,19 @@ document.addEventListener('visibilitychange', () => {
 
 const previewNote = document.createElement('p');
 previewNote.className = 'preview-note';
-previewNote.lang = 'en';
 const previewLabel = document.createElement('span');
 previewLabel.setAttribute('role', 'status');
 const backToToday = document.createElement('button');
 backToToday.type = 'button';
-backToToday.textContent = 'Back to today';
+say(backToToday, (t) => t.backToToday);
 backToToday.addEventListener('click', () => chooseEventDay(null));
 previewNote.append(previewLabel, backToToday);
 titleCard.after(previewNote);
 
 function syncEventPreviewNote(): void {
   const showDateNote = previewDay !== null && chosenTime === undefined;
-  previewLabel.textContent = showDateNote ? `Previewing events for ${formatDay(previewDay!)}. ` : '';
+  const day = previewDay;
+  say(previewLabel, (t) => (showDateNote ? t.previewingEvents(formatDay(day!, t)) : ''));
   if (!showDateNote && document.activeElement === backToToday) {
     const target = titlePanel.hidden || todayButton.disabled ? focusWhenNoChips() : todayButton;
     target.focus();
@@ -1476,8 +1449,9 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
     closedButton, closedDialog, closures, places.features, previewDay,
     (place) => select(place, closedButton), {
       ...closedText,
-      rows: (shown, places, now) => closureRows(shown, places, now, getPlaceName, selectRoad),
-      comingUpRows: (comingUp, places) => closureRows(comingUp, places, null, getPlaceName, selectRoad, plannedNote),
+      rows: (shown, places, now, getName, words) => closureRows(shown, places, now, getName, selectRoad, words),
+      comingUpRows: (comingUp, places, getName, words) =>
+        closureRows(comingUp, places, null, getName, selectRoad, words, (closure) => plannedNote(closure, words)),
       onRefresh(shown, comingUp) {
         shownClosures = shown;
         comingUpClosures = comingUp;
@@ -1491,6 +1465,10 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
     eventList.setDay(day);
     closureList.setDay(day);
   };
+  redrawEventLists = () => {
+    eventList.refresh();
+    closureList.refresh();
+  };
   refreshPreviewTime = (time) => {
     eventList.setTime(time);
     closureList.setTime(time);
@@ -1498,6 +1476,7 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
   todayButton.disabled = false;
 }
 
+let redrawEventLists: (() => void) | undefined;
 let refreshEventLists: ((day: string | null) => void) | undefined;
 let refreshPreviewTime: ((time: number | null) => void) | undefined;
 let refreshPlaceSearch: (() => void) | undefined;
@@ -2016,9 +1995,9 @@ function startMap({
   const locateStatus = document.querySelector<HTMLElement>('#locate-status')!;
   let hideLocateStatus: number | undefined;
 
-  function showLocateStatus(text: string): void {
+  function showLocateStatus(message: Line): void {
     window.clearTimeout(hideLocateStatus);
-    locateStatus.textContent = text;
+    say(locateStatus, message);
     locateStatus.hidden = false;
     hideLocateStatus = window.setTimeout(() => (locateStatus.hidden = true), 8000);
   }
@@ -2044,12 +2023,11 @@ function startMap({
   // what to do. So the button is kept usable, and nothing is shown until it is tapped.
   const locateButton = map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-geolocate');
   if (locateButton && 'geolocation' in navigator) {
-    const FIND_MY_LOCATION = 'Find my location';
     const keepLocateButtonUsable = (): void => {
       if (locateButton.disabled) locateButton.disabled = false;
-      if (locateButton.title !== FIND_MY_LOCATION) locateButton.title = FIND_MY_LOCATION;
-      if (locateButton.getAttribute('aria-label') !== FIND_MY_LOCATION) {
-        locateButton.setAttribute('aria-label', FIND_MY_LOCATION);
+      const { findMe } = text();
+      if (locateButton.title !== findMe || locateButton.getAttribute('aria-label') !== findMe) {
+        sayName(locateButton, (t) => t.findMe);
       }
     };
     new MutationObserver(keepLocateButtonUsable).observe(locateButton, {
@@ -2064,6 +2042,24 @@ function startMap({
       'bottom-right'
     );
   }
+
+  /** MapLibre names its buttons in English. */
+  function nameMapButtons(): void {
+    const names: [string, Line][] = [
+      ['.maplibregl-ctrl-zoom-in', (t) => t.zoomIn],
+      ['.maplibregl-ctrl-zoom-out', (t) => t.zoomOut],
+      ['.maplibregl-ctrl-fullscreen, .maplibregl-ctrl-shrink', (t) => (document.fullscreenElement ? t.exitFullscreen : t.enterFullscreen)],
+      ['.maplibregl-ctrl-attrib-button', (t) => t.mapCredit],
+    ];
+    for (const [selector, name] of names) {
+      const button = map.getContainer().querySelector<HTMLElement>(selector);
+      if (button) sayName(button, name);
+    }
+  }
+  nameMapButtons();
+  say(map.getCanvas(), (t) => t.mapLabel, 'aria-label');
+  // MapLibre has changed the fullscreen button's name by now, as it listened first.
+  document.addEventListener('fullscreenchange', nameMapButtons);
 
   function categoryColor(dark: boolean): ExpressionSpecification {
     return [
@@ -2229,7 +2225,7 @@ function startMap({
     const { places: found, query, list } = searchHighlight;
     const { shown } = splitByFilters(found, (place) => passesFilters(place, openIds));
     showListBuildings(map, shown.filter((place) => 'building' in place), ({ building }) => selectMapped(building, map.getCanvas()));
-    const note = (t = text()) => (list ? listNoteText(list, shown.length, found.length) : searchNoteText(query, found.length, shown.length, t));
+    const note = (t = text()) => (list ? listNoteText(list, shown.length, found.length, t) : searchNoteText(query, found.length, shown.length, t));
     const label = searchNote.querySelector('span');
     if (notedHighlight !== searchHighlight || !label) {
       notedHighlight = searchHighlight;
@@ -2238,8 +2234,8 @@ function startMap({
       say(span, note);
       const clear = document.createElement('button');
       clear.type = 'button';
-      say(clear, (t) => (list ? 'Close' : t.clear));
-      say(clear, (t) => (list ? `Close ${list.name}` : t.clearShown), 'aria-label');
+      say(clear, (t) => (list ? t.close : t.clear));
+      say(clear, (t) => (list ? t.closeNamed(list.name) : t.clearShown), 'aria-label');
       clear.addEventListener('click', () => {
         clearSearchHighlight();
         focusWhenNoChips().focus();
@@ -2265,7 +2261,7 @@ function startMap({
       if (list && list.placeIds.length) clear.before(createListCardsLink(list));
       const save = list && createSaveListButton(list, (message) => {
         const saved = document.createElement('span');
-        saved.textContent = message;
+        say(saved, message);
         clear.before(saved);
         clear.focus();
         positionBelowTitleCard();
@@ -2528,7 +2524,6 @@ function startMap({
       map.setLayoutProperty('place-labels', 'text-field', placeLabelTextField(currentLang));
     }
     for (const { place, element } of labels) put(element, displayPlaceName(place, currentLang));
-    if (pin && pinCard) showNearest(pinCard.getElement(), pin);
     // Hindi and English lines have different lengths, so the popup may need a new spot.
     if (opened.popup?.isOpen()) keepPopupClear(opened.popup);
   };
@@ -2569,7 +2564,7 @@ function startMap({
       satelliteOn = false;
       saveSatellite(browserStorage(), false);
       syncSatelliteUi();
-      showNotice('Satellite photos couldn\'t load, so this is the map instead.');
+      showNotice((t) => t.satelliteFailed);
     }, imagery);
   }
   satelliteToggle.addEventListener('click', () => {
@@ -2655,8 +2650,9 @@ function startMap({
       const button = document.createElement('button');
       button.type = 'button';
       const name = document.createElement('strong');
-      name.textContent = path.steps === 'Unknown' ? path.title : path.steps === '1' ? '1 step' : path.steps + ' steps';
-      button.append(name, ' ' + direction + ' of ' + displayPlaceName(nearest, currentLang));
+      say(name, (t) => (path.steps === 'Unknown' ? t.pathKind(path.title) : t.stepCount(Number(path.steps))));
+      const where = say(document.createElement('span'), (t) => t.directionOf(direction, displayPlaceName(nearest, t.lang)));
+      button.append(name, ' ', where);
       button.addEventListener('click', () => {
         pathDialog.close();
         selectPath(path, point, pathButton);
@@ -2667,7 +2663,7 @@ function startMap({
     }
     if (!paths.length) {
       const empty = document.createElement('li');
-      empty.textContent = 'No path details in view. Try zooming out.';
+      say(empty, (t) => t.noPaths);
       list.append(empty);
     }
     pathDialog.showModal();
@@ -2919,13 +2915,13 @@ onImported: () => savedPlacesUi?.refreshLabels(),
       listDialog.close();
       showActions(false);
       window.clearInterval(openNowTimer);
-      contextStatus.textContent = 'Map interrupted. Search or choose a place below while the map recovers.';
+      say(contextStatus, (t) => t.mapInterrupted);
       showTextView();
       syncFallbackFromLocation();
     } else {
       const focusedList = listPicker.open || noWebgl.contains(document.activeElement);
       listPicker.close();
-      contextStatus.textContent = '';
+      say(contextStatus, () => '');
       clearFallbackPlace();
       clearFallbackPin();
       noWebgl.hidden = true;
@@ -3540,7 +3536,7 @@ onImported: () => savedPlacesUi?.refreshLabels(),
     const marker = new Marker({ color: '#c62828' }).setLngLat(next.point).addTo(map);
     const markerElement = marker.getElement();
     markerElement.setAttribute('role', 'button');
-    markerElement.setAttribute('aria-label', `${next.name ? `${next.name}, dropped` : 'Dropped'} pin, DIGIPIN ${formatDigipin(next.code)}`);
+    say(markerElement, (t) => t.pinMarker(next.name ?? '', formatDigipin(next.code)), 'aria-label');
     markerElement.tabIndex = 0;
     const reopen = (event: Event) => {
       event.stopPropagation();
@@ -3815,12 +3811,10 @@ function placeEvents(place: Place): HTMLElement | undefined {
   const here = selected ? [selected] : eventWatch.at(place.properties.id);
   if (!here) return undefined;
   const view = currentViewTime();
-  const heading = selected ? 'Shared event' : view.headingDay ? formatDay(view.headingDay) : 'Today';
+  const heading: Line = (t) => (selected ? t.sharedEvent : view.headingDay ? formatDay(view.headingDay, t) : t.today);
   const link = placeShareUrl(location, place.properties.id);
   const eventNow = selected ? effectiveTime().getTime() : view.now;
-  const list = eventList(here, heading, eventNow, place.properties.name, link, selected !== undefined, closures);
-  list.lang = 'en';
-  return list;
+  return eventList(here, heading, eventNow, place.properties.name, link, selected !== undefined, closures);
 }
 
 /** Swaps a place's event list for an up-to-date one, so ended events go and "On now" moves on. */

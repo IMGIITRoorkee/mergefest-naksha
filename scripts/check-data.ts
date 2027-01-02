@@ -82,6 +82,7 @@ console.log(`data/places.geojson is fine: ${count} places.`);
 const tourPath = 'data/tour.json';
 const tour = parseJson(readFileSync(new URL(tourPath, root), 'utf8'), tourPath);
 const tourErrors: string[] = [];
+const DEVANAGARI = /[\u0900-\u097f]/;
 if (!Array.isArray(tour) || tour.length < 8) tourErrors.push('must contain at least 8 stops');
 else tour.forEach((stop, index) => {
   const label = `stop ${index + 1}`;
@@ -89,6 +90,8 @@ else tour.forEach((stop, index) => {
   if (typeof stop.placeId !== 'string' || !active.has(stop.placeId)) tourErrors.push(`${label} has an unknown placeId`);
   if (typeof stop.title !== 'string' || !stop.title.trim()) tourErrors.push(`${label} needs a title`);
   if (typeof stop.description !== 'string' || stop.description.trim().length < 40 || stop.description.length > 320) tourErrors.push(`${label} description must be 40–320 characters`);
+  if (typeof stop.title_hi !== 'string' || !DEVANAGARI.test(stop.title_hi)) tourErrors.push(`${label} needs a title_hi, its title in Hindi`);
+  if (typeof stop.description_hi !== 'string' || !DEVANAGARI.test(stop.description_hi) || stop.description_hi.trim().length < 40 || stop.description_hi.length > 320) tourErrors.push(`${label} description_hi must be 40–320 characters of Hindi`);
   const camera = stop.camera;
   if (!camera || typeof camera !== 'object') { tourErrors.push(`${label} needs a camera`); return; }
   for (const [key, minimum, maximum] of [['zoom', 0, 24], ['bearing', -180, 180], ['pitch', 0, 85]] as const) {

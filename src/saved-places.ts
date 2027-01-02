@@ -1,6 +1,6 @@
 import { pinLabel, savedPin, savedPinId, type DroppedPin } from './dropped-pin.ts';
 import type { Place } from './places.ts';
-import { put, say, text } from './text.ts';
+import { put, say, text, type Line } from './text.ts';
 
 export const RECENT_LIMIT = 5;
 const SAVED_PLACES = 'naksha.saved-places.v1';
@@ -148,7 +148,7 @@ export interface NamedPlaceList {
   readonly placeIds: readonly string[];
 }
 
-type NameResult = { list: NamedPlaceList } | { error: string };
+type NameResult = { list: NamedPlaceList } | { error: Line };
 
 export interface NamedPlaceLists {
   all(): readonly NamedPlaceList[];
@@ -197,14 +197,14 @@ export function openNamedPlaceLists(
 
   function saveName(name: string, id?: string): NameResult {
     const trimmed = name.trim();
-    if (!trimmed) return { error: 'Enter a list name.' };
+    if (!trimmed) return { error: (text) => text.enterListName };
     const lists = read();
     if (lists.some((list) => list.id !== id && list.name.toLowerCase() === trimmed.toLowerCase())) {
-      return { error: 'A list with this name already exists.' };
+      return { error: (text) => text.listNameTaken };
     }
     if (id !== undefined) {
       const existing = lists.find((list) => list.id === id);
-      if (!existing) return { error: 'This list no longer exists.' };
+      if (!existing) return { error: (text) => text.listDeleted };
       const list = { ...existing, name: trimmed };
       write(lists.map((other) => (other.id === id ? list : other)));
       return { list };
@@ -410,7 +410,7 @@ export function setUpSavedPlaces(
     if (place) return getPlaceName(place);
     const name = saved!.nameOf(id);
     const pin = savedPin(id, name);
-    return pin ? pinLabel(pin) : name ?? 'Mapped building';
+    return pin ? pinLabel(pin) : name ?? text().mappedBuilding;
   }
 
   function describe(target: Place | SavedBuilding | DroppedPin): SavedBuilding {

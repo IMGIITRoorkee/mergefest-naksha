@@ -375,7 +375,7 @@ test('closures come up for the seven days after the day shown, by start', () => 
 test('a road closure comes up like any other', () => {
   const road = { title: 'Made-up road', line: [[77.8934776, 29.8659968], [77.8943896, 29.8659352]], reason: 'Made-up reason', start: '2026-12-21T06:00+05:30', end: '2026-12-21T18:00+05:30' } satisfies RoadClosure;
   assert.deepEqual(closuresAfterDay([road], '2026-12-20'), [road]);
-  const [row] = closureRows([road], PLACES, null, undefined, () => {}, plannedNote);
+  const [row] = closureRows([road], PLACES, null, undefined, () => {}, undefined, (closure) => plannedNote(closure));
   assert.equal(row!.time, 'Closed Mon, 21 Dec, 6:00 am \u2013 6:00 pm');
   assert.equal(typeof row!.choose, 'function');
 });

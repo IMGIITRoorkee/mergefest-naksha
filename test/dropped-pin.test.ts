@@ -17,6 +17,7 @@ import { MAP_BOUNDS } from '../src/campus.ts';
 import { displayPlaceName } from '../src/i18n.ts';
 import { parsePlaceId } from '../src/place-link.ts';
 import type { Place } from '../src/places.ts';
+import { en } from '../src/text-en.ts';
 
 const place = (id: string, name: string, coordinates: [number, number], name_hi?: string): Place => ({
   type: 'Feature',
@@ -57,7 +58,7 @@ test('a broken code gives a message, not a pin', () => {
   for (const code of ['CPM234575', 'CPM234575PX', 'CPM2345750', '', '%E0%A4']) {
     const found = lookUpPin(code);
     assert.ok('error' in found, code);
-    assert.match(found.error, /broken/);
+    assert.match(found.error(en), /broken/);
   }
   assert.ok('error' in pinFromHash('#pin=%E0%A4')!);
   assert.ok('error' in pinFromHash('#pin=/Picnic%20spot')!);
@@ -66,7 +67,7 @@ test('a broken code gives a message, not a pin', () => {
 test('a spot far off campus gives a message saying how far', () => {
   const found = lookUpPin('39J49LL8T4');
   assert.ok('error' in found);
-  assert.equal(found.error, 'DIGIPIN 39J 49LL 8T4 is 154 km from campus, outside this map.');
+  assert.equal(found.error(en), 'DIGIPIN 39J 49LL 8T4 is 154 km from campus, outside this map.');
 });
 
 test('the card names the nearest place', () => {

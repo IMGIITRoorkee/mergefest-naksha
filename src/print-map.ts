@@ -4,6 +4,7 @@ import { CAMPUS_BOUNDS, type LngLat } from './campus.ts';
 import { DOT_RADIUS, drawDots } from './print-dots.ts';
 import { drawWithFallback } from './print-fallback.ts';
 import type { NumberedPlace } from './print-index.ts';
+import { say } from './text.ts';
 
 // CSS counts 96 pixels to the inch. Paper needs about 300.
 const PIXEL_RATIO = 300 / 96;
@@ -67,7 +68,7 @@ async function drawMap(
       });
     });
     const image = new Image();
-    image.alt = 'Map of the campus';
+    say(image, (text) => text.mapOfCampus, 'alt');
     image.src = map.getCanvas().toDataURL();
     await image.decode();
 
