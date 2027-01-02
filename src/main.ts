@@ -29,7 +29,7 @@ import { CATEGORIES, type Category } from './categories.ts';
 import { openCategoryFilters, type CategoryFilters } from './category-filters.ts';
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
-import { closedText, closureRows, isClosedAt, type Closure, type RoadClosure } from './closures.ts';
+import { closedText, closureRows, isClosedAt, plannedNote, type Closure, type RoadClosure } from './closures.ts';
 import { placeStatus } from './place-status.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
@@ -282,6 +282,8 @@ const redrawEvents = () => {
 };
 const eventWatch = watchEvents(events, previewDay, redrawEvents, chosenTime?.getTime() ?? null);
 let shownClosures: Closure[] = [];
+// Closures on the days after the one shown. They aren't drawn as closed.
+let comingUpClosures: Closure[] = [];
 let activeRoads: RoadClosure[] = [];
 let openRoad: { road: RoadClosure; close: () => void } | undefined;
 let renderRoads: OverviewControls['roads'] | undefined;
@@ -289,8 +291,8 @@ let renderRoads: OverviewControls['roads'] | undefined;
 function refreshRoads(): void {
   const selected = openRoad?.road;
   const view = currentViewTime();
-  const roads = shownClosures.filter((c): c is RoadClosure =>
-    !!c.line && (view.now === null || c === selected || isOnNow(c, view.now)));
+  const roads = [...shownClosures, ...comingUpClosures].filter((c): c is RoadClosure =>
+    !!c.line && (c === selected || (shownClosures.includes(c) && (view.now === null || isOnNow(c, view.now)))));
   activeRoads = roads;
   renderRoads?.(roads, selected);
 }
@@ -1284,7 +1286,7 @@ function isOpenUnderActiveFilter(place: Place): boolean {
 }
 function syncFallbackTime(): void {
   syncMapToolbar(mapToolbar, true, openNowOnly);
-  pinButton.hidden = true;
+  pinButton.hidden = !overviewDropMode;
   window.clearInterval(fallbackOpenNowTimer);
   fallbackOpenNowTimer = openNowOnly && !chosenTime ? window.setInterval(() => refreshTextDirectory(), 15_000) : undefined;
   refreshTextDirectory();
@@ -1377,7 +1379,7 @@ syncChosenTimeUi();
 
 function showTextView(): void {
   syncMapToolbar(mapToolbar, true, openNowOnly);
-  pinButton.hidden = true;
+  pinButton.hidden = !overviewDropMode;
   noWebgl.hidden = false;
   noWebgl.scrollTop = 0;
   positionBelowTitleCard();
@@ -1406,8 +1408,8 @@ function buildDirectoryRows(): void {
 }
 
 let updateOverviewFilters: ((filters: CategoryFilters, openIds?: ReadonlySet<string>) => void) | undefined;
+let overviewDropMode: OverviewControls['setDropMode'] | undefined;
 let refreshFallbackLists: (() => void) | undefined;
-let refreshFallbackSearch: (() => void) | undefined;
 
 function refreshTextDirectory(): void {
   const noteText = openNowNoteText(effectiveTime(), holidays, Boolean(chosenTime));
@@ -1415,7 +1417,7 @@ function refreshTextDirectory(): void {
   const openIds = currentOpenIds();
   updateOverviewFilters?.(categoryFilters, openIds);
   refreshFallbackLists?.();
-  refreshFallbackSearch?.();
+  refreshPlaceSearch?.();
   updateFallbackListNote();
   syncFallbackSearchNote();
   if (fallbackPlace) {
@@ -1496,9 +1498,11 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
     (place) => select(place, closedButton), {
       ...closedText,
       rows: (shown, places, now) => closureRows(shown, places, now, getPlaceName, selectRoad),
-      onRefresh(shown) {
+      comingUpRows: (comingUp, places) => closureRows(comingUp, places, null, getPlaceName, selectRoad, plannedNote),
+      onRefresh(shown, comingUp) {
         shownClosures = shown;
-        if (openRoad && !shown.includes(openRoad.road)) openRoad.close();
+        comingUpClosures = comingUp;
+        if (openRoad && !shown.includes(openRoad.road) && !comingUp.includes(openRoad.road)) openRoad.close();
         refreshRoads();
         redrawEvents();
       },
@@ -1517,6 +1521,7 @@ function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void, s
 
 let refreshEventLists: ((day: string | null) => void) | undefined;
 let refreshPreviewTime: ((time: number | null) => void) | undefined;
+let refreshPlaceSearch: (() => void) | undefined;
 
 function syncEventDayFromLocation(): void {
   const day = previewDayFrom(location.search);
@@ -1528,6 +1533,7 @@ function syncEventDayFromLocation(): void {
   syncEventPreviewNote();
   syncHolidayNotice();
   redrawEvents();
+  refreshPlaceSearch?.();
 }
 
 function chooseEventDay(day: string | null): void {
@@ -1572,7 +1578,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   let highlight: OverviewControls['select'] | undefined;
   let overviewHighlight: OverviewControls['highlight'] | undefined;
-  let overviewDropMode: OverviewControls['setDropMode'] | undefined;
   let highlightedList: Parameters<OverviewControls['highlight']> = [];
   let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
@@ -1638,9 +1643,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (p) => displayPlaceName(p, currentLang), isOpenUnderActiveFilter, myRooms,
     {
       saved: savedPlaces,
+      savedRooms,
       resolve: {
         resolveStar: resolveStarredId,
         resolveList: resolveListedId,
+        resolveRoom: resolveSavedId,
       },
       onImported: () => savedPlacesUi?.refreshLabels(),
     });
@@ -1687,9 +1694,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     { all: events, choose(event) {
       rememberHash(formatEventHash(event.id));
       syncFallbackFromLocation();
-    } },
+    }, getViewTime: currentViewTime },
     placeSearchStatus,
   );
+  refreshPlaceSearch = () => fallbackSearch.refresh();
   searchClear.addEventListener('click', () => {
     if (!selection) return;
     clearFallbackPlace();
@@ -2891,13 +2899,16 @@ function startMap({
     myRooms,
     {
 saved: savedPlaces,
+savedRooms,
 resolve: {
 resolveStar: resolveStarredId,
 resolveList: resolveListedId,
+resolveRoom: resolveSavedId,
 },
 onImported: () => savedPlacesUi?.refreshLabels(),
 },
   );
+  refreshFallbackLists = () => placeListController.refresh();
   renderRoads = (roads, selected) => drawClosedRoads(map, roads, selected, isDark);
   setUpEventLists(selectPlace, road => selectMapped(road, closedButton));
 
@@ -3124,9 +3135,10 @@ onImported: () => savedPlacesUi?.refreshLabels(),
       rememberHash(formatEventHash(event.id));
       if (noWebgl.hidden) showLocation(searchInput);
       else syncFallbackFromLocation();
-    } },
+    }, getViewTime: currentViewTime },
     placeSearchStatus,
   );
+  refreshPlaceSearch = () => placeSearchController?.refresh();
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
     (p) => displayPlaceName(p, currentLang), openSavedPinOrBuilding, cancelTourOnMap,
@@ -3797,10 +3809,12 @@ function openPlaceIds(at: Date): string[] {
     .filter((id) => !isClosedNow(id, at.getTime()));
 }
 
-/** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
+/** The note that a place is closed on the day shown or will be in the next few days, or nothing. */
 function placeClosedNote(place: Place): HTMLElement | undefined {
-  const here = shownClosures.filter(c => c.place === place.properties.id);
-  return here.length ? closureNote(here, currentViewTime().now) : undefined;
+  const isHere = (closure: Closure) => closure.place === place.properties.id;
+  const here = shownClosures.filter(isHere);
+  const comingUp = comingUpClosures.filter(isHere);
+  return here.length || comingUp.length ? closureNote(here, currentViewTime().now, comingUp) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */

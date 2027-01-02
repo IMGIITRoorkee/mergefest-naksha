@@ -135,4 +135,95 @@ for (const view of ['map', 'directory'] as const) {
     await expect(page.getByLabel('Date in Roorkee')).toHaveValue('2026-12-25');
     await expect(list.getByText('No upcoming events today.')).toBeVisible();
   });
+
+  test(`syncs event search results with ?time= and ?date= previews and Back/Forward in the ${view}`, async ({ page }) => {
+    await setup(page, view);
+    const search = page.locator('#place-search');
+    const results = page.locator('#place-search-results');
+    const status = page.locator('#place-search-status');
+    const pastDay = '2026-12-24';
+
+    const searchEvents = [
+      {
+        id: 'past-workshop',
+        title: 'Made-up Robotics Workshop',
+        place: library,
+        start: `${pastDay}T10:00+05:30`,
+        end: `${pastDay}T12:00+05:30`,
+      },
+      {
+        id: 'future-workshop',
+        title: 'Made-up Robotics Showcase',
+        place: library,
+        start: `${republicDay}T10:00+05:30`,
+        end: `${republicDay}T12:00+05:30`,
+      },
+    ];
+    await page.route(
+      (target) => target.pathname === '/data/events.json' && target.searchParams.has('raw'),
+      (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: `export default ${JSON.stringify(JSON.stringify(searchEvents))};`,
+        }),
+    );
+
+    // 1. Live view (Dec 25 10:00): event from Dec 24 is already ended and excluded.
+    await page.goto(url);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+    await search.fill('Robotics');
+    await expect(results).toContainText('Made-up Robotics Showcase');
+    await expect(results).not.toContainText('Made-up Robotics Workshop');
+
+    // 2. ?time= preview before past event ends: shows both past and future events.
+    await page.goto(`${url}?time=${pastDay}T10:30`);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+    await search.fill('Robotics');
+    await expect(results).toContainText('Made-up Robotics Workshop');
+    await expect(results).toContainText('Made-up Robotics Showcase');
+
+    // 3. ?date= preview includes events on or after that day.
+    await page.goto(`${url}?date=${pastDay}`);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+    await search.fill('Robotics');
+    await expect(results).toContainText('Made-up Robotics Workshop');
+    await expect(results).toContainText('Made-up Robotics Showcase');
+
+    // 4. Combined ?date= + ?time=: ?time= wins over ?date= (Jan 26 hides Dec 24 event).
+    await page.goto(`${url}?date=${pastDay}&time=${republicDay}T10:00`);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+    await search.fill('Robotics');
+    await expect(results).toContainText('Made-up Robotics Showcase');
+    await expect(results).not.toContainText('Made-up Robotics Workshop');
+
+    // 5. Back/Forward refreshes open search results without closing the list.
+    await page.evaluate((nextUrl) => {
+      history.pushState(history.state, '', nextUrl);
+    }, `${url}?time=${pastDay}T10:30`);
+    await page.goBack();
+    await expect(search).toBeFocused();
+    await expect(status).toContainText('1 match');
+    await expect(results).not.toContainText('Made-up Robotics Workshop');
+
+    await page.goForward();
+    await expect(search).toBeFocused();
+    await expect(results).toContainText('Made-up Robotics Workshop');
+    await expect(results).toContainText('Made-up Robotics Showcase');
+    await expect(status).toContainText('2 matches');
+
+    // 6. ?date= Back/Forward refreshes open search results (including from live "No matching places.").
+    await page.goto(url);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+    await page.evaluate((nextUrl) => {
+      history.pushState(history.state, '', nextUrl);
+    }, `${url}?date=${pastDay}`);
+    await page.goBack();
+    await search.fill('Robotics Workshop');
+    await expect(status).toHaveText('No matching places.');
+
+    await page.goForward();
+    await expect(search).toBeFocused();
+    await expect(status).toContainText('1 match');
+    await expect(results).toContainText('Made-up Robotics Workshop');
+  });
 }

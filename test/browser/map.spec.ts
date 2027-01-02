@@ -1128,7 +1128,7 @@ test('exports and imports starred places and custom lists as a JSON backup', asy
   await page.getByRole('button', { name: 'List of places' }).click();
   const listDialog = page.getByRole('dialog', { name: 'List of places' });
   const downloadPromise = page.waitForEvent('download');
-  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  await listDialog.getByRole('button', { name: 'Export backup' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^naksha-saved-places-\d{4}-\d{2}-\d{2}\.json$/);
   const filePath = await download.path();
@@ -1136,12 +1136,12 @@ test('exports and imports starred places and custom lists as a JSON backup', asy
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByRole('button', { name: 'List of places' }).click();
-  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeDisabled();
+  await expect(listDialog.getByRole('button', { name: 'Export backup' })).toBeDisabled();
 
   await listDialog.locator('input[type="file"]').setInputFiles(filePath!);
   await expect(listDialog.locator('.my-lists-backup-status')).toContainText('Imported 1 list and 1 starred place.');
   await expect(listDialog.locator('.my-lists').first()).toContainText('Study spots');
-  await expect(listDialog.getByRole('button', { name: 'Export lists' })).toBeEnabled();
+  await expect(listDialog.getByRole('button', { name: 'Export backup' })).toBeEnabled();
 });
 
 test('exports and restores a starred mapped building with its name in a fresh browser', async ({ page }) => {
@@ -1159,7 +1159,7 @@ test('exports and restores a starred mapped building with its name in a fresh br
   await page.getByRole('button', { name: 'List of places' }).click();
   const listDialog = page.getByRole('dialog', { name: 'List of places' });
   const downloadPromise = page.waitForEvent('download');
-  await listDialog.getByRole('button', { name: 'Export lists' }).click();
+  await listDialog.getByRole('button', { name: 'Export backup' }).click();
   const download = await downloadPromise;
   const filePath = await download.path();
 
@@ -1178,7 +1178,8 @@ test('exports and restores a starred mapped building with its name in a fresh br
 });
 
 test('turning Open now on in WebGL mode and losing WebGL keeps the filter active in text view', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-20T10:00:00+05:30') });
+  // Monday 2026-12-21 at 15:59:50 IST: SBI is open and closes at 16:00.
+  await page.clock.install({ time: new Date('2026-12-21T15:59:50+05:30') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.route('**/campus.svg', route => route.abort());
 
@@ -1194,8 +1195,11 @@ test('turning Open now on in WebGL mode and losing WebGL keeps the filter active
   await expect(openNow).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Drop a pin' })).toBeHidden();
 
-  await expect(page.locator('#places-list li:visible')).toHaveText([
-    'Mahatma Gandhi Central Library',
-    'Institute Hospital',
-  ]);
+  // Open List of places while WebGL is lost: SBI is initially listed, then removed when 16:00 passes
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  await expect(listDialog).toContainText('State Bank of India');
+
+  await page.clock.fastForward(25_000);
+  await expect(listDialog).not.toContainText('State Bank of India');
 });

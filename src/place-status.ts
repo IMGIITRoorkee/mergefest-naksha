@@ -10,7 +10,8 @@ export interface PlaceStatus {
 
 /**
  * The line that says whether a place is open at `now`: a closure wins over its
- * opening hours. Undefined when there is neither.
+ * opening hours, and the next opening time is one when no closure is on.
+ * Undefined when there is neither.
  */
 export function placeStatus(
   raw: string | undefined,
@@ -25,6 +26,6 @@ export function placeStatus(
   }
   const schedule = raw && parseOpeningHours(raw);
   if (!schedule) return undefined;
-  const status = getOpeningStatus(schedule, now, holidays, isCustomTime, text);
+  const status = getOpeningStatus(schedule, now, holidays, isCustomTime, text, closures);
   return { state: status.isUnsure ? 'unsure' : status.isOpen ? 'open' : 'closed', text: status.text };
 }

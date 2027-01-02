@@ -70,6 +70,7 @@ export const hi: Text = {
   pathDetails: 'रास्तों का विवरण',
   browseEvents: 'कार्यक्रम देखें',
   closedPlaces: (count) => `बंद (${count})`,
+  plannedClosures: (count) => `आगे की बंदी (${count})`,
   addPlace: 'स्थान जोड़ें',
   retryEditor: 'स्थान जोड़ने का फ़ॉर्म फिर से लोड करें',
   dropPin: 'पिन लगाएँ',

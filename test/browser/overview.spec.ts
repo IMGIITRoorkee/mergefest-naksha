@@ -525,19 +525,85 @@ test('Open now and Open at filter directory, List of places, Search, and 2D over
   await expect(listDialog).toContainText('Mahatma Gandhi Central Library');
   await listDialog.locator('.place-list-close').click();
 
-  // 3. Search hides closed SBI
+  // 3. Open search results update live without retyping the query
   const searchInput = page.locator('#place-search');
-  await searchInput.fill('State Bank of India');
-  await expect(page.getByRole('option', { name: 'State Bank of India' })).toHaveCount(0);
   await searchInput.fill('');
-
-  // 4. 2D campus overview SVG dot for closed SBI is hidden while open library dot stays visible
-  await expect(sbiDot).toBeHidden();
-  await expect(libDot).toBeVisible();
-
-  // Toggling Open now OFF restores SBI across all four surfaces
+  await searchInput.fill('State Bank of India');
+  await expect(page.getByRole('option', { name: /State Bank of India/ })).toHaveCount(0);
   await openNow.click();
   await expect(openNow).toHaveAttribute('aria-pressed', 'false');
+  await searchInput.fill('');
+  await searchInput.fill('State Bank of India');
+  await expect(page.getByRole('option', { name: /State Bank of India/ })).toBeVisible();
+  await searchInput.press('Escape');
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+  await searchInput.fill('');
+  await searchInput.fill('State Bank of India');
+  await expect(page.getByRole('option', { name: /State Bank of India/ })).toHaveCount(0);
+  await searchInput.fill('');
+
+  // 4. 2D campus overview SVG dot for closed SBI is hidden while open library dot stays visible,
+  //    and Drop a pin remains visible on the 2D overview
+  await expect(sbiDot).toBeHidden();
+  await expect(libDot).toBeVisible();
+  const dropPin = page.getByRole('button', { name: 'Drop a pin' });
+  await expect(dropPin).toBeVisible();
+
+  // Toggling Open now OFF restores SBI across all surfaces and keeps Drop a pin visible
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'false');
+  await expect(dropPin).toBeVisible();
   await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeVisible();
   await expect(sbiDot).toBeVisible();
+});
+
+test('Open at custom time selection, reset, and live updates across opening and closing times', async ({ page }) => {
+  // Monday 2026-12-21 at 09:59:50 IST: SBI opens at 10:00 and closes at 16:00.
+  await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  const openNow = page.getByRole('button', { name: 'Open now' });
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+
+  const searchInput = page.locator('#place-search');
+  await searchInput.fill('');
+  await searchInput.fill('State Bank of India');
+  await expect(page.getByRole('option', { name: /State Bank of India/ })).toHaveCount(0);
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeHidden();
+
+  // Advance clock past 10:00 opening time: directory and open search results update live without retyping
+  await page.clock.fastForward(25_000);
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+  await expect(page.getByRole('option', { name: /State Bank of India/ })).toBeVisible();
+
+  // Advance clock past 16:00 closing time: SBI closes again across directory and open search
+  await page.clock.fastForward('06:01:00');
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeHidden();
+  await expect(page.getByRole('option', { name: /State Bank of India/ })).toHaveCount(0);
+  await searchInput.fill('');
+
+  // Pick a custom time with Open at when SBI is open (Tuesday 2026-12-22 11:00 IST, >= openAtInput.min)
+  const openAt = page.getByRole('button', { name: 'Open at…' });
+  await openAt.click();
+  const openAtInput = page.getByLabel('Date & time (IST)');
+  await openAtInput.fill('2026-12-22T11:00');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.locator('#open-at-banner')).toBeVisible();
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+
+  // Pick a custom time with Open at when SBI is closed (Sunday 2026-12-27 10:00 IST, >= openAtInput.min)
+  await openAt.click();
+  await openAtInput.fill('2026-12-27T10:00');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeHidden();
+
+  // Resetting Open at returns to live clock with filter cleared
+  await page.getByRole('button', { name: 'Reset to now' }).tap();
+  await expect(page.locator('#open-at-banner')).toBeHidden();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#places-list').getByRole('button', { name: 'State Bank of India' })).toBeVisible();
 });
