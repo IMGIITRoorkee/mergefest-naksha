@@ -244,7 +244,7 @@ test('a backup made in Hindi opens in English', async ({ page }) => {
   await expect(toggle(page)).toHaveText('English');
   await openList();
   const waiting = page.waitForEvent('download');
-  await page.locator('#place-list').getByRole('button', { name: 'सूचियाँ फ़ाइल में सहेजें' }).click();
+  await page.locator('#place-list').getByRole('button', { name: 'बैकअप सहेजें' }).click();
   const file = await (await waiting).path();
   await page.keyboard.press('Escape');
   await switchLanguage(page);

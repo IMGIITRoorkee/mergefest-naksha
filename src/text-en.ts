@@ -28,6 +28,12 @@ const WHEELCHAIR = { yes: 'Wheelchair accessible', limited: 'Limited wheelchair 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const unknown = (skipped: number) => (skipped ? ` (${plural(skipped, 'unknown place')} skipped)` : '');
 
+/** "a", "a and b" or "a, b and c". */
+const and = (parts: string[]) => [parts.slice(0, -1).join(', '), ...parts.slice(-1)].filter(Boolean).join(' and ');
+const UNSAVED = {
+  stars: 'Starred places', rooms: 'Saved rooms', starsAndRooms: 'Starred places and saved rooms', someRooms: 'Some rooms or notes',
+};
+
 /** "9 am" or "5:30 pm" from minutes since midnight. */
 function clock(minutes: number): string {
   const hours = Math.floor(minutes / 60) % 24;
@@ -226,17 +232,22 @@ export const en = {
   listLinkIncomplete: 'This list link is incomplete. Ask for it to be sent again.',
   listAllGone: (name: string) => `None of the places in "${name}" are on the map any more.`,
 
-  // Saving lists to a file and reading them back
-  exportLists: 'Export lists',
-  importLists: 'Import lists',
-  nothingToExport: 'Star a place or create a list first to export a backup.',
+  // Saving lists, stars and rooms to a file and reading them back
+  exportBackup: 'Export backup',
+  importBackup: 'Import backup',
+  nothingToExport: 'Star a place, save a room or create a list first to export a backup.',
   exportFailed: "Couldn't export. Check your connection and try again.",
   importFailed: "Couldn't import. Check your connection and try again.",
-  exported: (lists: number, stars: number) => `Exported ${plural(lists, 'list')} and ${plural(stars, 'starred place')}.`,
-  imported: (lists: number, stars: number, skipped: number) =>
-    `Imported ${[...(lists ? [plural(lists, 'list')] : []), ...(stars ? [plural(stars, 'starred place')] : [])].join(' and ')}${unknown(skipped)}.`,
+  exported: (lists: number, stars: number, rooms: number) =>
+    `Exported ${and([plural(lists, 'list'), plural(stars, 'starred place'), plural(rooms, 'saved room')])}.`,
+  imported: (lists: number, stars: number, rooms: number, notes: number, skipped: number) => `Imported ${and([
+    ...(lists ? [plural(lists, 'list')] : []),
+    ...(stars ? [plural(stars, 'starred place')] : []),
+    ...(rooms ? [plural(rooms, 'saved room')] : []),
+    ...(notes ? [plural(notes, 'room note')] : []),
+  ])}${unknown(skipped)}.`,
   alreadySaved: (skipped: number) => `Everything in this backup was already saved${unknown(skipped)}.`,
-  starsNotSaved: (skipped: number) => `Starred places couldn't be saved in this browser${unknown(skipped)}.`,
+  notSaved: (what: keyof typeof UNSAVED, skipped: number) => `${UNSAVED[what]} couldn't be saved in this browser${unknown(skipped)}.`,
   backupTooLarge: 'This backup file is too large.',
   backupUnreadable: 'Could not read the selected backup file.',
   backupEmpty: 'This backup file is empty.',

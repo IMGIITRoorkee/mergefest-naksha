@@ -1,7 +1,7 @@
 import type { ListedPlace } from './places.ts';
 import { listCardsUrl, listShareUrl } from './list-link.ts';
 import type { BackupResolvers } from './backup.ts';
-import type { NamedPlaceList, NamedPlaceLists, SavedPlaces } from './saved-places.ts';
+import type { NamedPlaceList, NamedPlaceLists, SavedPlaces, SavedRooms } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
 import { put, say, type Line } from './text.ts';
 
@@ -180,8 +180,8 @@ export function setUpMyLists(
   choose: (place: ListedPlace) => void,
   showOnMap: ShowListOnMap,
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
-  backup?: { saved: SavedPlaces | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
-): () => void {
+  backup?: { saved: SavedPlaces | undefined; savedRooms?: SavedRooms | undefined; resolve: ((id: string) => string | undefined) | BackupResolvers; onImported?: () => void },
+): { refresh: () => void; syncExport: () => void } {
   const heading = document.createElement('h3');
   say(heading, (text) => text.myLists);
   heading.tabIndex = -1;
@@ -195,10 +195,10 @@ export function setUpMyLists(
     backupRow.className = 'my-lists-backup';
     const exportButton = document.createElement('button');
     exportButton.type = 'button';
-    say(exportButton, (text) => text.exportLists);
+    say(exportButton, (text) => text.exportBackup);
     const importButton = document.createElement('button');
     importButton.type = 'button';
-    say(importButton, (text) => text.importLists);
+    say(importButton, (text) => text.importBackup);
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = '.json,application/json';
@@ -214,14 +214,16 @@ export function setUpMyLists(
     };
 
     syncExportButton = () => {
-      const empty = (backup.saved?.list().starred.length ?? 0) === 0 && lists.all().length === 0;
+      const empty = (backup.saved?.list().starred.length ?? 0) === 0
+        && lists.all().length === 0
+        && (backup.savedRooms?.all().length ?? 0) === 0;
       exportButton.disabled = empty;
       say(exportButton, (text) => (empty ? text.nothingToExport : ''), 'title');
     };
 
     exportButton.addEventListener('click', async () => {
       const module = await loadBackup().catch(() => undefined);
-      if (module) setStatus(module.downloadBackup(backup.saved, lists));
+      if (module) setStatus(module.downloadBackup(backup.saved, lists, backup.savedRooms));
       else setStatus((text) => text.exportFailed, true);
     });
 
@@ -235,7 +237,7 @@ export function setUpMyLists(
       if (!file) return;
       const module = await loadBackup().catch(() => undefined);
       if (!module) return setStatus((text) => text.importFailed, true);
-      const result = await module.importBackupFile(file, backup.resolve, backup.saved, lists);
+      const result = await module.importBackupFile(file, backup.resolve, backup.saved, lists, backup.savedRooms);
       if (!result.ok) return setStatus(result.error, true);
       renderLists();
       backup.onImported?.();
@@ -342,5 +344,5 @@ export function setUpMyLists(
       return details;
     }));
   }
-  return renderLists;
+  return { refresh: renderLists, syncExport: () => syncExportButton?.() };
 }

@@ -76,6 +76,12 @@ function hour(minutes: number): string {
 
 const clock = (minutes: number) => `${hour(minutes)} बजे`;
 const time = (ms: number) => clock((Math.floor(ms / 60_000) + IST_MINUTES) % 1440);
+const countRooms = (count: number) => `${count} ${count === 1 ? 'कमरा' : 'कमरे'}`;
+const countNotes = (count: number) => `${count} ${count === 1 ? 'कमरे का नोट' : 'कमरों के नोट'}`;
+const and = (parts: string[]) => [parts.slice(0, -1).join(', '), ...parts.slice(-1)].filter(Boolean).join(' और ');
+const UNSAVED = {
+  stars: 'तारांकित स्थान', rooms: 'कमरे', starsAndRooms: 'तारांकित स्थान और कमरे', someRooms: 'कुछ कमरे या नोट',
+};
 const countLists = (count: number) => `${count} ${count === 1 ? 'सूची' : 'सूचियाँ'}`;
 const unknown = (skipped: number) => (skipped ? ` (${skipped} अनजान स्थान ${skipped === 1 ? 'छोड़ा गया' : 'छोड़े गए'})` : '');
 const on = (day: string) => day && `${day} `;
@@ -257,16 +263,21 @@ export const hi: Text = {
   listLinkIncomplete: 'सूची का यह लिंक अधूरा है। भेजने वाले से इसे फिर से भेजने को कहें।',
   listAllGone: (name) => `"${name}" का कोई भी स्थान अब मानचित्र पर नहीं है।`,
 
-  exportLists: 'सूचियाँ फ़ाइल में सहेजें',
-  importLists: 'फ़ाइल से सूचियाँ लाएँ',
-  nothingToExport: 'फ़ाइल में सहेजने के लिए पहले कोई स्थान तारांकित करें या सूची बनाएँ।',
-  exportFailed: 'फ़ाइल में सहेजा नहीं जा सका। इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।',
-  importFailed: 'सूचियाँ नहीं लाई जा सकीं। इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।',
-  exported: (lists, stars) => `फ़ाइल में सहेजा गया: ${countLists(lists)} और ${stars} तारांकित स्थान।`,
-  imported: (lists, stars, skipped) =>
-    `फ़ाइल से लाया गया: ${[...(lists ? [countLists(lists)] : []), ...(stars ? [`${stars} तारांकित स्थान`] : [])].join(' और ')}${unknown(skipped)}।`,
-  alreadySaved: (skipped) => `इस फ़ाइल का सब कुछ पहले से सहेजा हुआ है${unknown(skipped)}।`,
-  starsNotSaved: (skipped) => `तारांकित स्थान इस ब्राउज़र में सहेजे नहीं जा सके${unknown(skipped)}।`,
+  exportBackup: 'बैकअप सहेजें',
+  importBackup: 'बैकअप से लाएँ',
+  nothingToExport: 'बैकअप सहेजने के लिए पहले कोई स्थान तारांकित करें, कमरा सहेजें या सूची बनाएँ।',
+  exportFailed: 'बैकअप सहेजा नहीं जा सका। इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।',
+  importFailed: 'बैकअप से लाया नहीं जा सका। इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।',
+  exported: (lists, stars, rooms) =>
+    `बैकअप में सहेजा गया: ${and([countLists(lists), `${stars} तारांकित स्थान`, countRooms(rooms)])}।`,
+  imported: (lists, stars, rooms, notes, skipped) => `बैकअप से लाया गया: ${and([
+    ...(lists ? [countLists(lists)] : []),
+    ...(stars ? [`${stars} तारांकित स्थान`] : []),
+    ...(rooms ? [countRooms(rooms)] : []),
+    ...(notes ? [countNotes(notes)] : []),
+  ])}${unknown(skipped)}।`,
+  alreadySaved: (skipped) => `इस बैकअप का सब कुछ पहले से सहेजा हुआ है${unknown(skipped)}।`,
+  notSaved: (what, skipped) => `${UNSAVED[what]} इस ब्राउज़र में सहेजे नहीं जा सके${unknown(skipped)}।`,
   backupTooLarge: 'यह फ़ाइल बहुत बड़ी है।',
   backupUnreadable: 'चुनी गई फ़ाइल पढ़ी नहीं जा सकी।',
   backupEmpty: 'यह फ़ाइल खाली है।',

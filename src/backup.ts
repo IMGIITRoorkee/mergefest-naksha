@@ -1,6 +1,7 @@
 // Only loaded when someone presses Export or Import.
+import { NOTE_LENGTH } from './my-rooms.ts';
+import { isSameRoom, savedNames, type NamedPlaceLists, type SavedPlaces, type SavedRoom, type SavedRooms } from './saved-places.ts';
 import type { Line } from './text.ts';
-import { savedNames, type NamedPlaceLists, type SavedPlaces } from './saved-places.ts';
 
 export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 256 * 1024;
@@ -16,15 +17,17 @@ export interface SavedBackup {
   starred: string[];
   lists: SavedBackupList[];
   names?: Record<string, string>;
+  rooms?: SavedRoom[];
 }
 
 export interface BackupResolvers {
   resolveStar: (id: string) => string | undefined;
   resolveList: (id: string) => string | undefined;
+  resolveRoom?: (id: string) => string | undefined;
 }
 
 export type BackupImportResult =
-  | { ok: true; message: Line; importedStars: number; importedLists: number; skipped: number }
+  | { ok: true; message: Line; importedStars: number; importedLists: number; importedRooms: number; skipped: number }
   | { ok: false; error: Line };
 
 export function formatBackupFilename(date: Date = new Date()): string {
@@ -38,6 +41,7 @@ export function exportSavedBackup(
   saved: SavedPlaces | undefined,
   lists: NamedPlaceLists,
   now: Date = new Date(),
+  savedRooms?: SavedRooms,
 ): SavedBackup {
   const starred = saved ? [...saved.list().starred] : [];
   const names: Record<string, string> = {};
@@ -47,18 +51,22 @@ export function exportSavedBackup(
       if (name) names[id] = name;
     }
   }
+  const rooms = savedRooms
+    ? savedRooms.all().map(({ building, id, label, name, note }) => ({ building, id, label, name, note }))
+    : [];
   return {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     starred,
     lists: lists.all().map((list) => ({ name: list.name, placeIds: [...list.placeIds] })),
     ...(Object.keys(names).length ? { names } : {}),
+    ...(rooms.length ? { rooms } : {}),
   };
 }
 
 /** Saves the backup as a file and returns what to say about it. */
-export function downloadBackup(saved: SavedPlaces | undefined, lists: NamedPlaceLists): Line {
-  const payload = exportSavedBackup(saved, lists);
+export function downloadBackup(saved: SavedPlaces | undefined, lists: NamedPlaceLists, savedRooms?: SavedRooms): Line {
+  const payload = exportSavedBackup(saved, lists, new Date(), savedRooms);
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -67,7 +75,7 @@ export function downloadBackup(saved: SavedPlaces | undefined, lists: NamedPlace
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return (text) => text.exported(payload.lists.length, payload.starred.length);
+  return (text) => text.exported(payload.lists.length, payload.starred.length, payload.rooms?.length ?? 0);
 }
 
 export async function importBackupFile(
@@ -75,10 +83,11 @@ export async function importBackupFile(
   resolve: ((id: string) => string | undefined) | BackupResolvers,
   saved: SavedPlaces | undefined,
   lists: NamedPlaceLists,
+  savedRooms?: SavedRooms,
 ): Promise<BackupImportResult> {
   if (file.size > MAX_BACKUP_BYTES) return { ok: false, error: (text) => text.backupTooLarge };
   try {
-    return importSavedBackup(await file.text(), resolve, saved, lists);
+    return importSavedBackup(await file.text(), resolve, saved, lists, savedRooms);
   } catch {
     return { ok: false, error: (text) => text.backupUnreadable };
   }
@@ -91,6 +100,7 @@ export function importSavedBackup(
   resolve: ((id: string) => string | undefined) | BackupResolvers,
   saved: SavedPlaces | undefined,
   lists: NamedPlaceLists,
+  savedRooms?: SavedRooms,
 ): BackupImportResult {
   if (!raw.trim()) return { ok: false, error: (text) => text.backupEmpty };
   if (new TextEncoder().encode(raw).length > MAX_BACKUP_BYTES) {
@@ -112,9 +122,13 @@ export function importSavedBackup(
   if (record.names !== undefined && (typeof record.names !== 'object' || record.names === null || Array.isArray(record.names))) {
     return NOT_A_BACKUP;
   }
+  if (record.rooms !== undefined && !Array.isArray(record.rooms)) {
+    return NOT_A_BACKUP;
+  }
 
   const resolveStar = typeof resolve === 'function' ? resolve : resolve.resolveStar;
   const resolveList = typeof resolve === 'function' ? resolve : resolve.resolveList;
+  const resolveRoom = typeof resolve === 'function' ? resolve : (resolve.resolveRoom ?? resolve.resolveList);
   const backupNames = savedNames(record.names);
 
   // Validate and resolve the whole file first before writing anything.
@@ -174,6 +188,39 @@ export function importSavedBackup(
     validatedLists.push({ name, placeIds: resolvedIds, hadEntries: item.placeIds.length > 0 });
   }
 
+  const validatedRooms: SavedRoom[] = [];
+  for (const entry of (record.rooms ?? []) as unknown[]) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return NOT_A_BACKUP;
+    }
+    const item = entry as Record<string, unknown>;
+    if (
+      typeof item.building !== 'string' ||
+      typeof item.id !== 'string' ||
+      typeof item.label !== 'string' ||
+      typeof item.name !== 'string' ||
+      typeof item.note !== 'string'
+    ) {
+      return NOT_A_BACKUP;
+    }
+    const rawBuilding = item.building.trim();
+    const id = item.id.trim();
+    if (!rawBuilding || !id) continue;
+    const room: SavedRoom = {
+      // Match openSavedRooms: keep old building IDs when the building is no longer on the map.
+      building: resolveRoom(rawBuilding) ?? rawBuilding,
+      id,
+      label: item.label.trim() || id,
+      name: item.name.trim(),
+      note: item.note.trim().slice(0, NOTE_LENGTH).trimEnd(),
+    };
+    const same = validatedRooms.findIndex((other) => isSameRoom(other, room));
+    if (same < 0) validatedRooms.push(room);
+    else if (!validatedRooms[same]!.note && room.note) {
+      validatedRooms[same] = { ...validatedRooms[same]!, note: room.note };
+    }
+  }
+
   // Whole file is valid — commit changes now.
   let importedStars = 0;
   if (saved) {
@@ -193,12 +240,39 @@ export function importSavedBackup(
     importedLists += 1;
   }
 
-  const blocked = !saved && resolvedStars.length > 0;
-  const message: Line = (text) => {
-    if (importedLists || importedStars) {
-      return text.imported(importedLists, importedStars, skipped) + (blocked ? ` ${text.starsNotSaved(0)}` : '');
+  let importedRooms = 0;
+  let updatedRoomNotes = 0;
+  let roomWriteFailed = false;
+  if (savedRooms) {
+    const existingRooms = savedRooms.all();
+    for (const room of validatedRooms) {
+      const existing = existingRooms.find((other) => isSameRoom(other, room));
+      if (existing && (existing.note || !room.note)) continue;
+      if (existing) savedRooms.setNote(room, room.note);
+      else savedRooms.save(room, room.note);
+
+      const stored = savedRooms.all().find((other) => isSameRoom(other, room));
+      if (stored?.note !== room.note) roomWriteFailed = true;
+      else if (existing) updatedRoomNotes += 1;
+      else importedRooms += 1;
     }
-    return blocked ? text.starsNotSaved(skipped) : text.alreadySaved(skipped);
+  }
+
+  const blockedStars = !saved && resolvedStars.length > 0;
+  const blockedRooms = (!savedRooms && validatedRooms.length > 0) || roomWriteFailed;
+  const blocked = blockedStars && blockedRooms
+    ? 'starsAndRooms'
+    : blockedStars
+      ? 'stars'
+      : blockedRooms
+        ? roomWriteFailed ? 'someRooms' : 'rooms'
+        : undefined;
+  const message: Line = (text) => {
+    if (importedLists || importedStars || importedRooms || updatedRoomNotes) {
+      return text.imported(importedLists, importedStars, importedRooms, updatedRoomNotes, skipped)
+        + (blocked ? ` ${text.notSaved(blocked, 0)}` : '');
+    }
+    return blocked ? text.notSaved(blocked, skipped) : text.alreadySaved(skipped);
   };
-  return { ok: true, message, importedStars, importedLists, skipped };
+  return { ok: true, message, importedStars, importedLists, importedRooms, skipped };
 }
