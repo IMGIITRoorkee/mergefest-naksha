@@ -137,11 +137,12 @@ export function syncOverviewMarkers<
 >(
   markers: readonly M[],
   filters: { isEnabled: (category: never) => boolean },
+  openIds?: ReadonlySet<string>,
 ): M[] {
   const visible: M[] = [];
   for (const marker of markers) {
     const { category } = marker.place.properties;
-    const shown = !category || filters.isEnabled(category as never);
+    const shown = (!category || filters.isEnabled(category as never)) && (!openIds || openIds.has(marker.place.properties.id));
     marker.visible = shown;
     marker.dot.hidden = !shown;
     if (marker.dot.style) marker.dot.style.display = shown ? '' : 'none';

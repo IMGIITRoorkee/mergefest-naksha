@@ -36,7 +36,7 @@ export interface OverviewControls {
   roads: (roads: RoadClosure[], selected?: RoadClosure) => void;
   /** `buildings` are the ones in the list that have no dot of their own. */
   highlight: (placeIds?: readonly string[], buildings?: readonly ListedBuilding[]) => void;
-  filter: (filters: CategoryFilters) => void;
+  filter: (filters: CategoryFilters, openIds?: ReadonlySet<string>) => void;
   refreshLabels: () => void;
   setDropMode: (active: boolean) => void;
 }
@@ -54,6 +54,7 @@ export async function mountOverview(
   getPlaceName: (place: ListedPlace) => string = (place) => place.properties.name,
   onDropPin?: (point: LngLat) => void,
   onChooseRoad?: (roads: RoadClosure[]) => void,
+  initialOpenIds?: ReadonlySet<string>,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
   if (!svg) return;
@@ -88,7 +89,7 @@ export async function mountOverview(
   };
   const dots = places.map(addDot);
 
-  if (initialFilters) syncOverviewMarkers(dots, initialFilters);
+  if (initialFilters) syncOverviewMarkers(dots, initialFilters, initialOpenIds);
 
   const ring = document.createElementNS(ns, 'circle');
   ring.setAttribute('class', 'selection-ring');
@@ -341,8 +342,8 @@ export async function mountOverview(
       }
       draw();
     },
-    filter(filters: CategoryFilters) {
-      syncOverviewMarkers(dots, filters);
+    filter(filters: CategoryFilters, openIds?: ReadonlySet<string>) {
+      syncOverviewMarkers(dots, filters, openIds);
       const highlighted = renderList();
       renderSelection();
       if (listIds) {

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { CAMPUS_BOUNDARY, CAMPUS_CENTER, distanceMeters, MAP_BOUNDS } from '../src/campus.ts';
 import {
   campusHeight,
+  syncOverviewMarkers,
   campusWidth,
   isInOverview,
   nearestDot,
@@ -108,4 +109,21 @@ test('resolveOverviewTap prioritises drop mode, then place dots, then closed roa
   // Touch radius hits slightly off the stretch while mouse radius misses.
   assert.equal(resolveOverviewTap([dot], { x: 90, y: 118 }, 1, false, [road], 12), undefined);
   assert.deepEqual(resolveOverviewTap([dot], { x: 90, y: 118 }, 1, false, [road], 22), { type: 'road', roads: ['R'] });
+});
+
+test('syncOverviewMarkers hides places closed under openIds while preserving category filter', () => {
+  const markers = [
+    { place: { properties: { id: 'sbi', category: 'services', name: 'SBI' } }, dot: { hidden: false, style: { display: '' } }, x: 10, y: 10, visible: true },
+    { place: { properties: { id: 'central-library', category: 'academic', name: 'Library' } }, dot: { hidden: false, style: { display: '' } }, x: 20, y: 20, visible: true },
+  ];
+  const allEnabled = { isEnabled: () => true };
+  const openIds = new Set(['central-library']);
+
+  const visible = syncOverviewMarkers(markers, allEnabled, openIds);
+  assert.deepEqual(visible.map((m) => m.place.properties.id), ['central-library']);
+  assert.equal(markers[0]!.visible, false);
+  assert.equal(markers[0]!.dot.hidden, true);
+  assert.equal(markers[0]!.dot.style.display, 'none');
+  assert.equal(markers[1]!.visible, true);
+  assert.equal(markers[1]!.dot.hidden, false);
 });

@@ -1176,3 +1176,30 @@ test('exports and restores a starred mapped building with its name in a fresh br
   await expect(page.locator('#saved-places')).toContainText('International Relations');
   await expect(page.locator('#saved-places')).not.toContainText('Mapped building');
 });
+
+test('turning Open now on in WebGL mode and losing WebGL keeps the filter active in text view', async ({ page }) => {
+  // Monday 2026-12-21 at 15:59:50 IST: SBI is open and closes at 16:00.
+  await page.clock.install({ time: new Date('2026-12-21T15:59:50+05:30') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/campus.svg', route => route.abort());
+
+  await page.goto('/');
+  const openNow = page.getByRole('button', { name: 'Open now' });
+  await expect(openNow).toBeVisible();
+  await openNow.click();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('canvas').dispatchEvent('webglcontextlost');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await expect(openNow).toBeVisible();
+  await expect(openNow).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Drop a pin' })).toBeHidden();
+
+  // Open List of places while WebGL is lost: SBI is initially listed, then removed when 16:00 passes
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const listDialog = page.getByRole('dialog', { name: 'List of places' });
+  await expect(listDialog).toContainText('State Bank of India');
+
+  await page.clock.fastForward(25_000);
+  await expect(listDialog).not.toContainText('State Bank of India');
+});
